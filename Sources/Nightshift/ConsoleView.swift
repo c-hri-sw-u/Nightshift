@@ -3,7 +3,7 @@ import SwiftUI
 
 enum Layout {
     static let deckWidth: CGFloat = 274
-    static let mixerWidth: CGFloat = 178
+    static let mixerWidth: CGFloat = 190
     static let bodyHeight: CGFloat = 220
     static let gap: CGFloat = 8
     static let margin: CGFloat = 12
@@ -249,64 +249,74 @@ struct DeckUnit: View {
     }
 }
 
-/// Center section: per-deck filter and gain, echo, level meters and the crossfader
+/// Center section, on a three-column grid: a channel (filter above gain fader) on each side of the level
+/// meters, then echo, then the crossfader
 struct MixerView: View {
     @EnvironmentObject var model: DeckModel
 
+    private let inner = Layout.mixerWidth - 20
+    private let center: CGFloat = 46
+    private var side: CGFloat { (inner - center - Grid.column * 2) / 2 }
+    private let channelHeight: CGFloat = 52
+
     var body: some View {
-        VStack(spacing: 5) {
+        VStack(spacing: Grid.row) {
             Text("MIXER")
                 .font(.system(size: 9, weight: .heavy, design: .rounded)).tracking(1)
                 .foregroundStyle(Color(white: 0.7))
 
-            HStack(alignment: .center, spacing: 0) {
-                Knob(label: "FILTER", value: $model.filterA, range: -1...1, reset: 0, size: 28, tint: Skin.amber, bipolar: true)
-                Spacer(minLength: 0)
-                HStack(alignment: .bottom, spacing: 5) {
-                    meter("A", model.a.peak)
-                    meter("M", model.masterPeak)
-                    meter("B", model.b.peak)
+            HStack(alignment: .top, spacing: Grid.column) {
+                HSlider(label: "FILTER", value: $model.filterA, range: -1...1, reset: 0, tint: Skin.amber, bipolar: true)
+                    .frame(width: side)
+                VStack(spacing: Grid.labelGap) {
+                    Text("LP ◂ ▸ HP").font(Skin.caption(6)).foregroundStyle(Skin.label.opacity(0.7))
+                        .frame(height: Grid.sliderHeight)
+                    Text(" ").font(Skin.caption(Grid.labelSize))
                 }
-                .padding(.horizontal, 7).padding(.vertical, 4)
-                .background(Well(corner: 5))
-                Spacer(minLength: 0)
-                Knob(label: "FILTER", value: $model.filterB, range: -1...1, reset: 0, size: 28, tint: Skin.cyan, bipolar: true)
+                .frame(width: center)
+                HSlider(label: "FILTER", value: $model.filterB, range: -1...1, reset: 0, tint: Skin.cyan, bipolar: true)
+                    .frame(width: side)
             }
 
-            HStack(spacing: 0) {
-                Knob(label: "GAIN", value: $model.gainA, range: 0...1.5, reset: 1, size: 22, tint: Skin.amber)
-                Spacer(minLength: 0)
-                Knob(label: "ECHO", value: $model.echoMix, range: 0...1, reset: 0, size: 22)
-                Knob(label: "TIME", value: $model.echoTimeMs, range: 60...1000, reset: 375, size: 22)
-                Knob(label: "FDBK", value: $model.echoFeedback, range: 0...0.9, reset: 0.45, size: 22)
-                Spacer(minLength: 0)
-                Knob(label: "GAIN", value: $model.gainB, range: 0...1.5, reset: 1, size: 22, tint: Skin.cyan)
+            HStack(alignment: .top, spacing: Grid.column) {
+                VFader(label: "GAIN", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.amber)
+                    .frame(width: side)
+                VStack(spacing: Grid.labelGap) {
+                    HStack(spacing: 5) {
+                        LEDMeter(peak: model.a.peak, segments: 11)
+                        LEDMeter(peak: model.masterPeak, segments: 11)
+                        LEDMeter(peak: model.b.peak, segments: 11)
+                    }
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Well(corner: 5))
+                    Text("A  M  B").font(Skin.caption(Grid.labelSize)).foregroundStyle(Skin.label).fixedSize()
+                }
+                .frame(width: center)
+                VFader(label: "GAIN", value: $model.gainB, range: 0...1.5, reset: 1, tint: Skin.cyan)
+                    .frame(width: side)
             }
+            .frame(height: channelHeight + Grid.labelGap + 9)
+
+            HStack(alignment: .top, spacing: Grid.column) {
+                HSlider(label: "ECHO", value: $model.echoMix, range: 0...1, reset: 0)
+                HSlider(label: "TIME", value: $model.echoTimeMs, range: 60...1000, reset: 375)
+                HSlider(label: "FDBK", value: $model.echoFeedback, range: 0...0.9, reset: 0.45)
+            }
+
+            HStack(spacing: Grid.column) {
+                Text("A").font(Skin.caption(9)).foregroundStyle(Skin.amber).frame(width: 8)
+                Crossfader(value: $model.crossfader)
+                Text("B").font(Skin.caption(9)).foregroundStyle(Skin.cyan).frame(width: 8)
+            }
+
+            MiniSwitch(left: "SMOOTH", right: "CUT", isRight: $model.scratchCurve)
+                .help("Crossfader curve: smooth blend, or a hard cut for scratching")
 
             Spacer(minLength: 0)
-
-            HStack(spacing: 6) {
-                Text("A").font(Skin.caption(9)).foregroundStyle(Skin.amber)
-                Crossfader(value: $model.crossfader)
-                Text("B").font(Skin.caption(9)).foregroundStyle(Skin.cyan)
-            }
-
-            HStack {
-                MiniSwitch(left: "SMOOTH", right: "CUT", isRight: $model.scratchCurve)
-                    .help("Crossfader curve: smooth blend, or a hard cut for scratching")
-                Spacer(minLength: 0)
-                Knob(label: "SENS", value: $model.sensitivity, range: 0.5...10, reset: 3, size: 16)
-            }
         }
         .padding(10)
         .frame(width: Layout.mixerWidth, height: Layout.bodyHeight)
         .background(MetalPlate())
-    }
-
-    private func meter(_ name: String, _ peak: Float) -> some View {
-        VStack(spacing: 2) {
-            LEDMeter(peak: peak, segments: 9).frame(height: 40)
-            Text(name).font(Skin.caption(6)).foregroundStyle(Skin.label)
-        }
     }
 }

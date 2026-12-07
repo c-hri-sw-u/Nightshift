@@ -73,65 +73,220 @@ struct Well: View {
     }
 }
 
-/// Rotary knob: drag up/right to turn clockwise, double-click to reset
-struct Knob: View {
+/// Shared spacing for the mixer, so its rows and columns sit on one grid
+enum Grid {
+    static let column: CGFloat = 6     // Gap between columns
+    static let row: CGFloat = 6        // Gap between rows
+    static let labelGap: CGFloat = 2   // Gap between a control and its label
+    static let labelSize: CGFloat = 7
+    static let sliderHeight: CGFloat = 16
+}
+
+/// Mouse and trackpad input for a fader, as an AppKit view so it also gets scroll events: click or drag anywhere
+/// on the track to set, two-finger scroll to nudge, Option-click or double-click to reset.
+struct FaderInput: NSViewRepresentable {
+    let vertical: Bool
+    /// Half the cap's length: the track is that much shorter than the view at each end
+    let inset: CGFloat
+    let onSet: (Double) -> Void     // Position along the track, 0…1
+    let onNudge: (Double) -> Void   // Change along the track, as a fraction of its length
+    let onReset: () -> Void
+
+    func makeNSView(context: Context) -> FaderInputView {
+        let v = FaderInputView()
+        update(v)
+        return v
+    }
+
+    func updateNSView(_ nsView: FaderInputView, context: Context) { update(nsView) }
+
+    private func update(_ v: FaderInputView) {
+        v.vertical = vertical
+        v.inset = inset
+        v.onSet = onSet
+        v.onNudge = onNudge
+        v.onReset = onReset
+    }
+}
+
+final class FaderInputView: NSView {
+    var vertical = false
+    var inset: CGFloat = 0
+    var onSet: ((Double) -> Void)?
+    var onNudge: ((Double) -> Void)?
+    var onReset: (() -> Void)?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    private var trackLength: CGFloat { max(1, (vertical ? bounds.height : bounds.width) - inset * 2) }
+
+    private func fraction(_ event: NSEvent) -> Double {
+        let p = convert(event.locationInWindow, from: nil)
+        // AppKit's y axis points up, so a vertical fader's top is 1
+        let along = (vertical ? (isFlipped ? bounds.height - p.y : p.y) : p.x) - inset
+        return Double(min(1, max(0, along / trackLength)))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.option) || event.clickCount == 2 {
+            onReset?()
+        } else {
+            onSet?(fraction(event))
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        if event.modifierFlags.contains(.option) { return }
+        onSet?(fraction(event))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if !event.momentumPhase.isEmpty { return }
+        var dx = Double(event.scrollingDeltaX), dy = Double(event.scrollingDeltaY)
+        if !event.hasPreciseScrollingDeltas { dx *= 8; dy *= 8 }
+        // Normalize to the direction the fingers actually moved, regardless of the natural-scrolling setting
+        if !event.isDirectionInvertedFromDevice { dx = -dx; dy = -dy }
+        // Fingers right pushes a horizontal fader right; fingers up pushes a vertical one up
+        let points = vertical ? -dy : dx
+        if points != 0 { onNudge?(points / Double(trackLength)) }
+    }
+}
+
+/// What a fader needs to turn a track position into a value
+private struct FaderMath {
+    let range: ClosedRange<Double>
+    let bipolar: Bool
+
+    var span: Double { range.upperBound - range.lowerBound }
+    func fraction(_ value: Double) -> Double { (value - range.lowerBound) / span }
+    func value(at fraction: Double) -> Double {
+        var f = min(1, max(0, fraction))
+        if bipolar && abs(f - 0.5) < 0.05 { f = 0.5 }   // Center detent
+        return range.lowerBound + f * span
+    }
+    func nudged(_ value: Double, by delta: Double) -> Double {
+        min(range.upperBound, max(range.lowerBound, value + delta * span))
+    }
+}
+
+/// The metal cap shared by the faders
+private struct FaderCap: View {
+    let vertical: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+        shape.fill(LinearGradient(colors: [Color(white: 0.80), Color(white: 0.38)], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(Color.black.opacity(0.7), lineWidth: 1))
+            .overlay(Rectangle().fill(Color.black.opacity(0.75))
+                .frame(width: vertical ? nil : 1.5, height: vertical ? 1.5 : nil))
+            .shadow(color: .black.opacity(0.7), radius: 1.5, y: 1.5)
+    }
+}
+
+/// Short horizontal fader with its label underneath. `bipolar` fills from the center and snaps to it.
+struct HSlider: View {
     let label: String
     @Binding var value: Double
     let range: ClosedRange<Double>
     var reset: Double
-    var size: CGFloat = 26
-    var tint: Color = .white
+    var tint: Color = Color(white: 0.85)
     var bipolar = false
 
-    @State private var dragStart: Double?
-
-    private var fraction: Double { (value - range.lowerBound) / (range.upperBound - range.lowerBound) }
+    @Environment(\.isSnapshot) private var isSnapshot
+    private let capW: CGFloat = 9
 
     var body: some View {
-        VStack(spacing: 2) {
-            ZStack {
-                // Value arc
-                Circle()
-                    .trim(from: 0, to: 0.75)
-                    .stroke(Color.black.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .rotationEffect(.degrees(135))
-                Circle()
-                    .trim(from: bipolar ? min(fraction, 0.5) * 0.75 : 0, to: (bipolar ? max(fraction, 0.5) : fraction) * 0.75)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .rotationEffect(.degrees(135))
-                    .shadow(color: tint.opacity(0.7), radius: 2)
-                // Cap
-                Circle()
-                    .fill(LinearGradient(colors: [Color(white: 0.42), Color(white: 0.12)],
-                                         startPoint: .top, endPoint: .bottom))
-                    .overlay(Circle().strokeBorder(Color.black.opacity(0.8), lineWidth: 1))
-                    .overlay(Circle().inset(by: 2.5).fill(
-                        LinearGradient(colors: [Color(white: 0.30), Color(white: 0.17)],
-                                       startPoint: .top, endPoint: .bottom)))
-                    .padding(4)
-                    .shadow(color: .black.opacity(0.7), radius: 2, y: 2)
-                // Indicator
-                Capsule().fill(Color.white.opacity(0.95))
-                    .frame(width: 2, height: size * 0.26)
-                    .offset(y: -size * 0.22)
-                    .rotationEffect(.degrees(-135 + 270 * fraction))
-            }
-            .frame(width: size + 8, height: size + 8)
-            .contentShape(Circle())
-            .gesture(
-                DragGesture(minimumDistance: 1)
-                    .onChanged { g in
-                        if dragStart == nil { dragStart = value }
-                        let span = range.upperBound - range.lowerBound
-                        let delta = Double(g.translation.width - g.translation.height) / 110 * span
-                        value = min(range.upperBound, max(range.lowerBound, (dragStart ?? value) + delta))
+        let math = FaderMath(range: range, bipolar: bipolar)
+        let f = math.fraction(value)
+        let origin = bipolar ? 0.5 : 0.0
+        VStack(spacing: Grid.labelGap) {
+            GeometryReader { geo in
+                let travel = max(1, geo.size.width - capW)
+                ZStack(alignment: .leading) {
+                    // Tick marks along the top
+                    HStack(spacing: 0) {
+                        ForEach(0..<5, id: \.self) { i in
+                            Rectangle().fill(Color.white.opacity(i == 2 && bipolar ? 0.55 : 0.22))
+                                .frame(width: 1, height: i == 2 ? 4 : 2.5)
+                            if i < 4 { Spacer(minLength: 0) }
+                        }
                     }
-                    .onEnded { _ in dragStart = nil }
-            )
-            .simultaneousGesture(TapGesture(count: 2).onEnded { value = reset })
-            Text(label).font(Skin.caption(7)).foregroundStyle(Skin.label).fixedSize()
+                    .padding(.horizontal, capW / 2)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    Well(corner: 2).frame(height: 4).padding(.horizontal, 2).offset(y: 2)
+                    Capsule().fill(tint)
+                        .frame(width: max(0, travel * abs(f - origin)), height: 2)
+                        .offset(x: capW / 2 + travel * min(f, origin), y: 2)
+                        .shadow(color: tint.opacity(0.7), radius: 1.5)
+                    FaderCap(vertical: false)
+                        .frame(width: capW, height: 12)
+                        .offset(x: travel * f, y: 2)
+                    if !isSnapshot {
+                        FaderInput(vertical: false, inset: capW / 2,
+                                   onSet: { value = math.value(at: $0) },
+                                   onNudge: { value = math.nudged(value, by: $0) },
+                                   onReset: { value = reset })
+                    }
+                }
+            }
+            .frame(height: Grid.sliderHeight)
+            Text(label).font(Skin.caption(Grid.labelSize)).foregroundStyle(Skin.label).lineLimit(1).fixedSize()
         }
-        .help("\(label): drag to turn, double-click to reset")
+        .help("\(label): drag or two-finger scroll, Option-click to reset")
+    }
+}
+
+/// Vertical channel fader with its label underneath
+struct VFader: View {
+    let label: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    var reset: Double
+    var tint: Color = Color(white: 0.85)
+
+    @Environment(\.isSnapshot) private var isSnapshot
+    private let capH: CGFloat = 10
+
+    var body: some View {
+        let math = FaderMath(range: range, bipolar: false)
+        let f = math.fraction(value)
+        let unity = math.fraction(reset)
+        VStack(spacing: Grid.labelGap) {
+            GeometryReader { geo in
+                let travel = max(1, geo.size.height - capH)
+                ZStack(alignment: .bottom) {
+                    // Tick marks on both sides, with a longer one at the default
+                    ForEach(0..<7, id: \.self) { i in
+                        let at = Double(i) / 6
+                        let major = abs(at - unity) < 0.09
+                        HStack {
+                            Rectangle().fill(Color.white.opacity(major ? 0.55 : 0.2)).frame(width: major ? 7 : 4, height: 1)
+                            Spacer(minLength: 0)
+                            Rectangle().fill(Color.white.opacity(major ? 0.55 : 0.2)).frame(width: major ? 7 : 4, height: 1)
+                        }
+                        .frame(width: 34)
+                        .offset(y: -(capH / 2 + travel * at))
+                    }
+                    Well(corner: 2).frame(width: 4).padding(.vertical, 2)
+                    Capsule().fill(tint)
+                        .frame(width: 2, height: max(0, travel * f))
+                        .offset(y: -capH / 2)
+                        .shadow(color: tint.opacity(0.7), radius: 1.5)
+                    FaderCap(vertical: true)
+                        .frame(width: 20, height: capH)
+                        .offset(y: -travel * f)
+                    if !isSnapshot {
+                        FaderInput(vertical: true, inset: capH / 2,
+                                   onSet: { value = math.value(at: $0) },
+                                   onNudge: { value = math.nudged(value, by: $0) },
+                                   onReset: { value = reset })
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+            }
+            Text(label).font(Skin.caption(Grid.labelSize)).foregroundStyle(Skin.label).lineLimit(1).fixedSize()
+        }
+        .help("\(label): drag or two-finger scroll, Option-click to reset")
     }
 }
 
@@ -258,7 +413,7 @@ struct Crossfader: View {
             )
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 0.5 })
         }
-        .frame(height: 30)
+        .frame(height: 28)
         .help("Crossfader: A on the left, B on the right. Double-click to center.")
     }
 }

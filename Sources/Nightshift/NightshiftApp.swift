@@ -98,6 +98,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         island.submenu = islandMenu
         menu.addItem(island)
 
+        let sensitivity = NSMenuItem(title: "Scratch Sensitivity", action: nil, keyEquivalent: "")
+        let sensitivityMenu = NSMenu()
+        for (name, value) in [("Fine", 1.5), ("Normal", 3.0), ("Fast", 5.0), ("Very Fast", 8.0)] {
+            let item = ActionItem(name) { [weak self] in self?.model.sensitivity = value }
+            item.state = model.sensitivity == value ? .on : .off
+            sensitivityMenu.addItem(item)
+        }
+        sensitivity.submenu = sensitivityMenu
+        menu.addItem(sensitivity)
+
         let reverse = ActionItem("Reverse Scratch Direction") { [weak self] in self?.model.reverseDirection.toggle() }
         reverse.state = model.reverseDirection ? .on : .off
         menu.addItem(reverse)

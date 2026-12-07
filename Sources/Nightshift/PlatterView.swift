@@ -54,8 +54,8 @@ struct PlatterView: View {
                         Capsule().fill(Color.white.opacity(0.55))
                             .frame(width: 1.5, height: d * 0.24)
                             .offset(y: -d * 0.30)
-                        RecordLabel(id: id, icon: id == .a ? model.activeIcon : nil)
-                            .frame(width: d * 0.36, height: d * 0.36)
+                        RecordLabel(id: id, artwork: id == .a ? model.artwork : model.sampleArtwork)
+                            .frame(width: d * 0.38, height: d * 0.38)
                     }
                     .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
                 }
@@ -99,33 +99,38 @@ struct PlatterView: View {
     }
 }
 
-/// The paper label in the middle of the record
+/// The paper label in the middle of the record: album artwork when there is some, otherwise plain color
 struct RecordLabel: View {
     let id: DeckID
-    let icon: NSImage?
+    let artwork: NSImage?
 
     var body: some View {
         let tint = Skin.tint(id)
         ZStack {
-            Circle().fill(RadialGradient(colors: [tint, tint.opacity(0.62)],
-                                         center: .center, startRadius: 2, endRadius: 30))
-            Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 1)
-            Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 0.5).padding(4)
-            if let icon {
-                Image(nsImage: icon).resizable().interpolation(.high)
-                    .frame(width: 22, height: 22)
-                    .offset(y: -11)
+            if let artwork {
+                Image(nsImage: artwork).resizable().interpolation(.high).scaledToFill()
+                    // Deck B's sample wears the cover it was grabbed from, washed in the deck's color
+                    .saturation(id == .a ? 1 : 0)
+                    .colorMultiply(id == .a ? .white : tint)
+                // The paper around the spindle hole
+                Circle().fill(Color(white: 0.92)).frame(width: 11, height: 11)
+                Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 0.5).frame(width: 11, height: 11)
             } else {
+                Circle().fill(RadialGradient(colors: [tint, tint.opacity(0.62)],
+                                             center: .center, startRadius: 2, endRadius: 30))
+                Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 0.5).padding(4)
                 Text(id == .a ? "A" : "B")
                     .font(.system(size: 13, weight: .heavy, design: .rounded))
                     .foregroundStyle(Color.black.opacity(0.7))
-                    .offset(y: -11)
+                    .offset(y: -12)
+                Text(id == .a ? "LIVE" : "SAMPLE")
+                    .font(.system(size: 5.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(Color.black.opacity(0.6))
+                    .offset(y: 13)
             }
-            Text(id == .a ? "LIVE" : "SAMPLE")
-                .font(.system(size: 5.5, weight: .bold, design: .rounded))
-                .foregroundStyle(Color.black.opacity(0.6))
-                .offset(y: 13)
+            Circle().strokeBorder(Color.black.opacity(0.45), lineWidth: 1)
         }
+        .clipShape(Circle())
     }
 }
 

@@ -25,6 +25,10 @@ final class DeckModel: ObservableObject {
     @Published var activeSourceID: String?
     @Published var activeName = ""
     @Published var activeIcon: NSImage?
+    /// Album artwork of the track the captured player is on, when it can be had (Spotify, Apple Music)
+    @Published private(set) var artwork: NSImage?
+    /// The artwork that was showing when Deck B's sample was grabbed
+    @Published private(set) var sampleArtwork: NSImage?
     @Published var status = "Pick an app that is playing music"
     @Published private(set) var isRunning = false
 
@@ -63,6 +67,11 @@ final class DeckModel: ObservableObject {
     private(set) var engine: ScratchEngine?
     private var session: TapSession?
     private var timer: Timer?
+    private lazy var artworkProvider: ArtworkProvider = {
+        let p = ArtworkProvider()
+        p.onChange = { [weak self] image in self?.artwork = image }
+        return p
+    }()
 
     var isTouching: Bool { touchingA || touchingB }
 
@@ -90,6 +99,7 @@ final class DeckModel: ObservableObject {
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.poll() }
             }
+            artworkProvider.start(bundleID: source.id)
         } catch {
             status = "Failed to start: \(error.localizedDescription)"
             session = nil
@@ -108,6 +118,9 @@ final class DeckModel: ObservableObject {
         activeSourceID = nil
         activeName = ""
         activeIcon = nil
+        artworkProvider.stop()
+        artwork = nil
+        sampleArtwork = nil
         touchingA = false
         touchingB = false
         a = DeckStatus()
@@ -209,6 +222,7 @@ final class DeckModel: ObservableObject {
         guard let e = engine else { return }
         e.grabSeconds = grabSeconds
         e.grabRequests += 1
+        sampleArtwork = artwork
     }
 
     // MARK: Keyboard

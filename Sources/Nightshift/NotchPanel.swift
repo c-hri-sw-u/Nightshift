@@ -67,11 +67,11 @@ final class NotchController {
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
-        // Above the menu bar and its status items, below menus and the screen saver
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         panel.isMovable = false
         panel.hidesOnDeactivate = false
-        panel.isFloatingPanel = true
+        // Above the menu bar and its status items, below menus and the screen saver. Set this last and leave
+        // isFloatingPanel alone: setting that resets the level to .floating, which is under the menu bar.
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
         panel.becomesKeyOnlyIfNeeded = false
         panel.ignoresMouseEvents = true
         panel.isReleasedWhenClosed = false

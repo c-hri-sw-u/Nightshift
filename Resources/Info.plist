@@ -20,6 +20,8 @@
     <string>14.2</string>
     <key>LSUIElement</key>
     <true/>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Nightshift asks the music player you capture which track is playing, so it can show the album artwork on the record.</string>
     <key>NSAudioCaptureUsageDescription</key>
     <string>Nightshift needs to record the audio of the app you select so you can scratch it.</string>
 </dict>

@@ -14,7 +14,8 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
 - **Hot cues**: four per deck. Press an empty pad to mark the spot, press it again to jump back.
 - **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
-- Per deck: gain and a one-knob low-pass / high-pass filter. Master: echo.
+- Per deck: a gain fader and a one-fader low-pass / high-pass filter. Master: echo.
+- **Album artwork** on Deck A's record label when the source is Spotify or Apple Music.
 
 ## Requirements
 
@@ -33,6 +34,7 @@ open build/Nightshift.app
 2. Open the deck: move the pointer onto the notch, or onto the black island at the top center of the screen if your Mac has no notch, and rest it there for a moment. **Show Deck** in the disc icon's menu does the same.
 3. Click **Choose source** at the top left and pick the app. (The disc icon's menu has the same list.)
 4. The first time, macOS asks for permission to record system audio. Click Allow. If no prompt appears or there is no sound, go to **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, then pick the app again.
+5. If the source is Spotify or Apple Music, macOS also asks once whether Nightshift may control that app. That is only used to read the current track's artwork for the record label; decline it and everything else still works, with a plain label.
 
 > Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back.
 
@@ -47,7 +49,7 @@ On a MacBook with a notch, the island is the notch. On any other screen Nightshi
 - While open, the console covers the middle of the menu bar.
 - A drawn island stays out of other apps' full-screen spaces.
 
-The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Reverse Scratch Direction**, **Quit Nightshift**, and **Island**:
+The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Scratch Sensitivity** (how far the record moves per point of finger travel), **Reverse Scratch Direction**, **Quit Nightshift**, and **Island**:
 
 - **Always Show** (default): the island is always there to hover.
 - **Only When a Source Is Active**: it disappears while nothing is captured; open the deck with **Show Deck** instead.
@@ -80,8 +82,10 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 Mixer:
 
 - **Crossfader**: left is Deck A, right is Deck B. On **CUT** both decks are at full volume across most of the travel and cut off sharply at the ends; **SMOOTH** is an equal-power blend. Double-click to center.
-- **Knobs**: drag up or right to turn, double-click to reset. FILTER turns left for low-pass and right for high-pass.
-- **SENS** sets how far the record moves per point of finger travel.
+- **Faders**: click or drag anywhere on the track, or two-finger scroll over it. Option-click or double-click resets.
+- **FILTER**: left of center is low-pass, right is high-pass; it snaps to the center, which is off.
+- **GAIN**: the long tick is unity.
+- **ECHO / TIME / FDBK**: echo amount, delay time and feedback.
 
 Deck B's small buttons under **GRAB** choose how many seconds to grab, and whether the sample loops or stops at its end.
 
@@ -116,7 +120,8 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 | `DeckModel.swift` | UI state; forwards parameters and commands to the engine; keyboard map |
 | `PlatterView.swift` | The turntable drawing, and trackpad / mouse events → scratch gestures |
 | `ConsoleView.swift` | Deck A, mixer, Deck B and the header |
-| `Skin.swift` | Hardware-style controls: knobs, pads, buttons, meters, crossfader |
+| `Skin.swift` | Hardware-style controls: faders, pads, buttons, meters, crossfader |
+| `Artwork.swift` | Asks Spotify or Apple Music for the current track's artwork over AppleScript, on a background queue |
 | `NotchPanel.swift` | The island panel: measuring the notch or drawing one, placement, hover to open, collapse, keyboard |
 | `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |
 | `SelfTest.swift` | `--self-test` |
@@ -134,4 +139,5 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - Changing the system output device while capturing (e.g. plugging in headphones) is not followed; stop and capture again.
 - If a browser spawns a new audio-producing tab process after capture starts, it may not be captured; capture again.
 - Everything grouped under Safari is every WebKit process, so audio from other WebKit-based apps gets captured too.
+- Album artwork is available for Spotify and Apple Music only; browsers and other players get the plain label.
 - No BPM, waveform or MIDI yet.
