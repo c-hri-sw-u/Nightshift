@@ -1,12 +1,20 @@
-# Nightshift (prototype v0.1)
+# Nightshift (prototype v0.2)
 
-A scratch deck layered on top of any app that is playing music (Spotify, Apple Music, YouTube in a browser, …).
-No switching players and no virtual sound card: Nightshift uses a macOS Core Audio process tap to capture that app's audio directly, mutes the original, and plays it back itself.
+A pair of turntables that drops out of the MacBook notch and lets you scratch whatever is playing: Spotify, Apple Music, YouTube in a browser, anything.
+No switching players and no virtual sound card: Nightshift uses a macOS Core Audio process tap to capture one app's audio directly, mutes the original, and plays it back itself.
 
-## What this prototype validates
+![The collapsed pill at the notch, the open console, and the console on a Mac without a notch](docs/console.jpg)
 
-1. **Capturing a single app's audio** and taking over its output (the original app is muted, and restored when you stop).
-2. **Low-latency scratching**: the last 60 seconds of audio live in a ring buffer, and the playhead follows your fingers. Forward, reverse and variable-speed playback all have to track the hand without clicks.
+*Rendered by the app itself with `--snapshot`; top to bottom: collapsed at the notch, open, and open on a Mac without a notch.*
+
+## What it does
+
+- **Deck A** is the app you capture. Left alone it plays live with no delay. Touch the record and you are scratching the last 60 seconds of what it played.
+- **Deck B** is a sample deck. **Grab** copies the last 1, 2 or 4 seconds you heard on Deck A onto it, so you can scratch a phrase over the track while the track keeps playing. It starts with a built-in synthesized "ahh" so there is something to scratch right away.
+- **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
+- **Hot cues**: four per deck. Press an empty pad to mark the spot, press it again to jump back.
+- **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
+- Per deck: gain and a one-knob low-pass / high-pass filter. Master: echo.
 
 ## Requirements
 
@@ -22,29 +30,61 @@ open build/Nightshift.app
 ```
 
 1. Start a song in Spotify / Apple Music / Chrome first.
-2. Click the 💿 icon in the menu bar and pick that app from the list (apps currently producing sound are listed first, marked 🔊).
-3. The first time, macOS asks for permission to record system audio. Click Allow. If no prompt appears or there is no sound, go to **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, then pick the app again from the menu.
-4. Click **Open Deck**.
+2. Open the deck: move the pointer onto the notch and rest it there for a moment. On a Mac without a notch, click the disc icon in the menu bar and choose **Show Deck**.
+3. Click **Choose source** at the top left and pick the app. (The disc icon's menu has the same list.)
+4. The first time, macOS asks for permission to record system audio. Click Allow. If no prompt appears or there is no sound, go to **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, then pick the app again.
 
 > Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back.
 
+## The notch panel
+
+- **Collapsed**, Nightshift is invisible until you capture an app. Then a black pill extends the notch slightly: a tiny spinning record on the left, a level meter on the right.
+- **Hover** the notch to drop the console down. It closes shortly after the pointer leaves, but never while you are touching a record or dragging a control.
+- **Pin** (top right) keeps it open. **Esc** closes it.
+- **No notch?** The same console hangs under the menu bar, opened and closed with **Show Deck / Hide Deck** in the disc icon's menu.
+- The disc icon's menu also has the source list, **Reverse Scratch Direction** and **Quit Nightshift**.
+
 ## Controls
 
-With the pointer over the record:
+With the pointer over a record:
 
 | Action | Effect |
 |---|---|
-| Rest two fingers on the trackpad | Hold the record; the sound stops |
+| Rest two fingers on the trackpad | Hold the record; it goes silent |
 | Swipe two fingers left/right or up/down | Scratch (right or up = forward) |
 | Lift your fingers | Release; the motor pulls the record back to normal speed |
 | Click and drag with the mouse | Same as above (for use without a trackpad) |
-| Hold Space | Cut the Deck (transformer) |
-| L or Return | Back to live (after scratching the record is a few seconds behind; this catches up) |
-| M | Brake / restart the turntable |
-| C / V | Set cue / jump to cue |
 
-Crossfader: all the way right is Deck only (the default). Move it toward the middle and the Live channel keeps playing the original track, so scratching the Deck becomes scratching over the beat.
-If the direction feels backwards, tick **Reverse**. If it is too sensitive or too sluggish, adjust **Sensitivity** (milliseconds of audio per point of finger travel).
+Keyboard shortcuts work once the panel has the keyboard, which happens when you click it or touch a record:
+
+| Key | Effect |
+|---|---|
+| 1 2 3 4 | Deck A hot cues: set if empty, otherwise jump |
+| 5 6 7 8 | Deck B hot cues |
+| Shift + number | Clear that hot cue (or Shift-click / Option-click the pad) |
+| Hold Space | Cut the deck under the pointer (transformer) |
+| B | Backspin the deck under the pointer |
+| M | Start / stop the motor of the deck under the pointer |
+| L or Return | Deck A back to live |
+| G | Grab onto Deck B |
+| Esc | Close the panel |
+
+Mixer:
+
+- **Crossfader**: left is Deck A, right is Deck B. On **CUT** both decks are at full volume across most of the travel and cut off sharply at the ends; **SMOOTH** is an equal-power blend. Double-click to center.
+- **Knobs**: drag up or right to turn, double-click to reset. FILTER turns left for low-pass and right for high-pass.
+- **SENS** sets how far the record moves per point of finger travel.
+
+Deck B's small buttons under **GRAB** choose how many seconds to grab, and whether the sample loops or stops at its end.
+
+## Developer tools
+
+Two command-line modes run without showing any UI, touching audio hardware or asking for permissions:
+
+```bash
+build/Nightshift.app/Contents/MacOS/Nightshift --self-test          # offline checks of the audio engine
+build/Nightshift.app/Contents/MacOS/Nightshift --snapshot out.png   # render the console to a PNG
+```
 
 ## Localization
 
@@ -58,17 +98,25 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 |---|---|
 | `CoreAudioUtils.swift` | Core Audio property access; lists apps that are producing audio (groups Chrome helpers and Safari's WebKit processes under their main app) |
 | `TapSession.swift` | Creates the process tap (`mutedWhenTapped`) and a private aggregate device (default output + tap), and registers the IOProc |
-| `ScratchEngine.swift` | Real-time engine: ring buffer, playhead physics (gesture following / motor / brake), Hermite interpolation, crossfader, filter, echo, soft clipper |
-| `DeckModel.swift` | UI state; forwards parameters to the engine |
-| `ScratchPad.swift` | Trackpad / mouse / keyboard events → scratch gestures |
-| `DeckView.swift`, `NightshiftApp.swift` | Menu bar and deck interface |
+| `ScratchEngine.swift` | Real-time engine. `Deck` is one platter (playhead physics, hot cues, backspin, filter) over either the live ring buffer or a sample; `ScratchEngine` owns both decks, Grab, the crossfader, echo and the soft clipper |
+| `DeckModel.swift` | UI state; forwards parameters and commands to the engine; keyboard map |
+| `PlatterView.swift` | The turntable drawing, and trackpad / mouse events → scratch gestures |
+| `ConsoleView.swift` | Deck A, mixer, Deck B and the header |
+| `Skin.swift` | Hardware-style controls: knobs, pads, buttons, meters, crossfader |
+| `NotchPanel.swift` | The panel at the notch: placement, hover to open, collapse, keyboard |
+| `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot` |
+| `SelfTest.swift` | `--self-test` |
 
-Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (typically 512 frames ≈ 10 ms).
+Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (typically 512 frames ≈ 10 ms). The render path allocates nothing and takes no locks; the UI talks to it through single-writer fields and request counters.
 
 ## Known limitations
 
 - You can only scratch audio that has already played (60-second buffer); there is no access to "future" audio.
+- Both decks need a captured app: Deck B's sound goes out through the same capture session, so nothing plays until you choose a source.
+- Deck B takes samples only from Deck A (or the built-in one). Putting a second app on Deck B is not supported yet.
+- Hot cues on Deck A disappear once their audio is more than 60 seconds old.
+- The panel always opens on the display with the notch (or the main display if there is none).
 - Changing the system output device while capturing (e.g. plugging in headphones) is not followed; stop and capture again.
 - If a browser spawns a new audio-producing tab process after capture starts, it may not be captured; capture again.
 - Everything grouped under Safari is every WebKit process, so audio from other WebKit-based apps gets captured too.
-- No BPM, waveform or MIDI yet; those are left for the next version.
+- No BPM, waveform or MIDI yet.
