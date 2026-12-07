@@ -8,12 +8,19 @@ final class TapSession {
     let engine: ScratchEngine
     let sampleRate: Double
 
+    /// The processes currently mixed into the tap
+    private(set) var processObjectIDs: [AudioObjectID]
+    private let tapDescription: CATapDescription
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
     private var running = false
 
-    init(processObjectIDs: [AudioObjectID], bufferSeconds: Double = 60) throws {
+    /// The output device this session plays through
+    let outputUID: String
+
+    /// `reusing`: an engine from a previous session to keep (its buffer, hot cues and sample), if the sample rate still matches
+    init(processObjectIDs: [AudioObjectID], bufferSeconds: Double = 60, reusing previous: ScratchEngine? = nil) throws {
         // 1. Create the tap: mix the target processes down to stereo and mute their original output while we read it
         let desc = CATapDescription(stereoMixdownOfProcesses: processObjectIDs)
         desc.uuid = UUID()
@@ -25,8 +32,10 @@ final class TapSession {
 
         // 2. Aggregate device = default output device + tap
         var agg = AudioObjectID(kAudioObjectUnknown)
+        var output = ""
         do {
             let outputUID = try CA.defaultOutputDeviceUID()
+            output = outputUID
             let aggregateUID = "local.nightshift.aggregate.\(UUID().uuidString)"
             let dict: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Nightshift",
@@ -49,9 +58,16 @@ final class TapSession {
 
         let rate = (try? CA.get(agg, kAudioDevicePropertyNominalSampleRate, default: Float64(0))) ?? 0
         tapID = tap
+        tapDescription = desc
+        self.processObjectIDs = processObjectIDs
         aggregateID = agg
         sampleRate = rate > 0 ? rate : 48_000
-        engine = ScratchEngine(sampleRate: sampleRate, seconds: bufferSeconds)
+        outputUID = output
+        if let previous, previous.sampleRate == sampleRate {
+            engine = previous
+        } else {
+            engine = ScratchEngine(sampleRate: sampleRate, seconds: bufferSeconds)
+        }
     }
 
     func start() throws {
@@ -68,6 +84,21 @@ final class TapSession {
         procID = proc
         try caCheck(AudioDeviceStart(aggregateID, proc), "Starting audio")
         running = true
+    }
+
+    /// Change which processes the running tap captures, without recreating it: the ring buffer, the sample deck
+    /// and everything else carry on. Used when the app starts playing through a new process (a new browser tab,
+    /// a restarted audio helper).
+    func updateProcesses(_ ids: [AudioObjectID]) throws {
+        guard tapID != kAudioObjectUnknown, !ids.isEmpty, Set(ids) != Set(processObjectIDs) else { return }
+        tapDescription.processes = ids
+        var addr = CA.address(kAudioTapPropertyDescription)
+        var ref = tapDescription
+        let status = withUnsafeMutablePointer(to: &ref) { ptr in
+            AudioObjectSetPropertyData(tapID, &addr, 0, nil, UInt32(MemoryLayout<CATapDescription>.size), ptr)
+        }
+        try caCheck(status, "Updating the tap's processes")
+        processObjectIDs = ids
     }
 
     func stop() { teardown() }

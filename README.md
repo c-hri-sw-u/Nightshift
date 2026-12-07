@@ -137,10 +137,10 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - Hot cues on Deck A disappear once their audio is more than 60 seconds old.
 - The island lives on the display with the notch, or on the primary display if there is none; it does not follow the pointer to other displays.
 - A drawn island sits over the middle of the menu bar, so it can cover the last menus of an app with a very long menu bar.
-- Changing the system output device while capturing (e.g. plugging in headphones) is not followed; stop and capture again.
-- If a browser spawns a new audio-producing tab process after capture starts, it may not be captured; capture again.
+- When the default output device changes (headphones plugged in), Nightshift rebuilds the capture on the new device and keeps the buffer, unless the new device runs at a different sample rate, in which case the buffer and sample are reset. This path has not been exercised on real hardware yet.
 - Everything grouped under Safari is every WebKit process, so audio from other WebKit-based apps gets captured too.
 - Album artwork is available for Spotify and Apple Music only; browsers and other players get the plain label.
 - A pause is detected from the audio going digitally silent for a fifth of a second. A player that keeps sending a noise floor while paused will not be seen as paused.
-- If the captured app quits, capturing stops; if a browser moves its audio to a new process, capture again.
+- If the captured app quits, capturing stops.
+- When the captured app starts playing through a new process (a new Safari tab, a restarted browser audio helper), Nightshift notices and adds it to the running capture, normally within half a second. Until then the new process plays straight to the speakers.
 - No BPM, waveform or MIDI yet.

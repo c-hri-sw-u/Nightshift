@@ -1,5 +1,6 @@
 import AppKit
 import Combine
+import CoreAudio
 import Foundation
 
 enum DeckID: Int {
@@ -70,6 +71,10 @@ final class DeckModel: ObservableObject {
     private var timer: Timer?
     private var activePID: pid_t = 0
     private var pollCount = 0
+    private var rejectedProcesses: Set<AudioObjectID> = []
+    private let watcher = SystemAudioWatcher()
+    private var followWork: DispatchWorkItem?
+    private var outputWork: DispatchWorkItem?
     private lazy var artworkProvider: ArtworkProvider = {
         let p = ArtworkProvider()
         p.onChange = { [weak self] image in self?.artwork = image }
@@ -99,11 +104,32 @@ final class DeckModel: ObservableObject {
             activeName = source.name
             activeIcon = source.icon
             activePID = source.pid
+            rejectedProcesses = []
             status = "Capturing \(source.name) (\(Int(s.sampleRate)) Hz). No sound? See the permission steps in the README."
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.poll() }
             }
             artworkProvider.start(bundleID: source.id)
+            // React to new audio processes and output-device changes as they happen; a burst of them is handled once
+            watcher.start(
+                onProcessesChanged: { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.followWork?.cancel()
+                        let work = DispatchWorkItem { MainActor.assumeIsolated { self.followSourceProcesses() } }
+                        self.followWork = work
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+                    }
+                },
+                onOutputChanged: { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.outputWork?.cancel()
+                        let work = DispatchWorkItem { MainActor.assumeIsolated { self.followOutputDevice() } }
+                        self.outputWork = work
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+                    }
+                })
         } catch {
             status = "Failed to start: \(error.localizedDescription)"
             session = nil
@@ -115,6 +141,9 @@ final class DeckModel: ObservableObject {
     func stop() {
         timer?.invalidate()
         timer = nil
+        watcher.stop()
+        followWork?.cancel()
+        outputWork?.cancel()
         session?.stop()
         session = nil
         engine = nil
@@ -159,12 +188,66 @@ final class DeckModel: ObservableObject {
             status = "\(name) quit, so capturing stopped. Pick a source to start again."
             return
         }
+        if pollCount % 40 == 0 { followSourceProcesses() }
         let na = snapshot(e.a), nb = snapshot(e.b)
         if na != a { a = na }
         if nb != b { b = nb }
         if e.peak != masterPeak { masterPeak = e.peak }
         let buf = e.a.bufferedSeconds.rounded()
         if buf != buffered { buffered = buf }
+    }
+
+    /// The process objects that belong to the captured app right now
+    private func currentSourceProcesses() -> [AudioObjectID]? {
+        guard let id = activeSourceID else { return nil }
+        let ids = AudioSources.list().first(where: { $0.id == id })?.objectIDs ?? []
+        return ids.isEmpty ? nil : ids
+    }
+
+    /// If the captured app is now playing through different processes (a new browser tab, a restarted audio
+    /// helper), point the running tap at them. Called when the system's process list changes, and every two
+    /// seconds as a fallback. Normally nothing is rebuilt, so the buffer and sample stay.
+    private func followSourceProcesses() {
+        guard let session, let current = currentSourceProcesses() else { return }
+        let wanted = Set(current)
+        guard wanted != Set(session.processObjectIDs), wanted != rejectedProcesses else { return }
+        do {
+            try session.updateProcesses(current)
+            status = "Following \(activeName) to its new audio process."
+        } catch {
+            // The tap would not take the new list: build a new one around the same engine. Don't retry this set.
+            rejectedProcesses = wanted
+            rebuildSession()
+        }
+    }
+
+    /// Headphones plugged in, AirPods connected: move to the new default output device
+    private func followOutputDevice() {
+        guard let session, let uid = try? CA.defaultOutputDeviceUID(), uid != session.outputUID else { return }
+        rebuildSession()
+    }
+
+    /// Replace the tap and output device but keep the engine, so Deck A's history, the hot cues and Deck B's
+    /// sample survive. The engine is only replaced if the new device runs at a different sample rate.
+    private func rebuildSession() {
+        guard let old = session else { return }
+        let ids = currentSourceProcesses() ?? old.processObjectIDs
+        let oldEngine = old.engine
+        let name = activeName
+        old.stop()
+        do {
+            let s = try TapSession(processObjectIDs: ids, reusing: oldEngine)
+            if s.engine !== oldEngine { apply(to: s.engine) }
+            try s.start()
+            session = s
+            engine = s.engine
+            status = s.engine === oldEngine
+                ? "Reconnected to \(name)."
+                : "Reconnected to \(name) at \(Int(s.sampleRate)) Hz. The buffer and sample were reset for the new sample rate."
+        } catch {
+            stop()
+            status = "Lost \(name): \(error.localizedDescription) Pick it again to recapture."
+        }
     }
 
     private func snapshot(_ d: Deck) -> DeckStatus {

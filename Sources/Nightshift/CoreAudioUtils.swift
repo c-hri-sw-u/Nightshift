@@ -147,3 +147,33 @@ enum AudioSources {
         return ppid > 1 ? ppid : nil
     }
 }
+
+/// Tells the app when the system's set of audio processes or its default output device changes.
+/// Callbacks arrive on the main queue.
+final class SystemAudioWatcher {
+    private var blocks: [(AudioObjectPropertyAddress, AudioObjectPropertyListenerBlock)] = []
+
+    func start(onProcessesChanged: @escaping () -> Void, onOutputChanged: @escaping () -> Void) {
+        stop()
+        add(kAudioHardwarePropertyProcessObjectList, onProcessesChanged)
+        add(kAudioHardwarePropertyDefaultOutputDevice, onOutputChanged)
+    }
+
+    private func add(_ selector: AudioObjectPropertySelector, _ handler: @escaping () -> Void) {
+        var addr = CA.address(selector)
+        let block: AudioObjectPropertyListenerBlock = { _, _ in handler() }
+        if AudioObjectAddPropertyListenerBlock(CA.system, &addr, DispatchQueue.main, block) == noErr {
+            blocks.append((addr, block))
+        }
+    }
+
+    func stop() {
+        for (address, block) in blocks {
+            var addr = address
+            AudioObjectRemovePropertyListenerBlock(CA.system, &addr, DispatchQueue.main, block)
+        }
+        blocks = []
+    }
+
+    deinit { stop() }
+}
