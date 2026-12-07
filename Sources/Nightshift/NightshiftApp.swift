@@ -16,6 +16,10 @@ enum NightshiftMain {
 
         let app = NSApplication.shared
         let delegate = AppDelegate()
+        // Developer entry point: run the real app for a few seconds, open the deck, save what the panel drew, quit
+        if let i = args.firstIndex(of: "--debug-capture"), i + 1 < args.count {
+            delegate.debugCapturePath = args[i + 1]
+        }
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         app.run()
@@ -27,9 +31,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = DeckModel()
     private var controller: NotchController?
     private var statusItem: NSStatusItem?
+    var debugCapturePath: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        controller = NotchController(model: model)
+        let controller = NotchController(model: model)
+        self.controller = controller
 
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = NSImage(systemSymbolName: "opticaldisc", accessibilityDescription: "Nightshift")
@@ -37,6 +43,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
+
+        if let path = debugCapturePath { runDebugCapture(controller, path: path) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -78,11 +86,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
+        let always = controller?.alwaysShow ?? true
+        let island = NSMenuItem(title: "Island", action: nil, keyEquivalent: "")
+        let islandMenu = NSMenu()
+        let showAlways = ActionItem("Always Show") { [weak self] in self?.controller?.alwaysShow = true }
+        showAlways.state = always ? .on : .off
+        let showActive = ActionItem("Only When a Source Is Active") { [weak self] in self?.controller?.alwaysShow = false }
+        showActive.state = always ? .off : .on
+        islandMenu.addItem(showAlways)
+        islandMenu.addItem(showActive)
+        island.submenu = islandMenu
+        menu.addItem(island)
+
         let reverse = ActionItem("Reverse Scratch Direction") { [weak self] in self?.model.reverseDirection.toggle() }
         reverse.state = model.reverseDirection ? .on : .off
         menu.addItem(reverse)
         menu.addItem(.separator())
         menu.addItem(ActionItem("Quit Nightshift") { NSApp.terminate(nil) })
+    }
+
+    /// Collapsed capture, open the deck, expanded capture, close it again, then quit. Captures nothing but our own panel.
+    private func runDebugCapture(_ controller: NotchController, path: String) {
+        func after(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { MainActor.assumeIsolated(work) }
+        }
+        let base = (path as NSString).deletingPathExtension
+        after(1.0) {
+            print("collapsed: \(controller.debugDescription)")
+            print("wrote \(base)-collapsed.png: \(controller.debugCapture(to: base + "-collapsed.png"))")
+            controller.toggle()
+        }
+        after(2.5) {
+            print("expanded: \(controller.debugDescription)")
+            print("wrote \(base)-expanded.png: \(controller.debugCapture(to: base + "-expanded.png"))")
+            controller.toggle()
+        }
+        after(3.5) {
+            print("collapsed again: \(controller.debugDescription)")
+            NSApp.terminate(nil)
+        }
     }
 }
 
@@ -102,39 +144,50 @@ final class ActionItem: NSMenuItem {
     @objc private func run() { handler() }
 }
 
-/// Renders the console offscreen to a PNG: `Nightshift --snapshot out.png`. For checking the design without launching the app.
+/// Renders the island and console offscreen to a PNG: `Nightshift --snapshot out.png`.
+/// For checking the design without launching the app.
 @MainActor
 enum Snapshot {
     static func write(to path: String) -> Bool {
         _ = NSApplication.shared
         let notch = CGSize(width: 190, height: 34)
+        let island = CGSize(width: NotchController.virtualWidth, height: 24)
 
         let live = DeckModel()
         live.loadPreview()
-        let open = PanelState()
-        open.hasNotch = true
-        open.notch = notch
-        open.expanded = true
-        open.showConsole = true
-
-        let closed = PanelState()
-        closed.hasNotch = true
-        closed.notch = notch
-
         let idle = DeckModel()
-        let card = PanelState()
-        card.expanded = true
-        card.showConsole = true
 
-        let content = VStack(spacing: 24) {
-            fakeNotch(notch, NotchRootView(state: closed).environmentObject(live))
-                .frame(width: Layout.width + 60, height: 60)
-            fakeNotch(notch, NotchRootView(state: open).environmentObject(live))
-                .frame(width: Layout.width + 60, height: Layout.height(header: notch.height) + 30)
-            NotchRootView(state: card).environmentObject(idle)
-                .frame(width: Layout.width + 60, height: Layout.height(header: Layout.minHeaderHeight) + 30)
+        func state(_ size: CGSize, virtual: Bool, expanded: Bool) -> PanelState {
+            let s = PanelState()
+            s.notch = size
+            s.isVirtual = virtual
+            s.expanded = expanded
+            s.showConsole = expanded
+            return s
         }
-        .padding(.bottom, 20)
+        let rowWidth = Layout.width + 60
+        func caption(_ text: String) -> some View {
+            Text(text).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75))
+        }
+
+        let content = VStack(spacing: 14) {
+            caption("MacBook with a notch — capturing, collapsed")
+            fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: false)).environmentObject(live))
+                .frame(width: rowWidth, height: 44)
+            caption("MacBook with a notch — open")
+            fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(live))
+                .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
+            caption("No notch — idle island, and the island while capturing")
+            HStack(spacing: 0) {
+                NotchRootView(state: state(island, virtual: true, expanded: false)).environmentObject(idle)
+                NotchRootView(state: state(island, virtual: true, expanded: false)).environmentObject(live)
+            }
+            .frame(width: rowWidth, height: 36)
+            caption("No notch — open")
+            NotchRootView(state: state(island, virtual: true, expanded: true)).environmentObject(idle)
+                .frame(width: rowWidth, height: Layout.height(header: island.height) + 24)
+        }
+        .padding(.vertical, 14)
         .background(Color(red: 0.42, green: 0.46, blue: 0.55))
         .environment(\.isSnapshot, true)
         .environment(\.colorScheme, .dark)

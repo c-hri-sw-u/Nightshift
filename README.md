@@ -1,11 +1,11 @@
 # Nightshift (prototype v0.2)
 
-A pair of turntables that drops out of the MacBook notch and lets you scratch whatever is playing: Spotify, Apple Music, YouTube in a browser, anything.
+A pair of turntables that drops out of the MacBook notch (or, on a Mac without one, out of a small island drawn at the top of the screen) and lets you scratch whatever is playing: Spotify, Apple Music, YouTube in a browser, anything.
 No switching players and no virtual sound card: Nightshift uses a macOS Core Audio process tap to capture one app's audio directly, mutes the original, and plays it back itself.
 
-![The collapsed pill at the notch, the open console, and the console on a Mac without a notch](docs/console.jpg)
+![The island collapsed and open, on a Mac with a notch and on one without](docs/console.jpg)
 
-*Rendered by the app itself with `--snapshot`; top to bottom: collapsed at the notch, open, and open on a Mac without a notch.*
+*Rendered offscreen by the app itself with `--snapshot`.*
 
 ## What it does
 
@@ -30,19 +30,27 @@ open build/Nightshift.app
 ```
 
 1. Start a song in Spotify / Apple Music / Chrome first.
-2. Open the deck: move the pointer onto the notch and rest it there for a moment. On a Mac without a notch, click the disc icon in the menu bar and choose **Show Deck**.
+2. Open the deck: move the pointer onto the notch, or onto the black island at the top center of the screen if your Mac has no notch, and rest it there for a moment. **Show Deck** in the disc icon's menu does the same.
 3. Click **Choose source** at the top left and pick the app. (The disc icon's menu has the same list.)
 4. The first time, macOS asks for permission to record system audio. Click Allow. If no prompt appears or there is no sound, go to **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, then pick the app again.
 
 > Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back.
 
-## The notch panel
+## The island
 
-- **Collapsed**, Nightshift is invisible until you capture an app. Then a black pill extends the notch slightly: a tiny spinning record on the left, a level meter on the right.
-- **Hover** the notch to drop the console down. It closes shortly after the pointer leaves, but never while you are touching a record or dragging a control.
+On a MacBook with a notch, the island is the notch. On any other screen Nightshift draws one: a black tab the height of the menu bar, at the top center of the primary display. Both behave the same way.
+
+- **Idle**, a real notch shows nothing extra; a drawn island shows a dim record.
+- **While capturing**, the island grows a little on each side: a tiny spinning record on the left, a level meter on the right.
+- **Hover** the island to drop the console down. It closes shortly after the pointer leaves, but never while you are touching a record or dragging a control.
 - **Pin** (top right) keeps it open. **Esc** closes it.
-- **No notch?** The same console hangs under the menu bar, opened and closed with **Show Deck / Hide Deck** in the disc icon's menu.
-- The disc icon's menu also has the source list, **Reverse Scratch Direction** and **Quit Nightshift**.
+- While open, the console covers the middle of the menu bar.
+- A drawn island stays out of other apps' full-screen spaces.
+
+The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Reverse Scratch Direction**, **Quit Nightshift**, and **Island**:
+
+- **Always Show** (default): the island is always there to hover.
+- **Only When a Source Is Active**: it disappears while nothing is captured; open the deck with **Show Deck** instead.
 
 ## Controls
 
@@ -86,6 +94,12 @@ build/Nightshift.app/Contents/MacOS/Nightshift --self-test          # offline ch
 build/Nightshift.app/Contents/MacOS/Nightshift --snapshot out.png   # render the console to a PNG
 ```
 
+A third one does launch the real app, for about four seconds: it opens and closes the deck, prints where the panel ended up, and saves what the panel drew (its own content only, not the screen) to `out-collapsed.png` and `out-expanded.png`. It captures no audio.
+
+```bash
+build/Nightshift.app/Contents/MacOS/Nightshift --debug-capture out.png
+```
+
 ## Localization
 
 The interface is English only for now. `Sources/Nightshift/Resources/Localizable.xcstrings` is an empty Xcode String Catalog kept as a placeholder: it ships in the app's resource bundle, but no strings are read from it yet.
@@ -103,8 +117,8 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 | `PlatterView.swift` | The turntable drawing, and trackpad / mouse events → scratch gestures |
 | `ConsoleView.swift` | Deck A, mixer, Deck B and the header |
 | `Skin.swift` | Hardware-style controls: knobs, pads, buttons, meters, crossfader |
-| `NotchPanel.swift` | The panel at the notch: placement, hover to open, collapse, keyboard |
-| `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot` |
+| `NotchPanel.swift` | The island panel: measuring the notch or drawing one, placement, hover to open, collapse, keyboard |
+| `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |
 | `SelfTest.swift` | `--self-test` |
 
 Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (typically 512 frames ≈ 10 ms). The render path allocates nothing and takes no locks; the UI talks to it through single-writer fields and request counters.
@@ -115,7 +129,8 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - Both decks need a captured app: Deck B's sound goes out through the same capture session, so nothing plays until you choose a source.
 - Deck B takes samples only from Deck A (or the built-in one). Putting a second app on Deck B is not supported yet.
 - Hot cues on Deck A disappear once their audio is more than 60 seconds old.
-- The panel always opens on the display with the notch (or the main display if there is none).
+- The island lives on the display with the notch, or on the primary display if there is none; it does not follow the pointer to other displays.
+- A drawn island sits over the middle of the menu bar, so it can cover the last menus of an app with a very long menu bar.
 - Changing the system output device while capturing (e.g. plugging in headphones) is not followed; stop and capture again.
 - If a browser spawns a new audio-producing tab process after capture starts, it may not be captured; capture again.
 - Everything grouped under Safari is every WebKit process, so audio from other WebKit-based apps gets captured too.
