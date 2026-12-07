@@ -1,0 +1,149 @@
+import AppKit
+import CoreAudio
+import Darwin
+
+struct CoreAudioError: LocalizedError {
+    let what: String
+    let status: OSStatus
+    var errorDescription: String? { "\(what) 失败 (OSStatus \(status))" }
+}
+
+@inline(__always)
+func caCheck(_ status: OSStatus, _ what: String) throws {
+    if status != noErr { throw CoreAudioError(what: what, status: status) }
+}
+
+enum CA {
+    static let system = AudioObjectID(kAudioObjectSystemObject)
+
+    static func address(_ selector: AudioObjectPropertySelector,
+                        scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    static func get<T>(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector,
+                       scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+                       default value: T) throws -> T {
+        var addr = address(selector, scope: scope)
+        var result = value
+        var size = UInt32(MemoryLayout<T>.size)
+        let status = withUnsafeMutablePointer(to: &result) { ptr in
+            AudioObjectGetPropertyData(object, &addr, 0, nil, &size, ptr)
+        }
+        try caCheck(status, "读取属性 \(selector)")
+        return result
+    }
+
+    static func string(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) -> String? {
+        var addr = address(selector)
+        var ref: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        let status = withUnsafeMutablePointer(to: &ref) { ptr in
+            AudioObjectGetPropertyData(object, &addr, 0, nil, &size, ptr)
+        }
+        guard status == noErr, let ref else { return nil }
+        return ref.takeRetainedValue() as String
+    }
+
+    static func objectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) throws -> [AudioObjectID] {
+        var addr = address(selector)
+        var size: UInt32 = 0
+        try caCheck(AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size), "读取列表大小")
+        let count = Int(size) / MemoryLayout<AudioObjectID>.size
+        if count == 0 { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: count)
+        try caCheck(AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &ids), "读取列表")
+        return ids
+    }
+
+    static func defaultOutputDeviceUID() throws -> String {
+        let dev: AudioDeviceID = try get(system, kAudioHardwarePropertyDefaultOutputDevice, default: AudioDeviceID(0))
+        guard dev != 0, let uid = string(dev, kAudioDevicePropertyDeviceUID) else {
+            throw CoreAudioError(what: "找到默认输出设备", status: -1)
+        }
+        return uid
+    }
+}
+
+/// 一个能出声的 App（可能由多个进程组成，比如 Chrome 的声音来自 helper 进程）
+struct AudioSource: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let pid: pid_t
+    var objectIDs: [AudioObjectID]
+    var isPlaying: Bool
+
+    var icon: NSImage? { NSRunningApplication(processIdentifier: pid)?.icon }
+}
+
+enum AudioSources {
+    static func list() -> [AudioSource] {
+        let objects = (try? CA.objectList(CA.system, kAudioHardwarePropertyProcessObjectList)) ?? []
+        let myPID = getpid()
+        var groups: [String: AudioSource] = [:]
+
+        for obj in objects {
+            guard let pid = try? CA.get(obj, kAudioProcessPropertyPID, default: pid_t(-1)),
+                  pid > 0, pid != myPID else { continue }
+            let bundle = CA.string(obj, kAudioProcessPropertyBundleID) ?? ""
+            let running = ((try? CA.get(obj, kAudioProcessPropertyIsRunningOutput, default: UInt32(0))) ?? 0) != 0
+            let owner = owningApp(pid: pid, bundleID: bundle)
+
+            // 不属于任何前台 App、也没在出声的系统进程，不显示
+            if owner == nil && !running { continue }
+
+            let key = owner?.bundleIdentifier ?? (bundle.isEmpty ? "pid-\(pid)" : bundle)
+            let name = owner?.localizedName ?? (bundle.isEmpty ? "PID \(pid)" : bundle)
+            if var g = groups[key] {
+                g.objectIDs.append(obj)
+                g.isPlaying = g.isPlaying || running
+                groups[key] = g
+            } else {
+                groups[key] = AudioSource(id: key, name: name, pid: owner?.processIdentifier ?? pid,
+                                          objectIDs: [obj], isPlaying: running)
+            }
+        }
+        return groups.values.sorted {
+            if $0.isPlaying != $1.isPlaying { return $0.isPlaying }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    /// 找到这个音频进程所属的前台 App：先看自己，再沿父进程往上找，再按 bundle id 前缀匹配
+    static func owningApp(pid: pid_t, bundleID: String) -> NSRunningApplication? {
+        var current: pid_t? = pid
+        var depth = 0
+        while let p = current, depth < 6 {
+            if let app = NSRunningApplication(processIdentifier: p), app.activationPolicy == .regular {
+                return app
+            }
+            current = parentPID(of: p)
+            depth += 1
+        }
+        let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+        let lower = bundleID.lowercased()
+        if !lower.isEmpty {
+            let matches = apps.filter {
+                guard let b = $0.bundleIdentifier?.lowercased() else { return false }
+                return lower.hasPrefix(b)
+            }
+            if let best = matches.max(by: { ($0.bundleIdentifier?.count ?? 0) < ($1.bundleIdentifier?.count ?? 0) }) {
+                return best
+            }
+        }
+        // Safari 的声音由 WebKit 的独立进程发出
+        if lower.hasPrefix("com.apple.webkit") {
+            return apps.first { $0.bundleIdentifier == "com.apple.Safari" }
+        }
+        return nil
+    }
+
+    static func parentPID(of pid: pid_t) -> pid_t? {
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
+        let ppid = info.kp_eproc.e_ppid
+        return ppid > 1 ? ppid : nil
+    }
+}
