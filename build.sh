@@ -8,5 +8,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Nightshift "$APP/Contents/MacOS/Nightshift"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# SwiftPM puts the target's resources (the String Catalog) in a bundle next to the binary
+BUNDLE=".build/release/Nightshift_Nightshift.bundle"
+if [ -d "$BUNDLE" ]; then
+  mkdir -p "$APP/Contents/Resources"
+  cp -R "$BUNDLE" "$APP/Contents/Resources/"
+fi
 codesign --force --sign - "$APP"
 echo "✅ Built $APP — run: open $APP"

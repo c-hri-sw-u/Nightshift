@@ -21,12 +21,10 @@ cd ~/Documents/GitHub/Nightshift
 open build/Nightshift.app
 ```
 
-> The interface is currently in Chinese. The labels below are quoted as they appear, with a translation.
-
 1. Start a song in Spotify / Apple Music / Chrome first.
 2. Click the 💿 icon in the menu bar and pick that app from the list (apps currently producing sound are listed first, marked 🔊).
 3. The first time, macOS asks for permission to record system audio. Click Allow. If no prompt appears or there is no sound, go to **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, then pick the app again from the menu.
-4. Click "打开搓碟台" (Open the deck).
+4. Click **Open Deck**.
 
 > Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back.
 
@@ -46,7 +44,13 @@ With the pointer over the record:
 | C / V | Set cue / jump to cue |
 
 Crossfader: all the way right is Deck only (the default). Move it toward the middle and the Live channel keeps playing the original track, so scratching the Deck becomes scratching over the beat.
-If the direction feels backwards, tick "反向" (Reverse). If it is too sensitive or too sluggish, adjust "灵敏度" (Sensitivity: milliseconds of audio per point of finger travel).
+If the direction feels backwards, tick **Reverse**. If it is too sensitive or too sluggish, adjust **Sensitivity** (milliseconds of audio per point of finger travel).
+
+## Localization
+
+The interface is English only for now. `Sources/Nightshift/Resources/Localizable.xcstrings` is an empty Xcode String Catalog kept as a placeholder: it ships in the app's resource bundle, but no strings are read from it yet.
+
+**Work in progress:** following the system language, starting with Simplified Chinese.
 
 ## Code layout
 

@@ -29,17 +29,17 @@ struct MenuContent: View {
                 Spacer()
                 Button { model.refreshSources() } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless)
-                    .help("刷新 App 列表")
+                    .help("Refresh app list")
             }
             SourceList()
             Divider()
             HStack {
-                Button("打开搓碟台") {
+                Button("Open Deck") {
                     openWindow(id: "deck")
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 Spacer()
-                Button("退出") {
+                Button("Quit") {
                     model.stop()
                     NSApp.terminate(nil)
                 }
@@ -57,7 +57,7 @@ struct SourceList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if model.sources.isEmpty {
-                Text("没找到出声的 App。先在 Spotify / 浏览器里放首歌，再点刷新。")
+                Text("No apps are producing sound. Play a song in Spotify or a browser, then click Refresh.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(model.sources) { src in

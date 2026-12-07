@@ -21,6 +21,6 @@
     <key>LSUIElement</key>
     <true/>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>Nightshift 需要录制你选中的 App 的声音，才能让你在上面搓碟。</string>
+    <string>Nightshift needs to record the audio of the app you select so you can scratch it.</string>
 </dict>
 </plist>

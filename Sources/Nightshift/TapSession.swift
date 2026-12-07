@@ -21,7 +21,7 @@ final class TapSession {
         desc.isPrivate = true
         desc.muteBehavior = .mutedWhenTapped
         var tap = AudioObjectID(kAudioObjectUnknown)
-        try caCheck(AudioHardwareCreateProcessTap(desc, &tap), "创建 process tap")
+        try caCheck(AudioHardwareCreateProcessTap(desc, &tap), "Creating the process tap")
 
         // 2. Aggregate device = default output device + tap
         var agg = AudioObjectID(kAudioObjectUnknown)
@@ -41,7 +41,7 @@ final class TapSession {
                     kAudioSubTapUIDKey: desc.uuid.uuidString,
                 ]],
             ]
-            try caCheck(AudioHardwareCreateAggregateDevice(dict as CFDictionary, &agg), "创建聚合设备")
+            try caCheck(AudioHardwareCreateAggregateDevice(dict as CFDictionary, &agg), "Creating the aggregate device")
         } catch {
             AudioHardwareDestroyProcessTap(tap)
             throw error
@@ -64,9 +64,9 @@ final class TapSession {
             let output = UnsafeMutableAudioBufferListPointer(outOutput)
             engine.render(input: input, output: output)
         }
-        try caCheck(status, "创建 IOProc")
+        try caCheck(status, "Creating the IOProc")
         procID = proc
-        try caCheck(AudioDeviceStart(aggregateID, proc), "启动音频")
+        try caCheck(AudioDeviceStart(aggregateID, proc), "Starting audio")
         running = true
     }
 

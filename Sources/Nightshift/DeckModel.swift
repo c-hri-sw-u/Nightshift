@@ -7,7 +7,7 @@ final class DeckModel: ObservableObject {
     @Published var sources: [AudioSource] = []
     @Published var activeSourceID: String?
     @Published var activeName = ""
-    @Published var status = "选一个正在放歌的 App"
+    @Published var status = "Pick an app that is playing music"
 
     // Controls
     @Published var crossfader: Double = 1 { didSet { engine?.crossfader = Float(crossfader) } }
@@ -56,12 +56,12 @@ final class DeckModel: ObservableObject {
             activeSourceID = source.id
             activeName = source.name
             motorOn = true
-            status = "正在接管 \(source.name)（\(Int(s.sampleRate)) Hz）。没声音的话看 README 里的权限说明。"
+            status = "Capturing \(source.name) (\(Int(s.sampleRate)) Hz). No sound? See the permission steps in the README."
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.poll() }
             }
         } catch {
-            status = "启动失败：\(error.localizedDescription)"
+            status = "Failed to start: \(error.localizedDescription)"
             session = nil
             engine = nil
         }
@@ -76,7 +76,7 @@ final class DeckModel: ObservableObject {
         activeSourceID = nil
         activeName = ""
         touching = false
-        if status.hasPrefix("正在接管") { status = "已停止，原 App 的声音已恢复" }
+        if status.hasPrefix("Capturing") { status = "Stopped. The app's own sound is restored." }
     }
 
     private func poll() {

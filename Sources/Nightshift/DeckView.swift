@@ -27,33 +27,33 @@ struct DeckView: View {
         HStack {
             if model.isRunning {
                 Image(systemName: "record.circle.fill").foregroundStyle(.red)
-                Text("正在接管：\(model.activeName)").font(.headline)
+                Text("Capturing: \(model.activeName)").font(.headline)
             } else {
-                Text("还没接管任何 App").font(.headline)
+                Text("No app captured yet").font(.headline)
                 Spacer()
-                Menu("选择音源") {
+                Menu("Choose source") {
                     ForEach(model.sources) { src in
                         Button(src.isPlaying ? "🔊 \(src.name)" : src.name) { model.start(src) }
                     }
                     Divider()
-                    Button("刷新") { model.refreshSources() }
+                    Button("Refresh") { model.refreshSources() }
                 }
                 .frame(width: 120)
             }
             Spacer()
             if model.isRunning {
-                Button("停止") { model.stop() }
+                Button("Stop") { model.stop() }
             }
         }
     }
 
     private var statusRow: some View {
         HStack {
-            Label(model.following ? "LIVE" : String(format: "落后 %.2fs", model.lag),
+            Label(model.following ? "LIVE" : String(format: "%.2fs behind", model.lag),
                   systemImage: model.following ? "dot.radiowaves.left.and.right" : "clock.arrow.circlepath")
                 .foregroundStyle(model.following ? .green : .orange)
             Spacer()
-            Text(String(format: "缓存 %.0fs", model.buffered)).foregroundStyle(.secondary)
+            Text(String(format: "Buffer %.0fs", model.buffered)).foregroundStyle(.secondary)
             ProgressView(value: Double(min(model.peak, 1)))
                 .frame(width: 60)
         }
@@ -62,12 +62,12 @@ struct DeckView: View {
 
     private var transport: some View {
         HStack {
-            Button { model.backToLive() } label: { Label("回到直播 (L)", systemImage: "forward.end") }
+            Button { model.backToLive() } label: { Label("Back to live (L)", systemImage: "forward.end") }
             Button { model.toggleMotor() } label: {
-                Label(model.motorOn ? "刹车 (M)" : "启动 (M)", systemImage: model.motorOn ? "stop.circle" : "play.circle")
+                Label(model.motorOn ? "Brake (M)" : "Start (M)", systemImage: model.motorOn ? "stop.circle" : "play.circle")
             }
-            Button("打 Cue (C)") { model.setCue() }
-            Button("回 Cue (V)") { model.jumpToCue() }.disabled(!model.hasCue)
+            Button("Set cue (C)") { model.setCue() }
+            Button("Jump to cue (V)") { model.jumpToCue() }.disabled(!model.hasCue)
         }
         .disabled(!model.isRunning)
     }
@@ -75,40 +75,40 @@ struct DeckView: View {
     private var mixer: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Live").frame(width: 44, alignment: .leading)
+                Text("Live").frame(width: 72, alignment: .leading)
                 Slider(value: $model.crossfader, in: 0...1)
                 Text("Deck").frame(width: 44, alignment: .trailing)
             }
-            Toggle("搓碟推子曲线（硬切）", isOn: $model.scratchCurve)
+            Toggle("Scratch crossfader curve (hard cut)", isOn: $model.scratchCurve)
             HStack {
-                Text("LPF").frame(width: 44, alignment: .leading)
+                Text("LPF").frame(width: 72, alignment: .leading)
                 Slider(value: $model.filter, in: -1...1)
                 Text("HPF").frame(width: 44, alignment: .trailing)
             }
             .onTapGesture(count: 2) { model.filter = 0 }
             HStack {
-                Text("Echo").frame(width: 44, alignment: .leading)
+                Text("Echo").frame(width: 72, alignment: .leading)
                 Slider(value: $model.echoMix, in: 0...1)
                 Text(String(format: "%.0f%%", model.echoMix * 100)).frame(width: 44, alignment: .trailing)
             }
             HStack {
-                Text("反馈").frame(width: 44, alignment: .leading)
+                Text("Feedback").frame(width: 72, alignment: .leading)
                 Slider(value: $model.echoFeedback, in: 0...0.9)
-                Text("时间").frame(width: 32)
+                Text("Time").frame(width: 36)
                 Slider(value: $model.echoTimeMs, in: 60...1000)
                 Text("\(Int(model.echoTimeMs))ms").frame(width: 56, alignment: .trailing)
             }
             HStack {
-                Text("灵敏度").frame(width: 44, alignment: .leading)
+                Text("Sensitivity").frame(width: 72, alignment: .leading)
                 Slider(value: $model.sensitivity, in: 0.5...10)
-                Toggle("反向", isOn: $model.reverseDirection).frame(width: 64)
+                Toggle("Reverse", isOn: $model.reverseDirection).frame(width: 84)
             }
         }
         .font(.callout)
     }
 
     private var keyHelp: some View {
-        Text("把光标放在唱片上：双指按住 = 停住唱片，双指左右/上下滑 = 搓，抬起 = 松手。\n按住空格 = 切掉 Deck（transformer）· L 回到直播 · M 刹车/启动 · C 打 Cue · V 回 Cue")
+        Text("Pointer over the record: rest two fingers = hold the record, swipe left/right or up/down = scratch, lift = release.\nHold Space = cut the Deck (transformer) · L back to live · M brake/start · C set cue · V jump to cue")
             .font(.caption)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

@@ -5,7 +5,7 @@ import Darwin
 struct CoreAudioError: LocalizedError {
     let what: String
     let status: OSStatus
-    var errorDescription: String? { "\(what) 失败 (OSStatus \(status))" }
+    var errorDescription: String? { "\(what) failed (OSStatus \(status))" }
 }
 
 @inline(__always)
@@ -30,7 +30,7 @@ enum CA {
         let status = withUnsafeMutablePointer(to: &result) { ptr in
             AudioObjectGetPropertyData(object, &addr, 0, nil, &size, ptr)
         }
-        try caCheck(status, "读取属性 \(selector)")
+        try caCheck(status, "Reading property \(selector)")
         return result
     }
 
@@ -48,18 +48,18 @@ enum CA {
     static func objectList(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector) throws -> [AudioObjectID] {
         var addr = address(selector)
         var size: UInt32 = 0
-        try caCheck(AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size), "读取列表大小")
+        try caCheck(AudioObjectGetPropertyDataSize(object, &addr, 0, nil, &size), "Reading the list size")
         let count = Int(size) / MemoryLayout<AudioObjectID>.size
         if count == 0 { return [] }
         var ids = [AudioObjectID](repeating: 0, count: count)
-        try caCheck(AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &ids), "读取列表")
+        try caCheck(AudioObjectGetPropertyData(object, &addr, 0, nil, &size, &ids), "Reading the list")
         return ids
     }
 
     static func defaultOutputDeviceUID() throws -> String {
         let dev: AudioDeviceID = try get(system, kAudioHardwarePropertyDefaultOutputDevice, default: AudioDeviceID(0))
         guard dev != 0, let uid = string(dev, kAudioDevicePropertyDeviceUID) else {
-            throw CoreAudioError(what: "找到默认输出设备", status: -1)
+            throw CoreAudioError(what: "Finding the default output device", status: -1)
         }
         return uid
     }
