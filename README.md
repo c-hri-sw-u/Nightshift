@@ -1,19 +1,19 @@
-# Nightshift（原型 v0.1）
+# Nightshift (prototype v0.1)
 
-在任何正在放歌的 App（Spotify、Apple Music、浏览器里的 YouTube……）上叠一个搓碟台。
-不换播放器、不用装虚拟声卡：Nightshift 用 macOS 的 Core Audio process tap 直接抓那个 App 的声音，把原声静音，由自己输出。
+A scratch deck layered on top of any app that is playing music (Spotify, Apple Music, YouTube in a browser, …).
+No switching players and no virtual sound card: Nightshift uses a macOS Core Audio process tap to capture that app's audio directly, mutes the original, and plays it back itself.
 
-## 这个原型要验证的两件事
+## What this prototype validates
 
-1. **只抓一个 App 的声音**，并接管它的输出（原 App 静音，停止后恢复）。
-2. **低延迟搓碟**：最近 60 秒的声音放在环形缓冲区，手指一动唱头就跟着走，正放、倒放、变速都要跟手、不能有爆音。
+1. **Capturing a single app's audio** and taking over its output (the original app is muted, and restored when you stop).
+2. **Low-latency scratching**: the last 60 seconds of audio live in a ring buffer, and the playhead follows your fingers. Forward, reverse and variable-speed playback all have to track the hand without clicks.
 
-## 需要
+## Requirements
 
-- macOS 14.2 或更新
-- Xcode 15.2 或更新（或对应的 Command Line Tools），用到 macOS 14.2 SDK 里的 `CATapDescription`
+- macOS 14.2 or later
+- Xcode 15.2 or later (or the matching Command Line Tools); the code uses `CATapDescription` from the macOS 14.2 SDK
 
-## 运行
+## Running
 
 ```bash
 cd ~/Documents/GitHub/Nightshift
@@ -21,48 +21,50 @@ cd ~/Documents/GitHub/Nightshift
 open build/Nightshift.app
 ```
 
-1. 先在 Spotify / Apple Music / Chrome 里放一首歌。
-2. 点菜单栏的 💿 图标，在列表里点那个 App（正在出声的排在最前面，带 🔊）。
-3. 第一次会弹「录制系统音频」的权限请求，点允许。没弹或者没声音：去 **系统设置 → 隐私与安全性 → 屏幕与系统录音 → 仅系统录音**，把 Nightshift 打开，然后在菜单里重新点一次那个 App。
-4. 点「打开搓碟台」。
+> The interface is currently in Chinese. The labels below are quoted as they appear, with a translation.
 
-> 每次重新 `./build.sh`，ad-hoc 签名会变，macOS 可能会再问一次权限，或者需要在设置里把旧的 Nightshift 删掉重加。
+1. Start a song in Spotify / Apple Music / Chrome first.
+2. Click the 💿 icon in the menu bar and pick that app from the list (apps currently producing sound are listed first, marked 🔊).
+3. The first time, macOS asks for permission to record system audio. Click Allow. If no prompt appears or there is no sound, go to **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, then pick the app again from the menu.
+4. Click "打开搓碟台" (Open the deck).
 
-## 怎么玩
+> Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back.
 
-把光标放在唱片上：
+## Controls
 
-| 操作 | 效果 |
+With the pointer over the record:
+
+| Action | Effect |
 |---|---|
-| 双指放在触控板上不动 | 按住唱片，声音停住 |
-| 双指左右 / 上下滑 | 搓碟（往右或往上 = 往前转） |
-| 抬起手指 | 松手，马达把唱片拉回正常速度 |
-| 鼠标按住拖拽 | 同上（没有触控板时用） |
-| 按住 空格 | 切掉 Deck（transformer） |
-| L 或 回车 | 回到直播位置（搓完后唱片会落后几秒，按这个追上） |
-| M | 刹车 / 重新启动唱机 |
-| C / V | 打 Cue / 跳回 Cue |
+| Rest two fingers on the trackpad | Hold the record; the sound stops |
+| Swipe two fingers left/right or up/down | Scratch (right or up = forward) |
+| Lift your fingers | Release; the motor pulls the record back to normal speed |
+| Click and drag with the mouse | Same as above (for use without a trackpad) |
+| Hold Space | Cut the Deck (transformer) |
+| L or Return | Back to live (after scratching the record is a few seconds behind; this catches up) |
+| M | Brake / restart the turntable |
+| C / V | Set cue / jump to cue |
 
-推子：最右边只听 Deck（默认）。往中间推，Live 一路会继续往前放原曲，这时候搓 Deck 就是「一边放 beat 一边搓」。
-方向反了的话勾「反向」；觉得太灵敏或太钝就调「灵敏度」（手指移动 1 个点 = 多少毫秒音频）。
+Crossfader: all the way right is Deck only (the default). Move it toward the middle and the Live channel keeps playing the original track, so scratching the Deck becomes scratching over the beat.
+If the direction feels backwards, tick "反向" (Reverse). If it is too sensitive or too sluggish, adjust "灵敏度" (Sensitivity: milliseconds of audio per point of finger travel).
 
-## 代码结构
+## Code layout
 
-| 文件 | 作用 |
+| File | Purpose |
 |---|---|
-| `CoreAudioUtils.swift` | Core Audio 属性读取；列出正在出声的 App（把 Chrome helper、Safari WebKit 进程归到主 App） |
-| `TapSession.swift` | 创建 process tap（`mutedWhenTapped`）+ 私有聚合设备（默认输出 + tap），注册 IOProc |
-| `ScratchEngine.swift` | 实时引擎：环形缓冲、唱头物理（手势跟随 / 马达 / 刹车）、Hermite 插值、推子、滤波、回声、软限幅 |
-| `DeckModel.swift` | UI 状态，把参数传给引擎 |
-| `ScratchPad.swift` | 触控板 / 鼠标 / 键盘事件 → 搓碟手势 |
-| `DeckView.swift`, `NightshiftApp.swift` | 菜单栏和搓碟台界面 |
+| `CoreAudioUtils.swift` | Core Audio property access; lists apps that are producing audio (groups Chrome helpers and Safari's WebKit processes under their main app) |
+| `TapSession.swift` | Creates the process tap (`mutedWhenTapped`) and a private aggregate device (default output + tap), and registers the IOProc |
+| `ScratchEngine.swift` | Real-time engine: ring buffer, playhead physics (gesture following / motor / brake), Hermite interpolation, crossfader, filter, echo, soft clipper |
+| `DeckModel.swift` | UI state; forwards parameters to the engine |
+| `ScratchPad.swift` | Trackpad / mouse / keyboard events → scratch gestures |
+| `DeckView.swift`, `NightshiftApp.swift` | Menu bar and deck interface |
 
-声音的路径：tap 和输出设备在同一个聚合设备里，同一个 IOProc 回调里读入、处理、写出，没有额外的缓冲，所以额外延迟就是一个 IO buffer（通常 512 帧 ≈ 10ms）。
+Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (typically 512 frames ≈ 10 ms).
 
-## 已知限制
+## Known limitations
 
-- 只能搓已经播过的部分（缓存 60 秒），拿不到「未来」的音频。
-- 接管期间切换系统输出设备（比如插上耳机）不会跟着切，需要停止再重新接管。
-- 浏览器如果在接管之后新开了一个出声的标签页进程，可能抓不到，重新接管一次即可。
-- 归到 Safari 的是所有 WebKit 进程，用别的 WebKit App 放声音也会被一起抓。
-- 没有 BPM、波形、MIDI，这些留到下一版。
+- You can only scratch audio that has already played (60-second buffer); there is no access to "future" audio.
+- Changing the system output device while capturing (e.g. plugging in headphones) is not followed; stop and capture again.
+- If a browser spawns a new audio-producing tab process after capture starts, it may not be captured; capture again.
+- Everything grouped under Safari is every WebKit process, so audio from other WebKit-based apps gets captured too.
+- No BPM, waveform or MIDI yet; those are left for the next version.
