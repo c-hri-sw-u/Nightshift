@@ -2,38 +2,73 @@ import AppKit
 import Combine
 import Foundation
 
+enum DeckID: Int {
+    case a = 0, b = 1
+}
+
+/// What the UI shows for one deck (polled from the engine at 20 Hz)
+struct DeckStatus: Equatable {
+    var following = false
+    var motorRunning = false
+    var spinning = false
+    var hasContent = false
+    var lag: Double = 0        // Deck A: seconds behind live
+    var position: Double = 0   // Deck B: seconds into the sample
+    var length: Double = 0     // Deck B: sample length in seconds
+    var peak: Float = 0
+    var cues = [Bool](repeating: false, count: Deck.cueCount)
+}
+
 @MainActor
 final class DeckModel: ObservableObject {
     @Published var sources: [AudioSource] = []
     @Published var activeSourceID: String?
     @Published var activeName = ""
+    @Published var activeIcon: NSImage?
     @Published var status = "Pick an app that is playing music"
+    @Published private(set) var isRunning = false
 
-    // Controls
-    @Published var crossfader: Double = 1 { didSet { engine?.crossfader = Float(crossfader) } }
+    // Mixer
+    @Published var crossfader: Double = 0.5 { didSet { engine?.crossfader = Float(crossfader) } }
     @Published var scratchCurve = true { didSet { engine?.scratchCurve = scratchCurve } }
-    @Published var filter: Double = 0 { didSet { engine?.filter = Float(filter) } }
     @Published var echoMix: Double = 0 { didSet { engine?.echoMix = Float(echoMix) } }
     @Published var echoFeedback: Double = 0.45 { didSet { engine?.echoFeedback = Float(echoFeedback) } }
     @Published var echoTimeMs: Double = 375 { didSet { engine?.echoTime = echoTimeMs / 1000 } }
+    @Published var gainA: Double = 1 { didSet { engine?.a.gain = Float(gainA) } }
+    @Published var gainB: Double = 1 { didSet { engine?.b.gain = Float(gainB) } }
+    @Published var filterA: Double = 0 { didSet { engine?.a.filter = Float(filterA) } }
+    @Published var filterB: Double = 0 { didSet { engine?.b.filter = Float(filterB) } }
+
+    // Sample deck
+    @Published var grabSeconds: Double = 2
+    @Published var loopB = true { didSet { engine?.b.loop = loopB } }
+
+    // Gesture feel
     /// Milliseconds of audio per point of finger travel on the trackpad
     @Published var sensitivity: Double = 3.0
     @Published var reverseDirection = false
 
     // State (refreshed at 20 Hz)
-    @Published var lag: Double = 0
-    @Published var buffered: Double = 0
-    @Published var following = true
-    @Published var motorOn = true
-    @Published var touching = false
-    @Published var hasCue = false
-    @Published var peak: Float = 0
+    @Published private(set) var a = DeckStatus()
+    @Published private(set) var b = DeckStatus()
+    @Published private(set) var masterPeak: Float = 0
+    @Published private(set) var buffered: Double = 0
+    @Published private(set) var touchingA = false
+    @Published private(set) var touchingB = false
+    /// The deck under the pointer; deck-specific keys (Space, B, M) act on it
+    @Published var hoverDeck: DeckID = .b
+    /// Keep the panel open when the pointer leaves
+    @Published var pinned = false
 
     private(set) var engine: ScratchEngine?
     private var session: TapSession?
     private var timer: Timer?
 
-    var isRunning: Bool { session != nil }
+    var isTouching: Bool { touchingA || touchingB }
+
+    func status(_ id: DeckID) -> DeckStatus { id == .a ? a : b }
+    func isTouching(_ id: DeckID) -> Bool { id == .a ? touchingA : touchingB }
+    private func deck(_ id: DeckID) -> Deck? { id == .a ? engine?.a : engine?.b }
 
     func refreshSources() {
         sources = AudioSources.list()
@@ -43,19 +78,14 @@ final class DeckModel: ObservableObject {
         stop()
         do {
             let s = try TapSession(processObjectIDs: source.objectIDs)
-            let e = s.engine
-            e.crossfader = Float(crossfader)
-            e.scratchCurve = scratchCurve
-            e.filter = Float(filter)
-            e.echoMix = Float(echoMix)
-            e.echoFeedback = Float(echoFeedback)
-            e.echoTime = echoTimeMs / 1000
+            apply(to: s.engine)
             try s.start()
             session = s
-            engine = e
+            engine = s.engine
+            isRunning = true
             activeSourceID = source.id
             activeName = source.name
-            motorOn = true
+            activeIcon = source.icon
             status = "Capturing \(source.name) (\(Int(s.sampleRate)) Hz). No sound? See the permission steps in the README."
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.poll() }
@@ -64,6 +94,7 @@ final class DeckModel: ObservableObject {
             status = "Failed to start: \(error.localizedDescription)"
             session = nil
             engine = nil
+            isRunning = false
         }
     }
 
@@ -73,48 +104,171 @@ final class DeckModel: ObservableObject {
         session?.stop()
         session = nil
         engine = nil
+        isRunning = false
         activeSourceID = nil
         activeName = ""
-        touching = false
+        activeIcon = nil
+        touchingA = false
+        touchingB = false
+        a = DeckStatus()
+        b = DeckStatus()
+        masterPeak = 0
+        buffered = 0
         if status.hasPrefix("Capturing") { status = "Stopped. The app's own sound is restored." }
+    }
+
+    /// Push every UI-held parameter into a freshly created engine
+    private func apply(to e: ScratchEngine) {
+        e.crossfader = Float(crossfader)
+        e.scratchCurve = scratchCurve
+        e.echoMix = Float(echoMix)
+        e.echoFeedback = Float(echoFeedback)
+        e.echoTime = echoTimeMs / 1000
+        e.a.gain = Float(gainA)
+        e.b.gain = Float(gainB)
+        e.a.filter = Float(filterA)
+        e.b.filter = Float(filterB)
+        e.b.loop = loopB
     }
 
     private func poll() {
         guard let e = engine else { return }
-        lag = e.lagSeconds
-        buffered = e.bufferedSeconds
-        following = e.following
-        hasCue = e.cuePosition >= 0
-        peak = e.peak
+        let na = snapshot(e.a), nb = snapshot(e.b)
+        if na != a { a = na }
+        if nb != b { b = nb }
+        if e.peak != masterPeak { masterPeak = e.peak }
+        let buf = e.a.bufferedSeconds.rounded()
+        if buf != buffered { buffered = buf }
     }
 
-    /// Platter position in frames, used to draw the rotation
-    var platterFrames: Double {
-        guard let e = engine else { return 0 }
-        return e.following ? Double(e.writeIndex) : e.playhead
+    private func snapshot(_ d: Deck) -> DeckStatus {
+        var s = DeckStatus()
+        s.following = d.following
+        s.motorRunning = d.motorRunning
+        s.spinning = d.spinning
+        s.hasContent = d.hasContent
+        s.lag = (d.lagSeconds * 100).rounded() / 100
+        s.position = (d.positionSeconds * 100).rounded() / 100
+        s.length = (d.lengthSeconds * 100).rounded() / 100
+        s.peak = d.peak
+        for c in 0..<Deck.cueCount { s.cues[c] = d.cuePosition[c] >= 0 }
+        return s
     }
+
+    /// Frames the record has turned through, for drawing the rotation
+    func rotationFrames(_ id: DeckID) -> Double { deck(id)?.rotationFrames ?? 0 }
     var sampleRate: Double { engine?.sampleRate ?? 48_000 }
 
     // MARK: Gestures
-    func setTouch(_ on: Bool) {
-        guard on != touching else { return }
-        touching = on
-        engine?.touching = on
+    func setTouch(_ id: DeckID, _ on: Bool) {
+        if id == .a {
+            guard on != touchingA else { return }
+            touchingA = on
+        } else {
+            guard on != touchingB else { return }
+            touchingB = on
+        }
+        deck(id)?.touching = on
     }
 
     /// points: distance the finger moved "forward", in points
-    func scratch(points: Double) {
-        guard let e = engine else { return }
+    func scratch(_ id: DeckID, points: Double) {
+        guard let e = engine, let d = deck(id) else { return }
         let dir = reverseDirection ? -1.0 : 1.0
-        e.gestureAccum += dir * points * sensitivity / 1000 * e.sampleRate
+        d.gestureAccum += dir * points * sensitivity / 1000 * e.sampleRate
     }
 
-    func backToLive() { engine?.liveRequests += 1; if !(engine?.motorOn ?? true) { toggleMotor() } }
-    func setCue() { engine?.cueSetRequests += 1 }
-    func jumpToCue() { engine?.cueJumpRequests += 1 }
-    func cut(_ held: Bool) { engine?.cutHeld = held }
-    func toggleMotor() {
-        motorOn.toggle()
-        engine?.motorOn = motorOn
+    // MARK: Transport
+    func toggleMotor(_ id: DeckID) {
+        guard let d = deck(id) else { return }
+        d.motorOn = !d.motorRunning
+        d.motorEpoch += 1
+    }
+
+    func backToLive() {
+        guard let d = engine?.a else { return }
+        d.liveRequests += 1
+        if !d.motorRunning {
+            d.motorOn = true
+            d.motorEpoch += 1
+        }
+    }
+
+    func backspin(_ id: DeckID) { deck(id)?.backspinRequests += 1 }
+
+    func cut(_ id: DeckID, _ held: Bool) { deck(id)?.cutHeld = held }
+
+    /// Set the hot cue if it is empty, jump to it otherwise; `clear` empties it
+    func cue(_ id: DeckID, _ index: Int, clear: Bool) {
+        guard let d = deck(id), (0..<Deck.cueCount).contains(index) else { return }
+        if clear { d.cueClear[index] += 1 } else { d.cueTrigger[index] += 1 }
+    }
+
+    /// Copy the last `grabSeconds` heard on Deck A onto Deck B
+    func grab() {
+        guard let e = engine else { return }
+        e.grabSeconds = grabSeconds
+        e.grabRequests += 1
+    }
+
+    // MARK: Keyboard
+    private var cutKeyDeck: DeckID?
+
+    /// Returns true when the key was handled. Key codes are layout-independent positions (ANSI names).
+    func handleKey(code: UInt16, down: Bool, shift: Bool, isRepeat: Bool) -> Bool {
+        let cueKeys: [UInt16] = [18, 19, 20, 21, 23, 22, 26, 28]   // 1 2 3 4 5 6 7 8
+        if code == 49 {   // Space: hold to cut the deck under the pointer
+            if down {
+                if !isRepeat { cutKeyDeck = hoverDeck; cut(hoverDeck, true) }
+            } else if let d = cutKeyDeck {
+                cut(d, false)
+                cutKeyDeck = nil
+            }
+            return true
+        }
+        guard down else { return false }
+        if let i = cueKeys.firstIndex(of: code) {
+            if !isRepeat { cue(i < 4 ? .a : .b, i % 4, clear: shift) }
+            return true
+        }
+        switch code {
+        case 11: if !isRepeat { backspin(hoverDeck) }      // B
+        case 46: if !isRepeat { toggleMotor(hoverDeck) }   // M
+        case 37, 36: if !isRepeat { backToLive() }         // L, Return
+        case 5: if !isRepeat { grab() }                    // G
+        default: return false
+        }
+        return true
+    }
+
+    // MARK: Previews
+    /// An engine with no capture session behind it, fed a second of synthetic audio, for UI snapshots
+    func loadPreview() {
+        let e = ScratchEngine(sampleRate: 48_000, seconds: 10)
+        apply(to: e)
+        engine = e
+        isRunning = true
+        activeSourceID = "preview"
+        activeName = "Music"
+        status = "Capturing Music (48000 Hz)."
+        let n = 512
+        var input = [Float](repeating: 0, count: n)
+        var outL = [Float](repeating: 0, count: n), outR = outL
+        var phase = 0.0
+        func run(blocks: Int) {
+            for _ in 0..<blocks {
+                for i in 0..<n { input[i] = Float(sin(phase) * 0.5); phase += 2 * .pi * 220 / 48_000 }
+                e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
+            }
+        }
+        run(blocks: 60)
+        e.a.cueTrigger[0] += 1
+        run(blocks: 30)
+        e.a.cueTrigger[2] += 1
+        e.b.cueTrigger[1] += 1
+        run(blocks: 20)
+        e.a.cueTrigger[0] += 1   // Jump back, so Deck A shows a lag
+        run(blocks: 10)
+        poll()
     }
 }

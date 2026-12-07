@@ -1,52 +1,417 @@
 import CoreAudio
 import Foundation
 
-/// Real-time scratch engine.
-/// - Writes captured audio into a ring buffer (60 seconds by default)
-/// - The playhead moves through the buffer driven by gestures or the motor and reads with cubic interpolation, so it can play forward, backward and at any speed
-/// - A crossfader blends Live (dry passthrough) and Deck (playhead), followed by filter, echo and a soft clipper
+/// One turntable: a buffer plus a platter (playhead, velocity, touch, motor, hot cues).
 ///
-/// Threading contract: the UI thread only writes the "UI → audio" fields, the audio thread only writes the "audio → UI" fields.
-/// Each field has a single writer, and aligned 64-bit reads/writes don't tear on arm64/x86_64, so the prototype uses no locks.
-final class ScratchEngine {
-    static let maxBlock = 8192
+/// Two kinds share the same platter model:
+/// - `.live` reads a ring buffer that the engine keeps writing into. Untouched, it follows live with no delay.
+/// - `.sample` reads a fixed sample (grabbed from the live deck, or the built-in one) and loops or holds at the end.
+///
+/// Threading contract: the UI thread only writes the "UI → audio" fields, the audio thread only writes the
+/// "audio → UI" fields. Each field has a single writer, and aligned 64-bit reads/writes don't tear on
+/// arm64/x86_64, so there are no locks. Commands are request counters: the UI increments, the audio thread compares.
+final class Deck {
+    enum Kind { case live, sample }
+    static let cueCount = 4
 
+    let kind: Kind
     let sampleRate: Double
     let capacity: Int
 
     // MARK: UI → audio
     var touching = false          // Hand is on the record
     var gestureAccum: Double = 0  // Accumulated gesture travel in frames; only ever added to, never reset
-    var motorOn = true            // Turntable motor (off = brake effect)
-    var crossfader: Float = 1     // 0 = Live only, 1 = Deck only
-    var scratchCurve = true       // true = hard-cut curve for scratching, false = smooth equal-power curve
-    var cutHeld = false           // Held = cut the Deck (transformer)
+    var motorOn: Bool             // Turntable motor (off = brake)
+    var motorEpoch = 0            // +1 on every explicit motor change; clears a backspin/end-of-sample halt
+    var gain: Float = 1
     var filter: Float = 0         // -1…0 low-pass, 0…1 high-pass
+    var cutHeld = false           // Held = cut this deck (transformer)
+    var loop = true               // Sample deck: loop, or hold at the end
+    var liveRequests = 0          // Each +1 = return to the live position (live deck only)
+    var backspinRequests = 0      // Each +1 = backspin
+    let cueTrigger: UnsafeMutablePointer<Int>  // Per hot cue, each +1 = set if empty, otherwise jump
+    let cueClear: UnsafeMutablePointer<Int>    // Per hot cue, each +1 = clear
+
+    // MARK: audio → UI
+    fileprivate(set) var writeIndex: Int64 = 0   // Live deck: total frames written so far
+    fileprivate(set) var length = 0              // Sample deck: valid frames
+    fileprivate(set) var playhead: Double = 0
+    fileprivate(set) var velocity: Double
+    fileprivate(set) var following: Bool         // true = playhead is locked to live (no delay)
+    fileprivate(set) var halted = false          // Stopped by a backspin or the end of the sample until the motor is pressed
+    fileprivate(set) var spinning = false        // Backspin in progress
+    fileprivate(set) var peak: Float = 0
+    let cuePosition: UnsafeMutablePointer<Double>  // Per hot cue, -1 = empty (written by the audio thread only)
+
+    var motorRunning: Bool { motorOn && !halted }
+    /// Seconds behind live
+    var lagSeconds: Double {
+        kind == .live && !following ? max(0, (Double(writeIndex) - playhead) / sampleRate) : 0
+    }
+    var bufferedSeconds: Double { Double(min(writeIndex, Int64(capacity))) / sampleRate }
+    var lengthSeconds: Double { Double(length) / sampleRate }
+    /// Position inside the sample, in seconds
+    var positionSeconds: Double { kind == .sample ? wrapped(playhead) / sampleRate : 0 }
+    var hasContent: Bool { kind == .live ? writeIndex > 0 : length >= 16 }
+    /// Frames the record has turned through, for drawing the rotation
+    var rotationFrames: Double { following ? Double(writeIndex) : playhead }
+
+    // MARK: Buffer
+    fileprivate let bufL: UnsafeMutablePointer<Float>
+    fileprivate let bufR: UnsafeMutablePointer<Float>
+
+    // MARK: Audio-thread internal state
+    private var wasTouching = false
+    private var anchorPlay: Double = 0
+    private var anchorAccum: Double = 0
+    private var smoothTarget: Double = 0
+    private var seenLive = 0, seenMotor = 0, seenSpin = 0
+    private let seenTrigger: UnsafeMutablePointer<Int>
+    private let seenClear: UnsafeMutablePointer<Int>
+    private var xfOld: Double = 0
+    private var xfLeft = 0
+    private var xfGate: Float = 1
+    private let xfLen = 384
+    private var gate: Float = 1
+    private var bq = Biquad()
+
+    // Smoothing coefficients
+    private let kPos: Double     // Gesture position smoothing (two stages, ~4 ms each)
+    private let kMotor: Double   // After release the motor pulls speed back to 1.0 (~50 ms)
+    private let kBrake: Double   // Linear brake once the motor is off (stops in ~0.7 s)
+    private let kSpin: Double    // Backspin decay per frame (-20x down to a stop in ~0.8 s)
+    private let kGain: Float     // Gain smoothing (~3 ms, avoids clicks)
+
+    init(kind: Kind, sampleRate: Double, seconds: Double) {
+        self.kind = kind
+        self.sampleRate = sampleRate
+        capacity = max(1024, Int(sampleRate * seconds))
+        motorOn = kind == .live
+        following = kind == .live
+        velocity = kind == .live ? 1 : 0
+        bufL = .allocate(capacity: capacity); bufL.initialize(repeating: 0, count: capacity)
+        bufR = .allocate(capacity: capacity); bufR.initialize(repeating: 0, count: capacity)
+        func ints() -> UnsafeMutablePointer<Int> {
+            let p = UnsafeMutablePointer<Int>.allocate(capacity: Deck.cueCount)
+            p.initialize(repeating: 0, count: Deck.cueCount)
+            return p
+        }
+        cueTrigger = ints(); cueClear = ints(); seenTrigger = ints(); seenClear = ints()
+        cuePosition = .allocate(capacity: Deck.cueCount)
+        cuePosition.initialize(repeating: -1, count: Deck.cueCount)
+        kPos = 1 - exp(-1 / (0.004 * sampleRate))
+        kMotor = 1 - exp(-1 / (0.05 * sampleRate))
+        kBrake = 1 / (0.7 * sampleRate)
+        kSpin = exp(-1 / (0.116 * sampleRate))
+        kGain = Float(1 - exp(-1 / (0.003 * sampleRate)))
+    }
+
+    deinit {
+        bufL.deallocate(); bufR.deallocate()
+        cueTrigger.deallocate(); cueClear.deallocate(); seenTrigger.deallocate(); seenClear.deallocate()
+        cuePosition.deallocate()
+    }
+
+    @inline(__always)
+    private func wrapped(_ x: Double) -> Double {
+        let len = Double(length)
+        if len <= 0 { return 0 }
+        let r = x.truncatingRemainder(dividingBy: len)
+        return r < 0 ? r + len : r
+    }
+
+    /// Buffer index for an absolute frame, or -1 for silence
+    @inline(__always)
+    private func index(_ k: Int64) -> Int {
+        if kind == .live {
+            let c = Int64(capacity)
+            let r = k % c
+            return Int(r < 0 ? r + c : r)
+        }
+        let m = Int64(length)
+        if m <= 0 { return -1 }
+        if !loop { return (k < 0 || k >= m) ? -1 : Int(k) }
+        let r = k % m
+        return Int(r < 0 ? r + m : r)
+    }
+
+    @inline(__always)
+    private func hermite(_ xm1: Float, _ x0: Float, _ x1: Float, _ x2: Float, _ t: Float) -> Float {
+        let c1 = 0.5 * (x1 - xm1)
+        let c2 = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2
+        let c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1)
+        return ((c3 * t + c2) * t + c1) * t + x0
+    }
+
+    @inline(__always)
+    private func read(_ pos: Double) -> (Float, Float) {
+        let base = floor(pos)
+        let i = Int64(base)
+        let t = Float(pos - base)
+        let a = index(i - 1), b = index(i), c = index(i + 1), d = index(i + 2)
+        let l = hermite(a < 0 ? 0 : bufL[a], b < 0 ? 0 : bufL[b], c < 0 ? 0 : bufL[c], d < 0 ? 0 : bufL[d], t)
+        let r = hermite(a < 0 ? 0 : bufR[a], b < 0 ? 0 : bufR[b], c < 0 ? 0 : bufR[c], d < 0 ? 0 : bufR[d], t)
+        return (l, r)
+    }
+
+    private func beginCrossfade(from position: Double) {
+        xfOld = position
+        xfLeft = xfLen
+        xfGate = following ? 1 : gate
+    }
+
+    /// A new sample has been written into the buffer (audio thread, or before the engine starts)
+    fileprivate func didLoad(frames: Int) {
+        length = frames
+        playhead = 0
+        xfLeft = 0
+        wasTouching = false
+        halted = false
+        spinning = false
+        if velocity < 0 { velocity = 0 }
+        for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
+    }
+
+    /// Render one block of this deck (pre-fader). Real-time thread: no allocation, no locks.
+    fileprivate func render(frames n: Int,
+                            inL: UnsafeMutablePointer<Float>, inR: UnsafeMutablePointer<Float>,
+                            outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
+        let isLive = kind == .live
+        let blockStart = isLive ? Double(writeIndex - Int64(n)) : 0
+        let minPos = isLive ? Double(writeIndex - Int64(capacity)) + 8 : 0
+        let len = Double(length)
+        let empty = !isLive && length < 16
+        let looping = loop
+
+        // 1. Requests from the UI
+        if liveRequests != seenLive {
+            seenLive = liveRequests
+            if isLive {
+                if !following { beginCrossfade(from: playhead) }
+                following = true
+                velocity = 1
+                halted = false
+                spinning = false
+            }
+        }
+        if motorEpoch != seenMotor {
+            seenMotor = motorEpoch
+            halted = false
+            spinning = false
+            // Pressing start at the end of a held sample plays it again from the top
+            if !isLive && !looping && playhead >= len - 2 { playhead = 0 }
+        }
+        if backspinRequests != seenSpin {
+            seenSpin = backspinRequests
+            if !empty {
+                if following { following = false; playhead = blockStart }
+                velocity = -20
+                spinning = true
+                halted = false
+            }
+        }
+        for c in 0..<Deck.cueCount {
+            if cueClear[c] != seenClear[c] {
+                seenClear[c] = cueClear[c]
+                cuePosition[c] = -1
+            }
+            // A cue that has scrolled out of the ring buffer is gone
+            if isLive && cuePosition[c] >= 0 && cuePosition[c] < minPos { cuePosition[c] = -1 }
+            if cueTrigger[c] != seenTrigger[c] {
+                seenTrigger[c] = cueTrigger[c]
+                if empty { continue }
+                let current = following ? blockStart : playhead
+                if cuePosition[c] < 0 {
+                    cuePosition[c] = isLive ? current : wrapped(current)
+                } else {
+                    beginCrossfade(from: current)
+                    following = false
+                    playhead = cuePosition[c]
+                    wasTouching = false   // Make the gesture re-anchor
+                    halted = false
+                    spinning = false
+                    if velocity < 0 { velocity = 0 }
+                }
+            }
+        }
+
+        // 2. Touch
+        let touch = touching && !empty
+        let accum = gestureAccum
+        if touch && !wasTouching {
+            if following { following = false; playhead = blockStart }
+            anchorPlay = playhead
+            anchorAccum = accum
+            smoothTarget = playhead
+            spinning = false
+        }
+        wasTouching = touch
+        var motor = motorOn && !halted
+        if !motor && following { following = false; playhead = blockStart }
+        // Keep a looping sample's playhead bounded while nothing is anchored to it
+        if !isLive && looping && !touch && len > 0 && (playhead >= len || playhead < 0) {
+            playhead = wrapped(playhead)
+        }
+
+        bq.update(filter: filter, sampleRate: sampleRate)
+        var pk: Float = 0
+
+        // 3. Per frame
+        for i in 0..<n {
+            var l: Float = 0, r: Float = 0
+            let livePos = blockStart + Double(i)
+
+            if following {
+                playhead = livePos
+                l = inL[i]; r = inR[i]
+                gate = 1
+            } else if !empty {
+                let hi = isLive ? livePos - 2 : (looping ? 1e15 : len - 1)
+                let lo = isLive ? minPos : (looping ? -1e15 : 0)
+                if touch {
+                    var target = anchorPlay + (accum - anchorAccum)
+                    if target > hi { target = hi }
+                    if target < lo { target = lo }
+                    smoothTarget += (target - smoothTarget) * kPos
+                    let np = playhead + (smoothTarget - playhead) * kPos
+                    velocity = np - playhead
+                    playhead = np
+                } else if spinning {
+                    velocity *= kSpin
+                    if velocity > -0.02 {
+                        velocity = 0
+                        spinning = false
+                        halted = true
+                        motor = false
+                    }
+                    playhead += velocity
+                } else {
+                    if motor {
+                        velocity += (1 - velocity) * kMotor
+                    } else if velocity > 0 {
+                        velocity = max(0, velocity - kBrake)
+                    } else {
+                        velocity = min(0, velocity + kBrake)
+                    }
+                    playhead += velocity
+                }
+                if playhead > hi {
+                    playhead = hi
+                    if isLive {
+                        // Caught up with live; lock back on
+                        if !touch && motor && velocity > 0.999 { following = true; velocity = 1 }
+                    } else if !touch {
+                        // End of a held sample
+                        velocity = 0
+                        halted = true
+                        motor = false
+                    }
+                }
+                if playhead < lo {
+                    playhead = lo
+                    if !touch && velocity < 0 { velocity = 0 }
+                }
+                (l, r) = read(playhead)
+                // Like a real cartridge, a record that isn't moving makes no sound
+                let g = Float(min(1, abs(velocity) * 12))
+                gate += (g - gate) * kGain
+                if g == 0 && gate < 1e-6 { gate = 0 }   // Don't leave denormals behind
+                l *= gate; r *= gate
+            }
+
+            if xfLeft > 0 {
+                let a = Float(xfLeft) / Float(xfLen)
+                let (oL, oR) = read(xfOld)
+                l = l * (1 - a) + oL * a * xfGate
+                r = r * (1 - a) + oR * a * xfGate
+                xfOld += 1
+                xfLeft -= 1
+            }
+
+            (l, r) = bq.process(l, r)
+            outL[i] = l; outR[i] = r
+            pk = max(pk, max(abs(l), abs(r)))
+        }
+        peak = pk * gain
+    }
+
+    /// A short synthesized "ahh" so the sample deck has something to scratch before the first grab.
+    /// Not real-time safe; called once before the engine starts.
+    fileprivate func loadBuiltInSample() {
+        let n = min(capacity, Int(sampleRate * 1.2))
+        struct Resonator {
+            var b0 = 0.0, a1 = 0.0, a2 = 0.0, x1 = 0.0, x2 = 0.0, y1 = 0.0, y2 = 0.0
+            init(freq: Double, q: Double, sampleRate: Double) {
+                let w0 = 2 * Double.pi * freq / sampleRate
+                let alpha = sin(w0) / (2 * q)
+                let a0 = 1 + alpha
+                b0 = alpha / a0; a1 = -2 * cos(w0) / a0; a2 = (1 - alpha) / a0
+            }
+            mutating func process(_ x: Double) -> Double {
+                let y = b0 * x - b0 * x2 - a1 * y1 - a2 * y2
+                x2 = x1; x1 = x; y2 = y1; y1 = y
+                return y
+            }
+        }
+        var f1 = Resonator(freq: 730, q: 7, sampleRate: sampleRate)
+        var f2 = Resonator(freq: 1090, q: 8, sampleRate: sampleRate)
+        var f3 = Resonator(freq: 2440, q: 9, sampleRate: sampleRate)
+        var phase = 0.0
+        var seed: UInt32 = 0x1234_5678
+        var maxAbs = 1e-9
+        for i in 0..<n {
+            let t = Double(i) / sampleRate
+            let f0 = 196 * pow(2, -t * 0.3)
+            phase += f0 / sampleRate
+            phase -= floor(phase)
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            let noise = Double(seed >> 8) / Double(1 << 24) * 2 - 1
+            let env = min(1, t / 0.015) * exp(-max(0, t - 0.35) / 0.16)
+            let src = ((2 * phase - 1) + noise * 0.05) * env
+            let y = f1.process(src) + 0.6 * f2.process(src) + 0.3 * f3.process(src)
+            bufL[i] = Float(y)
+            maxAbs = max(maxAbs, abs(y))
+        }
+        let norm = Float(0.8 / maxAbs)
+        for i in 0..<n {
+            bufL[i] *= norm
+            bufR[i] = bufL[i]
+        }
+        didLoad(frames: n)
+    }
+}
+
+/// Real-time scratch engine: two decks, a crossfader, echo and a soft clipper.
+/// - Deck A is the captured app. Its audio is written into a ring buffer (60 seconds by default).
+/// - Deck B is a sample deck. "Grab" copies the last few seconds heard on Deck A into it.
+final class ScratchEngine {
+    static let maxBlock = 8192
+
+    let sampleRate: Double
+    let a: Deck
+    let b: Deck
+
+    // MARK: UI → audio
+    var crossfader: Float = 0.5   // 0 = Deck A only, 1 = Deck B only
+    var scratchCurve = true       // true = hard-cut curve for scratching, false = smooth equal-power curve
     var echoMix: Float = 0
     var echoFeedback: Float = 0.45
     var echoTime: Double = 0.375  // seconds
     var masterGain: Float = 1
-    var liveRequests = 0          // Each +1 = return to the live position
-    var cueSetRequests = 0        // Each +1 = set the cue at the current position
-    var cueJumpRequests = 0       // Each +1 = jump back to the cue
+    var grabRequests = 0          // Each +1 = copy the last `grabSeconds` of Deck A into Deck B
+    var grabSeconds: Double = 2
 
     // MARK: audio → UI
-    private(set) var writeIndex: Int64 = 0
-    private(set) var playhead: Double = 0
-    private(set) var velocity: Double = 1
-    private(set) var following = true   // true = playhead is locked to live (no delay)
-    private(set) var cuePosition: Double = -1
     private(set) var peak: Float = 0
+    private(set) var grabCount = 0
 
-    /// Seconds behind live
-    var lagSeconds: Double { following ? 0 : max(0, (Double(writeIndex) - playhead) / sampleRate) }
-    var bufferedSeconds: Double { Double(min(writeIndex, Int64(capacity))) / sampleRate }
-
-    // MARK: Buffer
-    private let ringL: UnsafeMutablePointer<Float>
-    private let ringR: UnsafeMutablePointer<Float>
+    // MARK: Buffers
     private let inL: UnsafeMutablePointer<Float>
     private let inR: UnsafeMutablePointer<Float>
+    private let aL: UnsafeMutablePointer<Float>
+    private let aR: UnsafeMutablePointer<Float>
+    private let bL: UnsafeMutablePointer<Float>
+    private let bR: UnsafeMutablePointer<Float>
     private let outL: UnsafeMutablePointer<Float>
     private let outR: UnsafeMutablePointer<Float>
     private let echoL: UnsafeMutablePointer<Float>
@@ -55,45 +420,32 @@ final class ScratchEngine {
     private var echoW = 0
 
     // MARK: Audio-thread internal state
-    private var wasTouching = false
-    private var anchorPlay: Double = 0
-    private var anchorAccum: Double = 0
-    private var smoothTarget: Double = 0
-    private var seenLive = 0, seenCueSet = 0, seenCueJump = 0
-    private var xfOld: Double = 0
-    private var xfLeft = 0
-    private let xfLen = 384
-    private var gLive: Float = 0
-    private var gDeck: Float = 1
-    private var bq = Biquad()
+    private var seenGrab = 0
+    private var gA: Float = 1
+    private var gB: Float = 1
+    private let kGain: Float
 
-    // Smoothing coefficients
-    private let kPos: Double     // Gesture position smoothing (two stages, ~4 ms each)
-    private let kMotor: Double   // After release the motor pulls speed back to 1.0 (~50 ms)
-    private let kBrake: Double   // Linear brake once the motor is off (stops in ~0.7 s)
-    private let kGain: Float     // Fader gain smoothing (~3 ms, avoids clicks)
-
-    init(sampleRate: Double, seconds: Double) {
+    init(sampleRate: Double, seconds: Double, sampleSeconds: Double = 8) {
         self.sampleRate = sampleRate
-        capacity = Int(sampleRate * seconds)
+        a = Deck(kind: .live, sampleRate: sampleRate, seconds: seconds)
+        b = Deck(kind: .sample, sampleRate: sampleRate, seconds: sampleSeconds)
         echoCap = Int(sampleRate * 2.5)
         func alloc(_ n: Int) -> UnsafeMutablePointer<Float> {
             let p = UnsafeMutablePointer<Float>.allocate(capacity: n)
             p.initialize(repeating: 0, count: n)
             return p
         }
-        ringL = alloc(capacity); ringR = alloc(capacity)
         inL = alloc(Self.maxBlock); inR = alloc(Self.maxBlock)
+        aL = alloc(Self.maxBlock); aR = alloc(Self.maxBlock)
+        bL = alloc(Self.maxBlock); bR = alloc(Self.maxBlock)
         outL = alloc(Self.maxBlock); outR = alloc(Self.maxBlock)
         echoL = alloc(echoCap); echoR = alloc(echoCap)
-        kPos = 1 - exp(-1 / (0.004 * sampleRate))
-        kMotor = 1 - exp(-1 / (0.05 * sampleRate))
-        kBrake = 1 / (0.7 * sampleRate)
         kGain = Float(1 - exp(-1 / (0.003 * sampleRate)))
+        b.loadBuiltInSample()
     }
 
     deinit {
-        for p in [ringL, ringR, inL, inR, outL, outR, echoL, echoR] { p.deallocate() }
+        for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR] { p.deallocate() }
     }
 
     // MARK: IOProc entry point (real-time thread: no allocation, no locks)
@@ -112,6 +464,16 @@ final class ScratchEngine {
         }
         process(n)
         writeOutput(output, frames: n)
+    }
+
+    /// Offline entry point for the self-test and previews: mono in, stereo out, at most `maxBlock` frames.
+    func renderOffline(input: UnsafePointer<Float>, frames: Int,
+                       outputL: UnsafeMutablePointer<Float>, outputR: UnsafeMutablePointer<Float>) {
+        let n = min(frames, Self.maxBlock)
+        guard n > 0 else { return }
+        for i in 0..<n { inL[i] = input[i]; inR[i] = input[i] }
+        process(n)
+        for i in 0..<n { outputL[i] = outL[i]; outputR[i] = outR[i] }
     }
 
     /// The tap's stream comes last among the aggregate device's input streams (the output device's own inputs may precede it)
@@ -157,36 +519,6 @@ final class ScratchEngine {
     }
 
     @inline(__always)
-    private func ringIndex(_ k: Int64) -> Int {
-        let c = Int64(capacity)
-        let r = k % c
-        return Int(r < 0 ? r + c : r)
-    }
-
-    @inline(__always)
-    private func hermite(_ xm1: Float, _ x0: Float, _ x1: Float, _ x2: Float, _ t: Float) -> Float {
-        let c1 = 0.5 * (x1 - xm1)
-        let c2 = xm1 - 2.5 * x0 + 2 * x1 - 0.5 * x2
-        let c3 = 0.5 * (x2 - xm1) + 1.5 * (x0 - x1)
-        return ((c3 * t + c2) * t + c1) * t + x0
-    }
-
-    @inline(__always)
-    private func read(_ pos: Double) -> (Float, Float) {
-        let base = floor(pos)
-        let i = Int64(base)
-        let t = Float(pos - base)
-        let a = ringIndex(i - 1), b = ringIndex(i), c = ringIndex(i + 1), d = ringIndex(i + 2)
-        return (hermite(ringL[a], ringL[b], ringL[c], ringL[d], t),
-                hermite(ringR[a], ringR[b], ringR[c], ringR[d], t))
-    }
-
-    private func beginCrossfade(from position: Double) {
-        xfOld = position
-        xfLeft = xfLen
-    }
-
-    @inline(__always)
     private func softClip(_ x: Float) -> Float {
         let a = abs(x)
         if a <= 0.8 { return x }
@@ -194,136 +526,83 @@ final class ScratchEngine {
         return x < 0 ? -y : y
     }
 
+    /// Copy the last `grabSeconds` heard on Deck A into Deck B (two memcpys per channel, no allocation)
+    private func grab() {
+        let cap = Int64(a.capacity)
+        let end = a.following ? a.writeIndex : min(a.writeIndex, Int64(a.playhead))
+        let oldest = max(0, a.writeIndex - cap)
+        let frames = Int(min(Int64(min(Int(grabSeconds * sampleRate), b.capacity)), end - oldest))
+        guard frames >= 256 else { return }
+        let src = Int((end - Int64(frames)) % cap)
+        let first = min(frames, a.capacity - src)
+        let size = MemoryLayout<Float>.size
+        memcpy(b.bufL, a.bufL + src, first * size)
+        memcpy(b.bufR, a.bufR + src, first * size)
+        if first < frames {
+            memcpy(b.bufL + first, a.bufL, (frames - first) * size)
+            memcpy(b.bufR + first, a.bufR, (frames - first) * size)
+        }
+        // Short fades at both ends so the loop point doesn't click
+        let fade = 96
+        for i in 0..<fade {
+            let g = Float(i) / Float(fade)
+            b.bufL[i] *= g; b.bufR[i] *= g
+            b.bufL[frames - 1 - i] *= g; b.bufR[frames - 1 - i] *= g
+        }
+        b.didLoad(frames: frames)
+        grabCount += 1
+    }
+
     private func process(_ n: Int) {
-        // 1. Write into the ring buffer
-        var w = ringIndex(writeIndex)
+        // 1. Write Deck A's ring buffer
+        let cap = a.capacity
+        var w = Int(a.writeIndex % Int64(cap))
+        let ringL = a.bufL, ringR = a.bufR
         for i in 0..<n {
             ringL[w] = inL[i]; ringR[w] = inR[i]
             w += 1
-            if w == capacity { w = 0 }
+            if w == cap { w = 0 }
         }
-        writeIndex += Int64(n)
-        let blockStart = Double(writeIndex - Int64(n))
-        let minPos = Double(writeIndex - Int64(capacity)) + 8
+        a.writeIndex += Int64(n)
 
-        // 2. Handle requests from the UI
-        if liveRequests != seenLive {
-            seenLive = liveRequests
-            if !following { beginCrossfade(from: playhead) }
-            following = true
-            velocity = 1
-        }
-        if cueSetRequests != seenCueSet {
-            seenCueSet = cueSetRequests
-            cuePosition = following ? blockStart : playhead
-        }
-        if cueJumpRequests != seenCueJump {
-            seenCueJump = cueJumpRequests
-            if cuePosition >= minPos {
-                beginCrossfade(from: following ? blockStart : playhead)
-                following = false
-                playhead = cuePosition
-                wasTouching = false   // Make the gesture re-anchor
-            }
+        // 2. Grab
+        if grabRequests != seenGrab {
+            seenGrab = grabRequests
+            grab()
         }
 
-        let touch = touching
-        let accum = gestureAccum
-        let motor = motorOn
-        if touch && !wasTouching {
-            if following { following = false; playhead = blockStart }
-            anchorPlay = playhead
-            anchorAccum = accum
-            smoothTarget = playhead
-        }
-        wasTouching = touch
-        if !motor && following { following = false; playhead = blockStart }
+        // 3. Decks
+        a.render(frames: n, inL: inL, inR: inR, outL: aL, outR: aR)
+        b.render(frames: n, inL: inL, inR: inR, outL: bL, outR: bR)
 
-        // 3. Target fader gains
+        // 4. Crossfader target gains
         let x = max(0, min(1, crossfader))
-        var tLive: Float, tDeck: Float
+        var tA: Float, tB: Float
         if scratchCurve {
-            tDeck = min(1, x / 0.1)
-            tLive = min(1, (1 - x) / 0.1)
+            tA = min(1, (1 - x) / 0.1)
+            tB = min(1, x / 0.1)
         } else {
-            tDeck = sinf(x * .pi / 2)
-            tLive = cosf(x * .pi / 2)
+            tA = cosf(x * .pi / 2)
+            tB = sinf(x * .pi / 2)
         }
-        if cutHeld { tDeck = 0 }
+        if a.cutHeld { tA = 0 }
+        if b.cutHeld { tB = 0 }
+        tA *= max(0, a.gain)
+        tB *= max(0, b.gain)
 
-        bq.update(filter: filter, sampleRate: sampleRate)
         let delay = max(1, min(echoCap - 1, Int(echoTime * sampleRate)))
         let fb = max(0, min(0.95, echoFeedback))
         let wet = max(0, min(1, echoMix))
         let master = masterGain
         var pk: Float = 0
 
-        // 4. Per frame
+        // 5. Mix, echo, soft clip
         for i in 0..<n {
-            let liveL = inL[i], liveR = inR[i]
-            let livePos = blockStart + Double(i)
-            var dL: Float, dR: Float
+            gA += (tA - gA) * kGain
+            gB += (tB - gB) * kGain
+            var l = aL[i] * gA + bL[i] * gB
+            var r = aR[i] * gA + bR[i] * gB
 
-            if following {
-                playhead = livePos
-                dL = liveL; dR = liveR
-            } else {
-                let maxPos = livePos - 2
-                if touch {
-                    var target = anchorPlay + (accum - anchorAccum)
-                    if target > maxPos { target = maxPos }
-                    if target < minPos { target = minPos }
-                    smoothTarget += (target - smoothTarget) * kPos
-                    let np = playhead + (smoothTarget - playhead) * kPos
-                    velocity = np - playhead
-                    playhead = np
-                } else {
-                    if motor {
-                        velocity += (1 - velocity) * kMotor
-                    } else if velocity > 0 {
-                        velocity = max(0, velocity - kBrake)
-                    } else {
-                        velocity = min(0, velocity + kBrake)
-                    }
-                    playhead += velocity
-                }
-                if playhead > maxPos {
-                    playhead = maxPos
-                    // Caught up with live; lock back on
-                    if !touch && motor && velocity > 0.999 { following = true; velocity = 1 }
-                }
-                if playhead < minPos { playhead = minPos }
-                (dL, dR) = read(playhead)
-            }
-
-            var xfading = false
-            if xfLeft > 0 {
-                let a = Float(xfLeft) / Float(xfLen)
-                let (oL, oR) = read(xfOld)
-                dL = dL * (1 - a) + oL * a
-                dR = dR * (1 - a) + oR * a
-                xfOld += 1
-                xfLeft -= 1
-                xfading = true
-            }
-
-            gLive += (tLive - gLive) * kGain
-            gDeck += (tDeck - gDeck) * kGain
-
-            var l: Float, r: Float
-            if following && !xfading {
-                // When the Deck is locked to live both paths carry the same signal; don't sum them to double volume
-                let g = min(1, gLive + gDeck)
-                l = liveL * g; r = liveR * g
-            } else {
-                l = liveL * gLive + dL * gDeck
-                r = liveR * gLive + dR * gDeck
-            }
-
-            // Filter
-            (l, r) = bq.process(l, r)
-
-            // Echo
             var rd = echoW - delay
             if rd < 0 { rd += echoCap }
             let eL = echoL[rd], eR = echoR[rd]
