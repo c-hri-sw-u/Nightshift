@@ -195,6 +195,10 @@ struct DeckUnit: View {
             if id == .a {
                 if !model.isRunning {
                     Readout(text: "NO SOURCE", color: Skin.label)
+                } else if st.sourcePaused {
+                    // The app is paused, so the deck waits with it; the buffer is still there to scratch
+                    Readout(text: st.following ? "❚❚ PAUSED" : String(format: "❚❚ −%.2f s", st.lag), color: Skin.label)
+                        .help("\(model.activeName) is paused. The deck resumes when it does; you can still scratch what it played.")
                 } else if st.following {
                     Readout(text: "● LIVE", color: Skin.green)
                 } else {

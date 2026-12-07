@@ -14,6 +14,7 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
 - **Hot cues**: four per deck. Press an empty pad to mark the spot, press it again to jump back.
 - **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
+- **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last 60 seconds and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
 - Per deck: a gain fader and a one-fader low-pass / high-pass filter. Master: echo.
 - **Album artwork** on Deck A's record label when the source is Spotify or Apple Music.
 
@@ -140,4 +141,6 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - If a browser spawns a new audio-producing tab process after capture starts, it may not be captured; capture again.
 - Everything grouped under Safari is every WebKit process, so audio from other WebKit-based apps gets captured too.
 - Album artwork is available for Spotify and Apple Music only; browsers and other players get the plain label.
+- A pause is detected from the audio going digitally silent for a fifth of a second. A player that keeps sending a noise floor while paused will not be seen as paused.
+- If the captured app quits, capturing stops; if a browser moves its audio to a new process, capture again.
 - No BPM, waveform or MIDI yet.

@@ -12,6 +12,7 @@ struct DeckStatus: Equatable {
     var motorRunning = false
     var spinning = false
     var hasContent = false
+    var sourcePaused = false   // Deck A: the captured app is paused
     var lag: Double = 0        // Deck A: seconds behind live
     var position: Double = 0   // Deck B: seconds into the sample
     var length: Double = 0     // Deck B: sample length in seconds
@@ -67,6 +68,8 @@ final class DeckModel: ObservableObject {
     private(set) var engine: ScratchEngine?
     private var session: TapSession?
     private var timer: Timer?
+    private var activePID: pid_t = 0
+    private var pollCount = 0
     private lazy var artworkProvider: ArtworkProvider = {
         let p = ArtworkProvider()
         p.onChange = { [weak self] image in self?.artwork = image }
@@ -95,6 +98,7 @@ final class DeckModel: ObservableObject {
             activeSourceID = source.id
             activeName = source.name
             activeIcon = source.icon
+            activePID = source.pid
             status = "Capturing \(source.name) (\(Int(s.sampleRate)) Hz). No sound? See the permission steps in the README."
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.poll() }
@@ -146,6 +150,15 @@ final class DeckModel: ObservableObject {
 
     private func poll() {
         guard let e = engine else { return }
+        // Once a second: if the captured app has quit, there is nothing left to capture
+        pollCount += 1
+        if pollCount % 20 == 0, activePID > 0, activeSourceID != "preview",
+           NSRunningApplication(processIdentifier: activePID)?.isTerminated ?? true {
+            let name = activeName
+            stop()
+            status = "\(name) quit, so capturing stopped. Pick a source to start again."
+            return
+        }
         let na = snapshot(e.a), nb = snapshot(e.b)
         if na != a { a = na }
         if nb != b { b = nb }
@@ -160,6 +173,7 @@ final class DeckModel: ObservableObject {
         s.motorRunning = d.motorRunning
         s.spinning = d.spinning
         s.hasContent = d.hasContent
+        s.sourcePaused = d.sourcePaused
         s.lag = (d.lagSeconds * 100).rounded() / 100
         s.position = (d.positionSeconds * 100).rounded() / 100
         s.length = (d.lengthSeconds * 100).rounded() / 100

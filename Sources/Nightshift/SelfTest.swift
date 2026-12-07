@@ -16,10 +16,10 @@ enum SelfTest {
 
         /// Runs `seconds` of audio and returns the peak of the last block
         @discardableResult
-        func run(_ seconds: Double) -> Float {
+        func run(_ seconds: Double, amplitude: Double = 0.5) -> Float {
             var last: Float = 0
             for _ in 0..<max(1, Int(seconds * sr / Double(n))) {
-                for i in 0..<n { input[i] = Float(sin(phase) * 0.5); phase += 2 * .pi * 440 / sr }
+                for i in 0..<n { input[i] = Float(sin(phase) * amplitude); phase += 2 * .pi * 440 / sr }
                 e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
                 last = 0
                 for i in 0..<n {
@@ -59,6 +59,41 @@ enum SelfTest {
         e.a.liveRequests += 1
         run(0.1)
         check("Back to Live locks on again", e.a.following && e.a.lagSeconds == 0)
+
+        // The app pauses while Deck A is live: silence passes through, the buffer stops filling
+        var written = e.a.writeIndex
+        p = run(1.0, amplitude: 0)
+        check("a paused source is detected", e.a.sourcePaused && p < 0.01)
+        check("the buffer does not fill with silence", e.a.writeIndex == written && e.a.following,
+              "\(e.a.writeIndex - written) frames written")
+        p = run(0.05)
+        check("a live deck is back the moment the source resumes", !e.a.sourcePaused && near(p, 0.5), "peak \(p)")
+
+        // The app pauses while Deck A is playing from the buffer: the record stops, then carries on
+        e.a.cueTrigger[3] += 1
+        run(0.4)
+        e.a.cueTrigger[3] += 1
+        run(0.1)
+        let lagBefore = e.a.lagSeconds
+        written = e.a.writeIndex
+        p = run(1.5, amplitude: 0)
+        check("a record behind live pauses with the source", p < 0.01 && e.a.velocity == 0 && !e.a.following,
+              "peak \(p), velocity \(e.a.velocity)")
+        // It can still be scratched while paused
+        e.a.touching = true
+        run(0.05, amplitude: 0)
+        e.a.gestureAccum -= 0.1 * sr
+        let scratch = run(0.02, amplitude: 0)
+        e.a.touching = false
+        check("a paused record can still be scratched", scratch > 0.05, "peak \(scratch)")
+        run(0.5, amplitude: 0)
+        p = run(0.5)
+        check("it carries on from where it stopped when the source resumes",
+              near(p, 0.5) && !e.a.following && abs(e.a.lagSeconds - lagBefore) < 0.35,
+              "peak \(p), lag \(lagBefore) → \(e.a.lagSeconds)")
+        e.a.cueClear[3] += 1
+        e.a.liveRequests += 1
+        run(0.1)
 
         // Hot cue: set, wait, jump
         e.a.cueTrigger[0] += 1

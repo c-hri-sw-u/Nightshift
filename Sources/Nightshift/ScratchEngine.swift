@@ -41,6 +41,7 @@ final class Deck {
     fileprivate(set) var halted = false          // Stopped by a backspin or the end of the sample until the motor is pressed
     fileprivate(set) var spinning = false        // Backspin in progress
     fileprivate(set) var peak: Float = 0
+    fileprivate(set) var sourcePaused = false    // Live deck: the captured app has gone silent (paused or stopped)
     let cuePosition: UnsafeMutablePointer<Double>  // Per hot cue, -1 = empty (written by the audio thread only)
 
     var motorRunning: Bool { motorOn && !halted }
@@ -173,11 +174,12 @@ final class Deck {
     }
 
     /// Render one block of this deck (pre-fader). Real-time thread: no allocation, no locks.
-    fileprivate func render(frames n: Int,
+    /// `written` is how many frames the engine added to the live ring for this block: `n`, or 0 while the source is silent.
+    fileprivate func render(frames n: Int, written: Int,
                             inL: UnsafeMutablePointer<Float>, inR: UnsafeMutablePointer<Float>,
                             outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         let isLive = kind == .live
-        let blockStart = isLive ? Double(writeIndex - Int64(n)) : 0
+        let blockStart = isLive ? Double(writeIndex - Int64(written)) : 0
         let minPos = isLive ? Double(writeIndex - Int64(capacity)) + 8 : 0
         let len = Double(length)
         let empty = !isLive && length < 16
@@ -246,7 +248,10 @@ final class Deck {
             spinning = false
         }
         wasTouching = touch
-        var motor = motorOn && !halted
+        // When the app pauses, a record that is playing from the buffer pauses with it. One that is locked to
+        // live just passes the silence through, so it is back the instant the app resumes.
+        var motor = motorOn && !halted && !(sourcePaused && !following)
+        let pausedBySource = sourcePaused && !following && motorOn && !halted
         if !motor && following { following = false; playhead = blockStart }
         // Keep a looping sample's playhead bounded while nothing is anchored to it
         if !isLive && looping && !touch && len > 0 && (playhead >= len || playhead < 0) {
@@ -259,7 +264,7 @@ final class Deck {
         // 3. Per frame
         for i in 0..<n {
             var l: Float = 0, r: Float = 0
-            let livePos = blockStart + Double(i)
+            let livePos = blockStart + (written > 0 ? Double(i) : 0)   // The live edge stands still while nothing is written
 
             if following {
                 playhead = livePos
@@ -288,6 +293,10 @@ final class Deck {
                 } else {
                     if motor {
                         velocity += (1 - velocity) * kMotor
+                    } else if pausedBySource {
+                        // The motor is on but the app is paused: settle to a stop quickly (~0.15 s), not a long brake
+                        velocity -= velocity * kMotor
+                        if abs(velocity) < 1e-4 { velocity = 0 }
                     } else if velocity > 0 {
                         velocity = max(0, velocity - kBrake)
                     } else {
@@ -421,6 +430,7 @@ final class ScratchEngine {
 
     // MARK: Audio-thread internal state
     private var seenGrab = 0
+    private var silentFrames = 0
     private var gA: Float = 1
     private var gB: Float = 1
     private let kGain: Float
@@ -554,16 +564,42 @@ final class ScratchEngine {
     }
 
     private func process(_ n: Int) {
-        // 1. Write Deck A's ring buffer
+        // 1. Write Deck A's ring buffer, unless the app is silent. A paused player sends digital silence; leaving it
+        //    out keeps the last 60 seconds of music in the buffer (and the hot cues alive) for as long as it is paused.
+        var inPeak: Float = 0
+        for i in 0..<n { inPeak = max(inPeak, max(abs(inL[i]), abs(inR[i]))) }
+        let silent = inPeak < 1e-6
         let cap = a.capacity
-        var w = Int(a.writeIndex % Int64(cap))
         let ringL = a.bufL, ringR = a.bufR
-        for i in 0..<n {
-            ringL[w] = inL[i]; ringR[w] = inR[i]
-            w += 1
-            if w == cap { w = 0 }
+        let seam = 64   // Frames faded on each side of a gap, so scratching across it doesn't click
+        if silent {
+            if silentFrames == 0 && a.writeIndex >= Int64(seam) {
+                // The music just stopped: fade out the tail that is already in the ring
+                var w = Int((a.writeIndex - Int64(seam)) % Int64(cap))
+                for i in 0..<seam {
+                    let g = 1 - Float(i + 1) / Float(seam)
+                    ringL[w] *= g; ringR[w] *= g
+                    w += 1
+                    if w == cap { w = 0 }
+                }
+            }
+            silentFrames = min(silentFrames + n, Int.max / 2)
+        } else {
+            let resuming = silentFrames > 0
+            silentFrames = 0
+            var w = Int(a.writeIndex % Int64(cap))
+            for i in 0..<n {
+                // Only the copy in the ring is faded in; the live signal passes through untouched
+                let g: Float = resuming && i < seam ? Float(i) / Float(seam) : 1
+                ringL[w] = inL[i] * g; ringR[w] = inR[i] * g
+                w += 1
+                if w == cap { w = 0 }
+            }
+            a.writeIndex += Int64(n)
         }
-        a.writeIndex += Int64(n)
+        // A fifth of a second of silence counts as paused; shorter gaps are just quiet moments in the music
+        a.sourcePaused = silentFrames >= Int(0.2 * sampleRate)
+        let written = silent ? 0 : n
 
         // 2. Grab
         if grabRequests != seenGrab {
@@ -572,8 +608,8 @@ final class ScratchEngine {
         }
 
         // 3. Decks
-        a.render(frames: n, inL: inL, inR: inR, outL: aL, outR: aR)
-        b.render(frames: n, inL: inL, inR: inR, outL: bL, outR: bR)
+        a.render(frames: n, written: written, inL: inL, inR: inR, outL: aL, outR: aR)
+        b.render(frames: n, written: 0, inL: inL, inR: inR, outL: bL, outR: bR)
 
         // 4. Crossfader target gains
         let x = max(0, min(1, crossfader))
