@@ -1,89 +1,74 @@
 import AppKit
 import SwiftUI
 
-/// A turntable platter: metal rim, vinyl with grooves, a rotating label, a fixed specular highlight and a tonearm.
+/// A turntable: a record in a recessed well, a thin arc around it for position, and a slim tonearm.
+/// With album artwork the cover fills the whole record; without, it is plain matte vinyl with one engraved line.
 struct PlatterView: View {
     @EnvironmentObject var model: DeckModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isSnapshot) private var isSnapshot
     let id: DeckID
 
+    /// How much of the arc is drawn. Deck A: full at live, shrinking as the record falls behind in the buffer.
+    /// Deck B: position inside the sample.
+    private var arc: Double {
+        let st = model.status(id)
+        guard model.isRunning else { return 0 }
+        if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.buffered, 1)) }
+        return st.length > 0 ? min(1, st.position / st.length) : 0
+    }
+
     var body: some View {
         let tint = Skin.tint(id)
         let touching = model.isTouching(id)
+        let artwork = id == .a ? model.artwork : model.sampleArtwork
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
+            let inset: CGFloat = 8
             ZStack {
-                // Rim with strobe dots
-                Circle()
-                    .fill(AngularGradient(colors: [Color(white: 0.55), Color(white: 0.22), Color(white: 0.5),
-                                                   Color(white: 0.2), Color(white: 0.55)], center: .center))
-                    .overlay(Circle().strokeBorder(Color.black.opacity(0.7), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.7), radius: 4, y: 3)
-                Circle()
-                    .stroke(Color.black.opacity(0.55), style: StrokeStyle(lineWidth: 2, dash: [1.5, 3]))
+                // The well the record sits in
+                Circle().fill(Skin.recess)
+                    .overlay(Circle().strokeBorder(LinearGradient(colors: [Color.black.opacity(0.9), Color.white.opacity(0.08)],
+                                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1))
+
+                // Position arc; it takes the deck's color while the record is being held
+                Circle().stroke(Color.white.opacity(0.07), lineWidth: 1.5).padding(3.5)
+                Circle().trim(from: 0, to: arc)
+                    .stroke(touching ? tint : Skin.offWhite.opacity(0.85), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
                     .padding(3.5)
-                // Slipmat edge
-                Circle().fill(Color(white: 0.07)).padding(7)
 
                 // Vinyl
-                Circle()
-                    .fill(RadialGradient(colors: [Color(white: 0.13), Color(white: 0.03)],
-                                         center: .center, startRadius: d * 0.1, endRadius: d * 0.5))
-                    .padding(9)
-                Canvas { ctx, size in
-                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                    let outer = size.width / 2 - 11
-                    let inner = size.width * 0.21
-                    var r = inner
-                    var k = 0
-                    while r < outer {
-                        let gap = k % 9 == 8   // The silent band between tracks
-                        let rect = CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)
-                        ctx.stroke(Path(ellipseIn: rect),
-                                   with: .color(.white.opacity(gap ? 0.10 : 0.045)), lineWidth: gap ? 1 : 0.5)
-                        r += 2
-                        k += 1
-                    }
-                }
+                Circle().fill(Color(white: 0.055)).padding(inset)
 
-                // The part that turns: label and a marker line across the grooves
+                // The part that turns
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { _ in
                     let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)   // 33⅓ rpm: one turn = 1.8 s
-                    ZStack {
-                        Capsule().fill(Color.white.opacity(0.55))
-                            .frame(width: 1.5, height: d * 0.24)
-                            .offset(y: -d * 0.30)
-                        RecordLabel(id: id, artwork: id == .a ? model.artwork : model.sampleArtwork)
-                            .frame(width: d * 0.38, height: d * 0.38)
-                    }
-                    .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
+                    RecordFace(id: id, artwork: artwork, diameter: d - inset * 2)
+                        .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
                 }
+                .padding(inset)
 
-                // Specular highlight: stays put while the record turns
+                // Fine grooves and a soft top light, both fixed while the record turns
+                Canvas { ctx, size in
+                    let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                    var r = size.width * 0.20
+                    while r < size.width / 2 - 2 {
+                        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
+                                   with: .color(.white.opacity(0.035)), lineWidth: 0.5)
+                        r += 2.5
+                    }
+                }
+                .padding(inset)
+                .allowsHitTesting(false)
                 Circle()
-                    .fill(AngularGradient(stops: [
-                        .init(color: .clear, location: 0.00),
-                        .init(color: .white.opacity(0.16), location: 0.07),
-                        .init(color: .clear, location: 0.15),
-                        .init(color: .clear, location: 0.50),
-                        .init(color: .white.opacity(0.11), location: 0.57),
-                        .init(color: .clear, location: 0.65),
-                        .init(color: .clear, location: 1.00),
-                    ], center: .center, angle: .degrees(-70)))
-                    .padding(9)
-                    .mask(Circle().strokeBorder(lineWidth: d * 0.29).padding(9))
-                    .blendMode(.screen)
+                    .fill(LinearGradient(colors: [Color.white.opacity(0.09), .clear], startPoint: .top, endPoint: .center))
+                    .padding(inset)
+                    .allowsHitTesting(false)
 
                 // Spindle
-                Circle().fill(LinearGradient(colors: [Color(white: 0.95), Color(white: 0.5)],
-                                             startPoint: .top, endPoint: .bottom))
-                    .frame(width: 6, height: 6)
-
-                // Touch glow
-                Circle().strokeBorder(tint.opacity(touching ? 0.9 : 0), lineWidth: 2)
-                    .shadow(color: tint.opacity(touching ? 0.9 : 0), radius: 6)
-                    .padding(8)
+                Circle().fill(Skin.offWhite).frame(width: 5, height: 5)
+                    .shadow(color: .black.opacity(0.6), radius: 1, y: 0.5)
 
                 Tonearm().allowsHitTesting(false)
 
@@ -95,73 +80,78 @@ struct PlatterView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
-        .opacity(model.isRunning ? 1 : 0.55)
+        .opacity(model.isRunning ? 1 : 0.6)
     }
 }
 
-/// The paper label in the middle of the record: album artwork when there is some, otherwise plain color
-struct RecordLabel: View {
+/// Everything on the record that turns with it
+struct RecordFace: View {
     let id: DeckID
     let artwork: NSImage?
+    let diameter: CGFloat
 
     var body: some View {
         let tint = Skin.tint(id)
         ZStack {
             if let artwork {
+                // The cover fills the record. Deck B's sample wears the cover it was grabbed from, in gray.
                 Image(nsImage: artwork).resizable().interpolation(.high).scaledToFill()
-                    // Deck B's sample wears the cover it was grabbed from, washed in the deck's color
-                    .saturation(id == .a ? 1 : 0)
-                    .colorMultiply(id == .a ? .white : tint)
-                // The paper around the spindle hole
-                Circle().fill(Color(white: 0.92)).frame(width: 11, height: 11)
-                Circle().strokeBorder(Color.black.opacity(0.35), lineWidth: 0.5).frame(width: 11, height: 11)
+                    .frame(width: diameter, height: diameter)
+                    .saturation(id == .a ? 0.95 : 0)
+                    .overlay(Color.black.opacity(id == .a ? 0.12 : 0.35))
+                    .clipShape(Circle())
+                // The hole in the middle
+                Circle().fill(Color(white: 0.055)).frame(width: diameter * 0.11, height: diameter * 0.11)
             } else {
-                Circle().fill(RadialGradient(colors: [tint, tint.opacity(0.62)],
-                                             center: .center, startRadius: 2, endRadius: 30))
-                Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 0.5).padding(4)
+                // One engraved line across the record, so its rotation reads
+                Capsule().fill(Color.white.opacity(0.13)).frame(width: 1, height: diameter * 0.92)
+                // A small matte label
+                Circle().fill(Color(white: 0.115)).frame(width: diameter * 0.36, height: diameter * 0.36)
+                Circle().strokeBorder(Color.white.opacity(0.07), lineWidth: 1).frame(width: diameter * 0.36, height: diameter * 0.36)
                 Text(id == .a ? "A" : "B")
-                    .font(.system(size: 13, weight: .heavy, design: .rounded))
-                    .foregroundStyle(Color.black.opacity(0.7))
-                    .offset(y: -12)
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Skin.offWhite.opacity(0.8))
+                    .offset(y: -diameter * 0.10)
                 Text(id == .a ? "LIVE" : "SAMPLE")
-                    .font(.system(size: 5.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.black.opacity(0.6))
-                    .offset(y: 13)
+                    .font(Skin.caption(5.5)).tracking(0.8)
+                    .foregroundStyle(Skin.label)
+                    .offset(y: diameter * 0.10)
+                Circle().fill(tint).frame(width: 3.5, height: 3.5).offset(x: diameter * 0.12)
             }
-            Circle().strokeBorder(Color.black.opacity(0.45), lineWidth: 1)
         }
-        .clipShape(Circle())
+        .frame(width: diameter, height: diameter)
     }
 }
 
-/// A small static tonearm resting on the record
+/// A slim tonearm resting on the record
 struct Tonearm: View {
     var body: some View {
         GeometryReader { geo in
             let s = geo.size.width
             let pivot = CGPoint(x: s * 0.93, y: s * 0.08)
-            let head = CGPoint(x: s * 0.74, y: s * 0.41)
+            let head = CGPoint(x: s * 0.75, y: s * 0.40)
             ZStack {
                 Path { p in
                     p.move(to: pivot)
                     p.addLine(to: head)
                 }
-                .stroke(LinearGradient(colors: [Color(white: 0.9), Color(white: 0.5)], startPoint: .top, endPoint: .bottom),
-                        style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
-                .shadow(color: .black.opacity(0.8), radius: 2, x: -1, y: 2)
-                // Counterweight and pivot
-                Circle().fill(LinearGradient(colors: [Color(white: 0.75), Color(white: 0.3)], startPoint: .top, endPoint: .bottom))
-                    .overlay(Circle().strokeBorder(Color.black.opacity(0.7), lineWidth: 1))
-                    .frame(width: s * 0.11, height: s * 0.11)
+                .stroke(Color(white: 0.62), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .shadow(color: .black.opacity(0.6), radius: 1.5, x: -1, y: 1.5)
+                // Pivot
+                Circle().fill(Skin.key)
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                    .frame(width: s * 0.095, height: s * 0.095)
                     .position(pivot)
+                    .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
+                Circle().fill(Color(white: 0.62)).frame(width: 3, height: 3).position(pivot)
                 // Headshell
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Color(white: 0.16))
-                    .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(Color.white.opacity(0.35), lineWidth: 0.5))
-                    .frame(width: s * 0.055, height: s * 0.10)
+                    .fill(Skin.key)
+                    .overlay(RoundedRectangle(cornerRadius: 1.5).strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+                    .frame(width: s * 0.045, height: s * 0.085)
                     .rotationEffect(.degrees(30))
                     .position(head)
-                    .shadow(color: .black.opacity(0.8), radius: 1.5, y: 1)
+                    .shadow(color: .black.opacity(0.6), radius: 1, y: 1)
             }
         }
     }

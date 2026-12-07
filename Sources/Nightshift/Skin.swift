@@ -1,19 +1,37 @@
 import AppKit
 import SwiftUI
 
-/// Colors and small hardware-style controls shared by the console. Everything is drawn in SwiftUI; there are no image assets.
+/// The look of the console: matte graphite bodies with large soft corners, recessed black display windows, flat
+/// keys with tiny LEDs, small spaced monospaced labels, and one accent color per deck used sparingly.
+/// Everything is drawn in SwiftUI; there are no image assets.
 enum Skin {
-    static let amber = Color(red: 1.0, green: 0.62, blue: 0.16)
-    static let cyan = Color(red: 0.25, green: 0.86, blue: 0.96)
-    static let green = Color(red: 0.35, green: 0.95, blue: 0.45)
-    static let red = Color(red: 1.0, green: 0.27, blue: 0.23)
-    static let label = Color(white: 0.62)
-    static let cueColors: [Color] = [red, amber, green, cyan]
+    // Body
+    static let body = Color(red: 0.135, green: 0.135, blue: 0.145)
+    static let bodyTop = Color(red: 0.165, green: 0.165, blue: 0.175)
+    static let key = Color(red: 0.205, green: 0.205, blue: 0.22)
+    static let recess = Color(red: 0.045, green: 0.045, blue: 0.05)
 
-    static func tint(_ id: DeckID) -> Color { id == .a ? amber : cyan }
+    // Ink
+    static let offWhite = Color(red: 0.90, green: 0.89, blue: 0.86)
+    static let label = Color(white: 0.50)
 
-    static func caption(_ size: CGFloat = 8) -> Font {
-        .system(size: size, weight: .semibold, design: .rounded)
+    // Accents
+    static let orange = Color(red: 1.0, green: 0.42, blue: 0.24)
+    static let ice = Color(red: 0.62, green: 0.74, blue: 1.0)
+    static let green = Color(red: 0.52, green: 0.90, blue: 0.60)
+    static let red = Color(red: 1.0, green: 0.33, blue: 0.30)
+    static let cueColors: [Color] = [
+        orange,
+        Color(red: 0.96, green: 0.80, blue: 0.42),
+        Color(red: 0.52, green: 0.88, blue: 0.70),
+        Color(red: 0.74, green: 0.62, blue: 0.98),
+    ]
+
+    static func tint(_ id: DeckID) -> Color { id == .a ? orange : ice }
+
+    /// Small uppercase monospaced labels, like the print on hardware
+    static func caption(_ size: CGFloat = 7) -> Font {
+        .system(size: size, weight: .medium, design: .monospaced)
     }
 }
 
@@ -29,47 +47,42 @@ extension EnvironmentValues {
     }
 }
 
-/// A brushed, anodized metal plate with a beveled edge
-struct MetalPlate: View {
-    var corner: CGFloat = 12
+/// A matte, soft-cornered body: a faint light on the top edge and a soft shadow underneath, nothing else
+struct Plate: View {
+    var corner: CGFloat = 18
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        ZStack {
-            shape.fill(LinearGradient(colors: [Color(white: 0.23), Color(white: 0.13)],
-                                      startPoint: .top, endPoint: .bottom))
-            // Brushed grain: fine horizontal lines
-            Canvas { ctx, size in
-                var y: CGFloat = 0.5
-                var seed: UInt32 = 7
-                while y < size.height {
-                    seed = seed &* 1_664_525 &+ 1_013_904_223
-                    let a = Double(seed >> 24) / 255 * 0.05
-                    var p = Path()
-                    p.move(to: CGPoint(x: 0, y: y))
-                    p.addLine(to: CGPoint(x: size.width, y: y))
-                    ctx.stroke(p, with: .color(.white.opacity(a)), lineWidth: 0.5)
-                    y += 1
-                }
-            }
-            .clipShape(shape)
-            shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.28), Color.white.opacity(0.04),
-                                                       Color.black.opacity(0.5)],
-                                              startPoint: .top, endPoint: .bottom), lineWidth: 1)
-        }
-        .shadow(color: .black.opacity(0.6), radius: 3, y: 2)
+        shape.fill(LinearGradient(colors: [Skin.bodyTop, Skin.body], startPoint: .top, endPoint: .bottom))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.0)],
+                                                       startPoint: .top, endPoint: .center), lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 6, y: 3)
     }
 }
 
-/// A recessed well, for displays and fader tracks
+/// A recessed black window, for displays and fader slots
 struct Well: View {
-    var corner: CGFloat = 4
+    var corner: CGFloat = 5
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        shape.fill(Color.black.opacity(0.75))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.black, Color.white.opacity(0.16)],
+        shape.fill(Skin.recess)
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.black.opacity(0.9), Color.white.opacity(0.07)],
                                                        startPoint: .top, endPoint: .bottom), lineWidth: 1))
+    }
+}
+
+/// A tiny status light
+struct LED: View {
+    let color: Color
+    let on: Bool
+    var size: CGFloat = 4
+
+    var body: some View {
+        Circle()
+            .fill(on ? color : Color.black.opacity(0.55))
+            .frame(width: size, height: size)
+            .shadow(color: on ? color.opacity(0.7) : .clear, radius: 2)
     }
 }
 
@@ -169,17 +182,25 @@ private struct FaderMath {
     }
 }
 
-/// The metal cap shared by the faders
-private struct FaderCap: View {
+/// The flat matte cap shared by the faders
+struct FaderCap: View {
     let vertical: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-        shape.fill(LinearGradient(colors: [Color(white: 0.80), Color(white: 0.38)], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.strokeBorder(Color.black.opacity(0.7), lineWidth: 1))
-            .overlay(Rectangle().fill(Color.black.opacity(0.75))
-                .frame(width: vertical ? nil : 1.5, height: vertical ? 1.5 : nil))
-            .shadow(color: .black.opacity(0.7), radius: 1.5, y: 1.5)
+        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
+        shape.fill(LinearGradient(colors: [Skin.offWhite, Skin.offWhite.opacity(0.84)], startPoint: .top, endPoint: .bottom))
+            .overlay(Capsule().fill(Color.black.opacity(0.45))
+                .frame(width: vertical ? nil : 1, height: vertical ? 1 : nil)
+                .padding(vertical ? .horizontal : .vertical, 2.5))
+            .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
+    }
+}
+
+private struct FaderLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(Skin.caption(Grid.labelSize)).tracking(0.6).foregroundStyle(Skin.label).lineLimit(1).fixedSize()
     }
 }
 
@@ -189,11 +210,11 @@ struct HSlider: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var reset: Double
-    var tint: Color = Color(white: 0.85)
+    var tint: Color = Skin.offWhite
     var bipolar = false
 
     @Environment(\.isSnapshot) private var isSnapshot
-    private let capW: CGFloat = 9
+    private let capW: CGFloat = 8
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: bipolar)
@@ -203,24 +224,18 @@ struct HSlider: View {
             GeometryReader { geo in
                 let travel = max(1, geo.size.width - capW)
                 ZStack(alignment: .leading) {
-                    // Tick marks along the top
-                    HStack(spacing: 0) {
-                        ForEach(0..<5, id: \.self) { i in
-                            Rectangle().fill(Color.white.opacity(i == 2 && bipolar ? 0.55 : 0.22))
-                                .frame(width: 1, height: i == 2 ? 4 : 2.5)
-                            if i < 4 { Spacer(minLength: 0) }
-                        }
+                    Well(corner: 3).frame(height: 6)
+                    if bipolar {
+                        // Center mark
+                        Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 6)
+                            .offset(x: capW / 2 + travel * 0.5 - 0.5)
                     }
-                    .padding(.horizontal, capW / 2)
-                    .frame(maxHeight: .infinity, alignment: .top)
-                    Well(corner: 2).frame(height: 4).padding(.horizontal, 2).offset(y: 2)
-                    Capsule().fill(tint)
+                    Capsule().fill(tint.opacity(0.9))
                         .frame(width: max(0, travel * abs(f - origin)), height: 2)
-                        .offset(x: capW / 2 + travel * min(f, origin), y: 2)
-                        .shadow(color: tint.opacity(0.7), radius: 1.5)
+                        .offset(x: capW / 2 + travel * min(f, origin))
                     FaderCap(vertical: false)
-                        .frame(width: capW, height: 12)
-                        .offset(x: travel * f, y: 2)
+                        .frame(width: capW, height: 14)
+                        .offset(x: travel * f)
                     if !isSnapshot {
                         FaderInput(vertical: false, inset: capW / 2,
                                    onSet: { value = math.value(at: $0) },
@@ -228,9 +243,10 @@ struct HSlider: View {
                                    onReset: { value = reset })
                     }
                 }
+                .frame(height: geo.size.height)
             }
             .frame(height: Grid.sliderHeight)
-            Text(label).font(Skin.caption(Grid.labelSize)).foregroundStyle(Skin.label).lineLimit(1).fixedSize()
+            FaderLabel(text: label)
         }
         .help("\(label): drag or two-finger scroll, Option-click to reset")
     }
@@ -242,10 +258,10 @@ struct VFader: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var reset: Double
-    var tint: Color = Color(white: 0.85)
+    var tint: Color = Skin.offWhite
 
     @Environment(\.isSnapshot) private var isSnapshot
-    private let capH: CGFloat = 10
+    private let capH: CGFloat = 9
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: false)
@@ -255,25 +271,20 @@ struct VFader: View {
             GeometryReader { geo in
                 let travel = max(1, geo.size.height - capH)
                 ZStack(alignment: .bottom) {
-                    // Tick marks on both sides, with a longer one at the default
-                    ForEach(0..<7, id: \.self) { i in
-                        let at = Double(i) / 6
-                        let major = abs(at - unity) < 0.09
-                        HStack {
-                            Rectangle().fill(Color.white.opacity(major ? 0.55 : 0.2)).frame(width: major ? 7 : 4, height: 1)
-                            Spacer(minLength: 0)
-                            Rectangle().fill(Color.white.opacity(major ? 0.55 : 0.2)).frame(width: major ? 7 : 4, height: 1)
-                        }
-                        .frame(width: 34)
-                        .offset(y: -(capH / 2 + travel * at))
+                    // One mark at the default position
+                    HStack {
+                        Rectangle().fill(Color.white.opacity(0.3)).frame(width: 5, height: 1)
+                        Spacer(minLength: 0)
+                        Rectangle().fill(Color.white.opacity(0.3)).frame(width: 5, height: 1)
                     }
-                    Well(corner: 2).frame(width: 4).padding(.vertical, 2)
-                    Capsule().fill(tint)
+                    .frame(width: 30)
+                    .offset(y: -(capH / 2 + travel * unity))
+                    Well(corner: 3).frame(width: 6)
+                    Capsule().fill(tint.opacity(0.9))
                         .frame(width: 2, height: max(0, travel * f))
                         .offset(y: -capH / 2)
-                        .shadow(color: tint.opacity(0.7), radius: 1.5)
                     FaderCap(vertical: true)
-                        .frame(width: 20, height: capH)
+                        .frame(width: 18, height: capH)
                         .offset(y: -travel * f)
                     if !isSnapshot {
                         FaderInput(vertical: true, inset: capH / 2,
@@ -284,13 +295,13 @@ struct VFader: View {
                 }
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             }
-            Text(label).font(Skin.caption(Grid.labelSize)).foregroundStyle(Skin.label).lineLimit(1).fixedSize()
+            FaderLabel(text: label)
         }
         .help("\(label): drag or two-finger scroll, Option-click to reset")
     }
 }
 
-/// A rubber hot-cue pad that glows when its cue is set
+/// A flat hot-cue key. Its LED lights in the cue's color when the cue is set.
 struct CuePad: View {
     let number: Int
     let lit: Bool
@@ -303,25 +314,26 @@ struct CuePad: View {
             let m = NSEvent.modifierFlags
             action(m.contains(.shift) || m.contains(.option))
         } label: {
-            let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
             ZStack {
-                shape.fill(lit
-                    ? LinearGradient(colors: [color.opacity(0.95), color.opacity(0.55)], startPoint: .top, endPoint: .bottom)
-                    : LinearGradient(colors: [Color(white: 0.20), Color(white: 0.11)], startPoint: .top, endPoint: .bottom))
-                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(lit ? 0.6 : 0.18), Color.black.opacity(0.6)],
+                shape.fill(Skin.key)
+                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 Text("\(number)")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(lit ? Color.black.opacity(0.75) : color.opacity(0.55))
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(lit ? Skin.offWhite : Skin.label)
+                LED(color: color, on: lit, size: 4)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(4)
             }
-            .shadow(color: lit ? color.opacity(0.75) : .black.opacity(0.5), radius: lit ? 5 : 1, y: lit ? 0 : 1)
+            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
         }
         .buttonStyle(.plain)
         .help("Hot cue \(number): click to set or jump, Shift-click to clear")
     }
 }
 
-/// A small transport button with an LED
+/// A flat pill key with an LED
 struct DeckButton: View {
     let title: String
     var led: Color = Skin.green
@@ -330,29 +342,26 @@ struct DeckButton: View {
 
     var body: some View {
         Button(action: action) {
-            let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
-            HStack(spacing: 4) {
-                Circle()
-                    .fill(active ? led : Color(white: 0.08))
-                    .frame(width: 5, height: 5)
-                    .shadow(color: active ? led : .clear, radius: 3)
-                Text(title).font(Skin.caption(8)).foregroundStyle(Color(white: active ? 0.95 : 0.72))
+            HStack(spacing: 5) {
+                LED(color: led, on: active)
+                Text(title).font(Skin.caption(7)).tracking(0.3)
+                    .foregroundStyle(active ? Skin.offWhite : Color(white: 0.66))
+                    .lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 7)
             .frame(maxWidth: .infinity)
             .frame(height: 19)
-            .background(shape.fill(LinearGradient(colors: [Color(white: 0.27), Color(white: 0.15)],
-                                                  startPoint: .top, endPoint: .bottom)))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.25), Color.black.opacity(0.6)],
-                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.5), radius: 1, y: 1)
+            .background(Capsule().fill(Skin.key))
+            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
         }
         .buttonStyle(.plain)
     }
 }
 
-/// Vertical LED level meter
+/// Level meter: a column of small segments, off-white with an orange top
 struct LEDMeter: View {
     let peak: Float
     var segments = 9
@@ -363,47 +372,31 @@ struct LEDMeter: View {
         VStack(spacing: 1.5) {
             ForEach((0..<segments).reversed(), id: \.self) { i in
                 let on = level * Double(segments) > Double(i) + 0.01
-                let color = i >= segments - 1 ? Skin.red : (i >= segments - 3 ? Skin.amber : Skin.green)
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(on ? color : color.opacity(0.13))
-                    .shadow(color: on ? color.opacity(0.8) : .clear, radius: 1.5)
+                let color = i >= segments - 2 ? Skin.orange : Skin.offWhite
+                Capsule().fill(on ? color : Color.white.opacity(0.07))
             }
         }
-        .frame(width: 7)
+        .frame(width: 6)
     }
 }
 
-/// Horizontal crossfader with a metal cap. 0 = Deck A, 1 = Deck B. Double-click to center.
+/// Horizontal crossfader. 0 = Deck A, 1 = Deck B. Double-click to center.
 struct Crossfader: View {
     @Binding var value: Double
 
     var body: some View {
         GeometryReader { geo in
-            let capW: CGFloat = 20
+            let capW: CGFloat = 18
             let travel = geo.size.width - capW
             ZStack(alignment: .leading) {
-                // Scale marks
-                HStack(spacing: 0) {
-                    ForEach(0..<11, id: \.self) { i in
-                        Rectangle().fill(Color.white.opacity(i == 5 ? 0.5 : 0.2))
-                            .frame(width: 1, height: i % 5 == 0 ? 7 : 4)
-                        if i < 10 { Spacer(minLength: 0) }
-                    }
-                }
-                .padding(.horizontal, capW / 2)
-                .frame(maxHeight: .infinity, alignment: .top)
-                // Slot
-                Well(corner: 2).frame(height: 5).padding(.horizontal, 4).offset(y: 3)
-                // Cap
-                let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-                shape.fill(LinearGradient(colors: [Color(white: 0.78), Color(white: 0.36)],
-                                          startPoint: .top, endPoint: .bottom))
-                    .overlay(shape.strokeBorder(Color.black.opacity(0.7), lineWidth: 1))
-                    .overlay(Rectangle().fill(Color.black.opacity(0.75)).frame(width: 2))
+                Well(corner: 4).frame(height: 8)
+                Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 8)
+                    .offset(x: capW / 2 + travel * 0.5 - 0.5)
+                FaderCap(vertical: false)
                     .frame(width: capW, height: 22)
-                    .shadow(color: .black.opacity(0.7), radius: 2, y: 2)
-                    .offset(x: travel * value, y: 3)
+                    .offset(x: travel * value)
             }
+            .frame(height: geo.size.height)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -413,7 +406,7 @@ struct Crossfader: View {
             )
             .simultaneousGesture(TapGesture(count: 2).onEnded { value = 0.5 })
         }
-        .frame(height: 28)
+        .frame(height: 26)
         .help("Crossfader: A on the left, B on the right. Double-click to center.")
     }
 }
@@ -425,36 +418,32 @@ struct MiniSwitch: View {
     @Binding var isRight: Bool
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(left).foregroundStyle(isRight ? Skin.label.opacity(0.6) : Color.white)
+        HStack(spacing: 5) {
+            Text(left).foregroundStyle(isRight ? Skin.label.opacity(0.7) : Skin.offWhite)
             ZStack(alignment: isRight ? .trailing : .leading) {
                 Well(corner: 5).frame(width: 20, height: 10)
-                Circle()
-                    .fill(LinearGradient(colors: [Color(white: 0.8), Color(white: 0.4)], startPoint: .top, endPoint: .bottom))
-                    .frame(width: 8, height: 8)
-                    .padding(1)
+                Circle().fill(Skin.offWhite).frame(width: 6, height: 6).padding(2)
             }
-            Text(right).foregroundStyle(isRight ? Color.white : Skin.label.opacity(0.6))
+            Text(right).foregroundStyle(isRight ? Skin.offWhite : Skin.label.opacity(0.7))
         }
-        .font(Skin.caption(7))
+        .font(Skin.caption(7)).tracking(0.6)
         .contentShape(Rectangle())
         .onTapGesture { isRight.toggle() }
     }
 }
 
-/// LCD-style readout
+/// A readout in a recessed display window
 struct Readout: View {
     let text: String
-    var color: Color = Skin.green
+    var color: Color = Skin.offWhite
 
     var body: some View {
         Text(text)
-            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
             .foregroundStyle(color)
-            .shadow(color: color.opacity(0.7), radius: 2)
             .lineLimit(1)
-            .padding(.horizontal, 6)
-            .frame(height: 16)
-            .background(Well(corner: 3))
+            .padding(.horizontal, 7)
+            .frame(height: 17)
+            .background(Well(corner: 5))
     }
 }

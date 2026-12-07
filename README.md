@@ -16,7 +16,8 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 - **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
 - **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last 60 seconds and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
 - Per deck: a gain fader and a one-fader low-pass / high-pass filter. Master: echo.
-- **Album artwork** on Deck A's record label when the source is Spotify or Apple Music.
+- **Album artwork** fills Deck A's record when the source is Spotify or Apple Music.
+- A thin arc around each record shows position: on Deck A how far behind live you are within the buffer, on Deck B where you are in the sample.
 
 ## Requirements
 
@@ -121,7 +122,7 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 | `DeckModel.swift` | UI state; forwards parameters and commands to the engine; keyboard map |
 | `PlatterView.swift` | The turntable drawing, and trackpad / mouse events → scratch gestures |
 | `ConsoleView.swift` | Deck A, mixer, Deck B and the header |
-| `Skin.swift` | Hardware-style controls: faders, pads, buttons, meters, crossfader |
+| `Skin.swift` | The look: matte bodies, recessed display windows, faders, keys, meters, crossfader |
 | `Artwork.swift` | Asks Spotify or Apple Music for the current track's artwork over AppleScript, on a background queue |
 | `NotchPanel.swift` | The island panel: measuring the notch or drawing one, placement, hover to open, collapse, keyboard |
 | `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |

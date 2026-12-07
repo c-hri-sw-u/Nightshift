@@ -357,7 +357,7 @@ struct CollapsedIsland: View {
             HStack(spacing: 0) {
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 1.0 / 30)) { _ in
                     let turns = model.rotationFrames(.a) / (model.sampleRate * 1.8)
-                    MiniRecord(tint: Skin.amber)
+                    MiniRecord(tint: Skin.orange)
                         .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
                 }
                 .frame(width: NotchController.earWidth)
@@ -366,8 +366,8 @@ struct CollapsedIsland: View {
                     ForEach(0..<3, id: \.self) { i in
                         let level = min(1, Double(model.masterPeak) * [1.0, 1.4, 0.8][i])
                         Capsule()
-                            .fill(model.a.following ? Skin.green : Skin.amber)
-                            .frame(width: 2.5, height: 3 + 11 * level)
+                            .fill(model.a.following ? Skin.offWhite : Skin.orange)
+                            .frame(width: 2, height: 3 + 10 * level)
                     }
                 }
                 .frame(width: NotchController.earWidth)
@@ -383,10 +383,11 @@ struct MiniRecord: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color(white: 0.13))
-            Circle().strokeBorder(Color.white.opacity(0.2), lineWidth: 0.5).padding(2)
-            Circle().fill(tint).frame(width: 6, height: 6)
-            Capsule().fill(Color.white.opacity(0.7)).frame(width: 1, height: 4).offset(y: -5.5)
+            Circle().fill(Color(white: 0.14))
+            Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+            Capsule().fill(Color.white.opacity(0.35)).frame(width: 1, height: 14)
+            Circle().fill(Color(white: 0.14)).frame(width: 7, height: 7)
+            Circle().fill(tint).frame(width: 3.5, height: 3.5)
         }
         .frame(width: 16, height: 16)
     }
