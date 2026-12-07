@@ -1,13 +1,13 @@
 import CoreAudio
 import Foundation
 
-/// 实时搓碟引擎。
-/// - 把抓到的声音写进环形缓冲区（默认 60 秒）
-/// - 「唱头」(playhead) 在缓冲区里按手势/马达移动，带三次插值读取，所以可以正放、倒放、变速
-/// - Live（原声直通）和 Deck（唱头）之间有 crossfader，后面接 filter、echo、软限幅
+/// Real-time scratch engine.
+/// - Writes captured audio into a ring buffer (60 seconds by default)
+/// - The playhead moves through the buffer driven by gestures or the motor and reads with cubic interpolation, so it can play forward, backward and at any speed
+/// - A crossfader blends Live (dry passthrough) and Deck (playhead), followed by filter, echo and a soft clipper
 ///
-/// 线程约定：UI 线程只写 “UI → audio” 那些字段，音频线程只写 “audio → UI” 那些字段。
-/// 每个字段只有一个写入方，64 位对齐读写在 arm64/x86_64 上不会撕裂，所以原型里不加锁。
+/// Threading contract: the UI thread only writes the "UI → audio" fields, the audio thread only writes the "audio → UI" fields.
+/// Each field has a single writer, and aligned 64-bit reads/writes don't tear on arm64/x86_64, so the prototype uses no locks.
 final class ScratchEngine {
     static let maxBlock = 8192
 
@@ -15,34 +15,34 @@ final class ScratchEngine {
     let capacity: Int
 
     // MARK: UI → audio
-    var touching = false          // 手放在唱片上
-    var gestureAccum: Double = 0  // 手势累计位移（单位：帧），只增减不重置
-    var motorOn = true            // 唱机马达（关掉 = 刹车效果）
-    var crossfader: Float = 1     // 0 = 只有 Live，1 = 只有 Deck
-    var scratchCurve = true       // true = 搓碟用的硬切曲线，false = 平滑等功率曲线
-    var cutHeld = false           // 按住 = 切掉 Deck（transformer）
-    var filter: Float = 0         // -1…0 低通，0…1 高通
+    var touching = false          // Hand is on the record
+    var gestureAccum: Double = 0  // Accumulated gesture travel in frames; only ever added to, never reset
+    var motorOn = true            // Turntable motor (off = brake effect)
+    var crossfader: Float = 1     // 0 = Live only, 1 = Deck only
+    var scratchCurve = true       // true = hard-cut curve for scratching, false = smooth equal-power curve
+    var cutHeld = false           // Held = cut the Deck (transformer)
+    var filter: Float = 0         // -1…0 low-pass, 0…1 high-pass
     var echoMix: Float = 0
     var echoFeedback: Float = 0.45
-    var echoTime: Double = 0.375  // 秒
+    var echoTime: Double = 0.375  // seconds
     var masterGain: Float = 1
-    var liveRequests = 0          // 每 +1 = 回到直播位置
-    var cueSetRequests = 0        // 每 +1 = 在当前位置打 cue
-    var cueJumpRequests = 0       // 每 +1 = 跳回 cue
+    var liveRequests = 0          // Each +1 = return to the live position
+    var cueSetRequests = 0        // Each +1 = set the cue at the current position
+    var cueJumpRequests = 0       // Each +1 = jump back to the cue
 
     // MARK: audio → UI
     private(set) var writeIndex: Int64 = 0
     private(set) var playhead: Double = 0
     private(set) var velocity: Double = 1
-    private(set) var following = true   // true = 唱头贴着直播（没有延迟）
+    private(set) var following = true   // true = playhead is locked to live (no delay)
     private(set) var cuePosition: Double = -1
     private(set) var peak: Float = 0
 
-    /// 距离直播落后多少秒
+    /// Seconds behind live
     var lagSeconds: Double { following ? 0 : max(0, (Double(writeIndex) - playhead) / sampleRate) }
     var bufferedSeconds: Double { Double(min(writeIndex, Int64(capacity))) / sampleRate }
 
-    // MARK: 缓冲区
+    // MARK: Buffer
     private let ringL: UnsafeMutablePointer<Float>
     private let ringR: UnsafeMutablePointer<Float>
     private let inL: UnsafeMutablePointer<Float>
@@ -54,7 +54,7 @@ final class ScratchEngine {
     private let echoCap: Int
     private var echoW = 0
 
-    // MARK: 音频线程内部状态
+    // MARK: Audio-thread internal state
     private var wasTouching = false
     private var anchorPlay: Double = 0
     private var anchorAccum: Double = 0
@@ -67,11 +67,11 @@ final class ScratchEngine {
     private var gDeck: Float = 1
     private var bq = Biquad()
 
-    // 平滑系数
-    private let kPos: Double     // 手势位置平滑（两级，各 ~4ms）
-    private let kMotor: Double   // 松手后马达把速度拉回 1.0（~50ms）
-    private let kBrake: Double   // 关马达后线性刹车（~0.7s 停下）
-    private let kGain: Float     // 推子增益平滑（~3ms，避免爆音）
+    // Smoothing coefficients
+    private let kPos: Double     // Gesture position smoothing (two stages, ~4 ms each)
+    private let kMotor: Double   // After release the motor pulls speed back to 1.0 (~50 ms)
+    private let kBrake: Double   // Linear brake once the motor is off (stops in ~0.7 s)
+    private let kGain: Float     // Fader gain smoothing (~3 ms, avoids clicks)
 
     init(sampleRate: Double, seconds: Double) {
         self.sampleRate = sampleRate
@@ -96,7 +96,7 @@ final class ScratchEngine {
         for p in [ringL, ringR, inL, inR, outL, outR, echoL, echoR] { p.deallocate() }
     }
 
-    // MARK: IOProc 入口（实时线程：不分配内存、不加锁）
+    // MARK: IOProc entry point (real-time thread: no allocation, no locks)
     func render(input: UnsafeMutableAudioBufferListPointer, output: UnsafeMutableAudioBufferListPointer) {
         var n = 0
         if output.count > 0 {
@@ -114,7 +114,7 @@ final class ScratchEngine {
         writeOutput(output, frames: n)
     }
 
-    /// tap 的流排在聚合设备输入流的最后（前面可能是输出设备自带的输入）
+    /// The tap's stream comes last among the aggregate device's input streams (the output device's own inputs may precede it)
     private func readInput(_ list: UnsafeMutableAudioBufferListPointer) -> Int {
         let count = list.count
         guard count > 0 else { return 0 }
@@ -195,7 +195,7 @@ final class ScratchEngine {
     }
 
     private func process(_ n: Int) {
-        // 1. 写入环形缓冲区
+        // 1. Write into the ring buffer
         var w = ringIndex(writeIndex)
         for i in 0..<n {
             ringL[w] = inL[i]; ringR[w] = inR[i]
@@ -206,7 +206,7 @@ final class ScratchEngine {
         let blockStart = Double(writeIndex - Int64(n))
         let minPos = Double(writeIndex - Int64(capacity)) + 8
 
-        // 2. 处理 UI 发来的请求
+        // 2. Handle requests from the UI
         if liveRequests != seenLive {
             seenLive = liveRequests
             if !following { beginCrossfade(from: playhead) }
@@ -223,7 +223,7 @@ final class ScratchEngine {
                 beginCrossfade(from: following ? blockStart : playhead)
                 following = false
                 playhead = cuePosition
-                wasTouching = false   // 让手势重新锚定
+                wasTouching = false   // Make the gesture re-anchor
             }
         }
 
@@ -239,7 +239,7 @@ final class ScratchEngine {
         wasTouching = touch
         if !motor && following { following = false; playhead = blockStart }
 
-        // 3. 推子目标增益
+        // 3. Target fader gains
         let x = max(0, min(1, crossfader))
         var tLive: Float, tDeck: Float
         if scratchCurve {
@@ -258,7 +258,7 @@ final class ScratchEngine {
         let master = masterGain
         var pk: Float = 0
 
-        // 4. 逐帧
+        // 4. Per frame
         for i in 0..<n {
             let liveL = inL[i], liveR = inR[i]
             let livePos = blockStart + Double(i)
@@ -289,7 +289,7 @@ final class ScratchEngine {
                 }
                 if playhead > maxPos {
                     playhead = maxPos
-                    // 追上直播了，重新贴住
+                    // Caught up with live; lock back on
                     if !touch && motor && velocity > 0.999 { following = true; velocity = 1 }
                 }
                 if playhead < minPos { playhead = minPos }
@@ -312,7 +312,7 @@ final class ScratchEngine {
 
             var l: Float, r: Float
             if following && !xfading {
-                // Deck 贴着直播时两路是同一个信号，别叠加成两倍音量
+                // When the Deck is locked to live both paths carry the same signal; don't sum them to double volume
                 let g = min(1, gLive + gDeck)
                 l = liveL * g; r = liveR * g
             } else {
@@ -343,7 +343,7 @@ final class ScratchEngine {
     }
 }
 
-/// DJ 风格单旋钮滤波：左边低通、右边高通、中间直通
+/// DJ-style one-knob filter: low-pass to the left, high-pass to the right, bypass in the middle
 struct Biquad {
     private var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
     private var zL1: Float = 0, zL2: Float = 0, zR1: Float = 0, zR2: Float = 0

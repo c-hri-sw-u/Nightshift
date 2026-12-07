@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 接收触控板双指滑动 / 鼠标拖拽 / 键盘，转成搓碟手势
+/// Turns two-finger trackpad swipes, mouse drags and key presses into scratch gestures
 struct ScratchPad: NSViewRepresentable {
     let model: DeckModel
 
@@ -31,13 +31,13 @@ final class ScratchNSView: NSView {
         }
     }
 
-    // 触控板：手指放上去（mayBegin）= 按住唱片；滑动 = 搓；抬起 = 松手
+    // Trackpad: fingers down (mayBegin) = hold the record; swipe = scratch; lift = release
     override func scrollWheel(with event: NSEvent) {
         guard let model else { return }
-        if !event.momentumPhase.isEmpty { return }       // 忽略惯性滚动
+        if !event.momentumPhase.isEmpty { return }       // Ignore momentum scrolling
         let phase = event.phase
         if phase.isEmpty {
-            // 普通鼠标滚轮：没有触摸概念，当作轻推
+            // Plain mouse wheel: no notion of touch, so treat it as a nudge
             model.scratch(points: Double(event.scrollingDeltaY) * 4)
             return
         }
@@ -48,9 +48,9 @@ final class ScratchNSView: NSView {
             var dx = Double(event.scrollingDeltaX)
             var dy = Double(event.scrollingDeltaY)
             if !event.hasPreciseScrollingDeltas { dx *= 8; dy *= 8 }
-            // 统一成「手指实际移动方向」，不受系统自然滚动设置影响
+            // Normalize to the direction the fingers actually moved, regardless of the natural-scrolling setting
             if !event.isDirectionInvertedFromDevice { dx = -dx; dy = -dy }
-            // 手指往右或往上 = 唱片往前转
+            // Fingers right or up = record turns forward
             model.scratch(points: dx - dy)
         }
         if phase.contains(.ended) || phase.contains(.cancelled) {
@@ -58,7 +58,7 @@ final class ScratchNSView: NSView {
         }
     }
 
-    // 鼠标：按下 = 按住唱片，左右拖 = 搓
+    // Mouse: press = hold the record, drag sideways = scratch
     override func mouseDown(with event: NSEvent) {
         window?.makeFirstResponder(self)
         mouseDown = true
@@ -74,7 +74,7 @@ final class ScratchNSView: NSView {
         model?.setTouch(false)
     }
 
-    // 键盘
+    // Keyboard
     override func keyDown(with event: NSEvent) {
         guard let model else { return super.keyDown(with: event) }
         if event.isARepeat { return }

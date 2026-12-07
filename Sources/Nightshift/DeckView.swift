@@ -115,13 +115,13 @@ struct DeckView: View {
     }
 }
 
-/// 一张会转的黑胶
+/// A spinning vinyl record
 struct Platter: View {
     @EnvironmentObject var model: DeckModel
 
     var body: some View {
         TimelineView(.animation) { _ in
-            // 33⅓ 转：一圈 = 1.8 秒
+            // 33⅓ rpm: one revolution = 1.8 seconds
             let rotations = model.platterFrames / (model.sampleRate * 1.8)
             let degrees = (rotations - rotations.rounded(.down)) * 360
             ZStack {

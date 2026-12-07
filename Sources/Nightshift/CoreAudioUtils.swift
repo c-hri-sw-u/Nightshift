@@ -65,7 +65,7 @@ enum CA {
     }
 }
 
-/// 一个能出声的 App（可能由多个进程组成，比如 Chrome 的声音来自 helper 进程）
+/// An app that can produce audio (possibly several processes, e.g. Chrome's audio comes from a helper process)
 struct AudioSource: Identifiable, Hashable {
     let id: String
     let name: String
@@ -89,7 +89,7 @@ enum AudioSources {
             let running = ((try? CA.get(obj, kAudioProcessPropertyIsRunningOutput, default: UInt32(0))) ?? 0) != 0
             let owner = owningApp(pid: pid, bundleID: bundle)
 
-            // 不属于任何前台 App、也没在出声的系统进程，不显示
+            // Hide system processes that belong to no foreground app and aren't producing audio
             if owner == nil && !running { continue }
 
             let key = owner?.bundleIdentifier ?? (bundle.isEmpty ? "pid-\(pid)" : bundle)
@@ -109,7 +109,7 @@ enum AudioSources {
         }
     }
 
-    /// 找到这个音频进程所属的前台 App：先看自己，再沿父进程往上找，再按 bundle id 前缀匹配
+    /// Find the foreground app that owns this audio process: check the process itself, then walk up its parents, then match by bundle id prefix
     static func owningApp(pid: pid_t, bundleID: String) -> NSRunningApplication? {
         var current: pid_t? = pid
         var depth = 0
@@ -131,7 +131,7 @@ enum AudioSources {
                 return best
             }
         }
-        // Safari 的声音由 WebKit 的独立进程发出
+        // Safari's audio comes from separate WebKit processes
         if lower.hasPrefix("com.apple.webkit") {
             return apps.first { $0.bundleIdentifier == "com.apple.Safari" }
         }

@@ -1,9 +1,9 @@
 import CoreAudio
 import Foundation
 
-/// 用 Core Audio process tap 抓取指定进程的声音（并把原声静音），
-/// 再把 tap 和默认输出设备拼成一个私有聚合设备。
-/// 在同一个 IOProc 里读入 tap 的声音、写出处理后的声音，所以只有一个时钟、延迟最低。
+/// Captures the given processes' audio with a Core Audio process tap (muting the original),
+/// then combines the tap and the default output device into a private aggregate device.
+/// One IOProc reads the tap and writes the processed audio, so there is a single clock and minimal latency.
 final class TapSession {
     let engine: ScratchEngine
     let sampleRate: Double
@@ -14,7 +14,7 @@ final class TapSession {
     private var running = false
 
     init(processObjectIDs: [AudioObjectID], bufferSeconds: Double = 60) throws {
-        // 1. 创建 tap：把目标进程混成立体声，并在我们读取时把它原来的输出静音
+        // 1. Create the tap: mix the target processes down to stereo and mute their original output while we read it
         let desc = CATapDescription(stereoMixdownOfProcesses: processObjectIDs)
         desc.uuid = UUID()
         desc.name = "Nightshift Tap"
@@ -23,7 +23,7 @@ final class TapSession {
         var tap = AudioObjectID(kAudioObjectUnknown)
         try caCheck(AudioHardwareCreateProcessTap(desc, &tap), "创建 process tap")
 
-        // 2. 聚合设备 = 默认输出设备 + tap
+        // 2. Aggregate device = default output device + tap
         var agg = AudioObjectID(kAudioObjectUnknown)
         do {
             let outputUID = try CA.defaultOutputDeviceUID()
@@ -58,7 +58,7 @@ final class TapSession {
         guard !running else { return }
         let engine = self.engine
         var proc: AudioDeviceIOProcID?
-        // queue 传 nil：直接在 HAL 的实时 IO 线程上回调
+        // nil queue: call back directly on the HAL's real-time IO thread
         let status = AudioDeviceCreateIOProcIDWithBlock(&proc, aggregateID, nil) { _, inInput, _, outOutput, _ in
             let input = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: inInput))
             let output = UnsafeMutableAudioBufferListPointer(outOutput)

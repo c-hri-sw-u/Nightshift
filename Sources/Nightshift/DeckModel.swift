@@ -9,18 +9,18 @@ final class DeckModel: ObservableObject {
     @Published var activeName = ""
     @Published var status = "选一个正在放歌的 App"
 
-    // 控制
+    // Controls
     @Published var crossfader: Double = 1 { didSet { engine?.crossfader = Float(crossfader) } }
     @Published var scratchCurve = true { didSet { engine?.scratchCurve = scratchCurve } }
     @Published var filter: Double = 0 { didSet { engine?.filter = Float(filter) } }
     @Published var echoMix: Double = 0 { didSet { engine?.echoMix = Float(echoMix) } }
     @Published var echoFeedback: Double = 0.45 { didSet { engine?.echoFeedback = Float(echoFeedback) } }
     @Published var echoTimeMs: Double = 375 { didSet { engine?.echoTime = echoTimeMs / 1000 } }
-    /// 手指在触控板上移动 1 个点 = 多少毫秒音频
+    /// Milliseconds of audio per point of finger travel on the trackpad
     @Published var sensitivity: Double = 3.0
     @Published var reverseDirection = false
 
-    // 状态（20Hz 刷新）
+    // State (refreshed at 20 Hz)
     @Published var lag: Double = 0
     @Published var buffered: Double = 0
     @Published var following = true
@@ -88,21 +88,21 @@ final class DeckModel: ObservableObject {
         peak = e.peak
     }
 
-    /// 唱片转到的位置（帧），用来画旋转
+    /// Platter position in frames, used to draw the rotation
     var platterFrames: Double {
         guard let e = engine else { return 0 }
         return e.following ? Double(e.writeIndex) : e.playhead
     }
     var sampleRate: Double { engine?.sampleRate ?? 48_000 }
 
-    // MARK: 手势
+    // MARK: Gestures
     func setTouch(_ on: Bool) {
         guard on != touching else { return }
         touching = on
         engine?.touching = on
     }
 
-    /// points: 手指往「前」移动的距离（点）
+    /// points: distance the finger moved "forward", in points
     func scratch(points: Double) {
         guard let e = engine else { return }
         let dir = reverseDirection ? -1.0 : 1.0
