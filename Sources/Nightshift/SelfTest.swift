@@ -244,6 +244,24 @@ enum SelfTest {
         check("censor: Deck B returns to where it would have been", reversed < -0.95 && off < 8, "off by \(off) frames")
         e.b.slip = false
 
+        // Cut keys: a held key takes the crossfader over, letting go gives it back
+        e.crossfader = 0
+        p = run(0.1, amplitude: 0)
+        check("crossfader on A hides Deck B", p < 0.01, "peak \(p)")
+        e.crossfaderOverride = 1
+        p = run(0.05, amplitude: 0)
+        check("a cut key opens Deck B", near(p, 0.5, 0.1), "peak \(p)")
+        e.crossfaderOverride = -1
+        p = run(0.05, amplitude: 0)
+        check("letting go returns to the slider", p < 0.01 && e.crossfader == 0, "peak \(p)")
+        maxStep = 0
+        for i in 0..<40 { e.crossfaderOverride = i % 2 == 0 ? 1 : 0; run(0.001, amplitude: 0) }
+        e.crossfaderOverride = -1
+        p = run(0.05, amplitude: 0)
+        check("fast alternating cuts leave nothing stuck and do not click", p < 0.01 && maxStep < 0.08, "peak \(p), largest step \(maxStep)")
+        e.crossfader = 1
+        run(0.3)
+
         // Deck B's pads hold clips
         check("the first grab went into slot 1", e.b.loadedSlot == 1 && e.b.slotLength[1] == Int(sr))
         e.grabSeconds = 0.5

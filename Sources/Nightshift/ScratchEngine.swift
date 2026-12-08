@@ -526,6 +526,8 @@ final class ScratchEngine {
 
     // MARK: UI → audio
     var crossfader: Float = 0.5   // 0 = Deck A only, 1 = Deck B only
+    /// While 0…1, used in place of `crossfader`: a cut key is held. Negative = the slider decides.
+    var crossfaderOverride: Float = -1
     var scratchCurve = true       // true = hard-cut curve for scratching, false = smooth equal-power curve
     var echoMix: Float = 0
     var echoFeedback: Float = 0.45
@@ -571,6 +573,9 @@ final class ScratchEngine {
     private var gA: Float = 1
     private var gB: Float = 1
     private let kGain: Float
+    private let kCut: Float            // A cut key opens and closes faster than a moved slider (~1 ms)
+    private var lastOverride: Float = -1
+    private var cutFrames = 0
 
     init(sampleRate: Double, seconds: Double, sampleSeconds: Double = 8) {
         self.sampleRate = sampleRate
@@ -588,6 +593,7 @@ final class ScratchEngine {
         outL = alloc(Self.maxBlock); outR = alloc(Self.maxBlock)
         echoL = alloc(echoCap); echoR = alloc(echoCap)
         kGain = Float(1 - exp(-1 / (0.003 * sampleRate)))
+        kCut = Float(1 - exp(-1 / (0.001 * sampleRate)))
         drumCap = Int(sampleRate * 0.7)
         drums = alloc(drumCap * Self.drumCount)
         drumMix = alloc(Self.maxBlock)
@@ -894,7 +900,14 @@ final class ScratchEngine {
         b.render(frames: n, written: 0, inL: inL, inR: inR, outL: bL, outR: bR)
 
         // 4. Crossfader target gains
-        let x = max(0, min(1, crossfader))
+        let override = crossfaderOverride
+        if override != lastOverride {
+            lastOverride = override
+            cutFrames = Int(0.02 * sampleRate)   // Long enough for the fast ramp to finish
+        }
+        let x = max(0, min(1, override >= 0 ? override : crossfader))
+        let k = cutFrames > 0 ? kCut : kGain
+        cutFrames = max(0, cutFrames - n)
         var tA: Float, tB: Float
         if scratchCurve {
             tA = min(1, (1 - x) / 0.1)
@@ -917,8 +930,8 @@ final class ScratchEngine {
 
         // 5. Mix, echo, soft clip
         for i in 0..<n {
-            gA += (tA - gA) * kGain
-            gB += (tB - gB) * kGain
+            gA += (tA - gA) * k
+            gB += (tB - gB) * k
             var l = aL[i] * gA + bL[i] * gB
             var r = aR[i] * gA + bR[i] * gB
             if drumsOn { l += drumMix[i]; r += drumMix[i] }

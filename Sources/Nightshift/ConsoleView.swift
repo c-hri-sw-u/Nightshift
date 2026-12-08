@@ -315,7 +315,7 @@ struct MixerView: View {
 
             HStack(spacing: Grid.column) {
                 Text("A").font(Skin.caption(9)).foregroundStyle(Skin.orange).frame(width: 8)
-                Crossfader(value: $model.crossfader)
+                Crossfader(value: $model.crossfader, held: model.crossfaderOverride)
                 Text("B").font(Skin.caption(9)).foregroundStyle(Skin.ice).frame(width: 8)
             }
 

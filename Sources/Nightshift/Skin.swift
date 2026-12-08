@@ -536,6 +536,8 @@ struct LEDMeter: View {
 /// Horizontal crossfader. 0 = Deck A, 1 = Deck B. Double-click to center.
 struct Crossfader: View {
     @Binding var value: Double
+    /// Where a held cut key has thrown the cap, if one is held
+    var held: Double?
 
     var body: some View {
         GeometryReader { geo in
@@ -547,7 +549,7 @@ struct Crossfader: View {
                     .offset(x: capW / 2 + travel * 0.5 - 0.5)
                 FaderCap(vertical: false)
                     .frame(width: capW, height: 22)
-                    .offset(x: travel * value)
+                    .offset(x: travel * (held ?? value))
             }
             .frame(height: geo.size.height)
             .contentShape(Rectangle())

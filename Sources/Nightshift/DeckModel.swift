@@ -38,6 +38,8 @@ final class DeckModel: ObservableObject {
 
     // Mixer
     @Published var crossfader: Double = 0.5 { didSet { engine?.crossfader = Float(crossfader) } }
+    /// Where a held cut key has put the crossfader, if one is held
+    @Published private(set) var crossfaderOverride: Double?
     @Published var scratchCurve = true { didSet { engine?.scratchCurve = scratchCurve } }
     @Published var echoMix: Double = 0 { didSet { engine?.echoMix = Float(echoMix) } }
     @Published var echoFeedback: Double = 0.45 { didSet { engine?.echoFeedback = Float(echoFeedback) } }
@@ -188,6 +190,8 @@ final class DeckModel: ObservableObject {
         reverseA = false
         reverseB = false
         reverseKeyDeck = nil
+        cutKeys = []
+        crossfaderOverride = nil
         a = DeckStatus()
         b = DeckStatus()
         masterPeak = 0
@@ -411,6 +415,24 @@ final class DeckModel: ObservableObject {
     // MARK: Keyboard
     private var cutKeyDeck: DeckID?
     private var reverseKeyDeck: DeckID?
+    /// Cut keys that are down, oldest first, each with the crossfader position it asks for
+    private var cutKeys: [(code: UInt16, position: Double)] = []
+
+    /// → or X: throw the crossfader to the side of the deck under the pointer. ← or Z: to the other side.
+    /// It stays there while the key is held; the most recent key wins.
+    private func cutKey(code: UInt16, down: Bool, isRepeat: Bool) {
+        if down {
+            guard !isRepeat else { return }
+            let towardDeck = code == 124 || code == 7
+            let side: Double = (hoverDeck == .a) == towardDeck ? 0 : 1
+            cutKeys.removeAll { $0.code == code }
+            cutKeys.append((code, side))
+        } else {
+            cutKeys.removeAll { $0.code == code }
+        }
+        crossfaderOverride = cutKeys.last?.position
+        engine?.crossfaderOverride = Float(crossfaderOverride ?? -1)
+    }
 
     /// Returns true when the key was handled. Key codes are layout-independent positions (ANSI names).
     func handleKey(code: UInt16, down: Bool, shift: Bool, isRepeat: Bool) -> Bool {
@@ -422,6 +444,10 @@ final class DeckModel: ObservableObject {
                 cut(d, false)
                 cutKeyDeck = nil
             }
+            return true
+        }
+        if [123, 124, 6, 7].contains(code) {   // ← → Z X: cut keys
+            cutKey(code: code, down: down, isRepeat: isRepeat)
             return true
         }
         if code == 15 {   // R: hold to play the deck under the pointer backward
