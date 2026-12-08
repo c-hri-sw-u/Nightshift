@@ -13,9 +13,6 @@ enum NightshiftMain {
         if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
             exit(Snapshot.write(to: args[i + 1]) ? 0 : 1)
         }
-        if let i = args.firstIndex(of: "--icons"), i + 1 < args.count {
-            exit(IconSheet.write(to: args[i + 1]) ? 0 : 1)
-        }
 
         let app = NSApplication.shared
         let delegate = AppDelegate()
@@ -42,7 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Variable length: the item is as wide as its icon, not a full square of the menu bar's height
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = MenuBarIcon.current.image()
+        item.button?.image = MenuBarIcon.image()
         item.button?.setAccessibilityLabel("Nightshift")
         let menu = NSMenu()
         menu.delegate = self
@@ -112,20 +109,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         sensitivity.submenu = sensitivityMenu
         menu.addItem(sensitivity)
-
-        let iconItem = NSMenuItem(title: "Menu Bar Icon", action: nil, keyEquivalent: "")
-        let iconMenu = NSMenu()
-        for icon in MenuBarIcon.allCases {
-            let item = ActionItem(icon.title) { [weak self] in
-                MenuBarIcon.current = icon
-                self?.statusItem?.button?.image = icon.image()
-            }
-            item.image = icon.image()
-            item.state = MenuBarIcon.current == icon ? .on : .off
-            iconMenu.addItem(item)
-        }
-        iconItem.submenu = iconMenu
-        menu.addItem(iconItem)
 
         let reverse = ActionItem("Reverse Scratch Direction") { [weak self] in self?.model.reverseDirection.toggle() }
         reverse.state = model.reverseDirection ? .on : .off
