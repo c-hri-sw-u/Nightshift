@@ -161,7 +161,7 @@ struct DeckUnit: View {
                         CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i]) { clear in
                             model.cue(id, i, clear: clear)
                         }
-                        .frame(height: 23)
+                        .frame(height: 25)
                     }
                 }
                 DeckButton(title: st.motorRunning ? "STOP" : "START", led: Skin.green, active: st.motorRunning) {
@@ -179,13 +179,6 @@ struct DeckUnit: View {
                     grabOptions
                 }
                 Spacer(minLength: 0)
-                HStack(spacing: 0) {
-                    Knob(label: "LOW", value: id == .a ? $model.eqLowA : $model.eqLowB, tint: tint)
-                    Spacer(minLength: 0)
-                    Knob(label: "MID", value: id == .a ? $model.eqMidA : $model.eqMidB, tint: tint)
-                    Spacer(minLength: 0)
-                    Knob(label: "HI", value: id == .a ? $model.eqHighA : $model.eqHighB, tint: tint)
-                }
             }
         }
         .padding(10)
@@ -246,59 +239,57 @@ struct DeckUnit: View {
     }
 }
 
-/// Center section, on a three-column grid: a channel (filter above gain fader) on each side of the level
-/// meters, then echo, then the crossfader
+/// Center section, laid out like a mixer: each channel is a column of HI / MID / LOW knobs beside its volume
+/// fader, on either side of the level meters. Below them a row of knobs (each channel's filter at the outer
+/// ends, the echo in the middle), then the crossfader.
 struct MixerView: View {
     @EnvironmentObject var model: DeckModel
 
     private let inner = Layout.mixerWidth - 20
-    private let center: CGFloat = 46
-    private var side: CGFloat { (inner - center - Grid.column * 2) / 2 }
-    private let channelHeight: CGFloat = 52
+    private let knobColumn: CGFloat = 26
+    private let faderColumn: CGFloat = 26
+    private var meterColumn: CGFloat { inner - (knobColumn + faderColumn) * 2 - Grid.column * 4 }
+    private let knobGap: CGFloat = 4
+    /// Three knobs with their labels: the height of the channel block
+    private let channelHeight: CGFloat = 104
 
     var body: some View {
         VStack(spacing: Grid.row) {
-            Text("MIXER")
-                .font(Skin.caption(8)).tracking(1.2)
-                .foregroundStyle(Skin.offWhite.opacity(0.85))
-
             HStack(alignment: .top, spacing: Grid.column) {
-                HSlider(label: "FILTER", value: $model.filterA, range: -1...1, reset: 0, tint: Skin.orange, bipolar: true)
-                    .frame(width: side)
-                VStack(spacing: Grid.labelGap) {
-                    Text("LP ◂ ▸ HP").font(Skin.caption(6)).foregroundStyle(Skin.label.opacity(0.7))
-                        .frame(height: Grid.sliderHeight)
-                    Text(" ").font(Skin.caption(Grid.labelSize))
-                }
-                .frame(width: center)
-                HSlider(label: "FILTER", value: $model.filterB, range: -1...1, reset: 0, tint: Skin.ice, bipolar: true)
-                    .frame(width: side)
-            }
-
-            HStack(alignment: .top, spacing: Grid.column) {
-                VFader(label: "GAIN", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange)
-                    .frame(width: side)
+                eq(low: $model.eqLowA, mid: $model.eqMidA, high: $model.eqHighA, tint: Skin.orange)
+                VFader(label: "VOL", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange)
+                    .frame(width: faderColumn)
                 VStack(spacing: Grid.labelGap) {
                     HStack(spacing: 5) {
-                        LEDMeter(peak: model.a.peak, segments: 11)
-                        LEDMeter(peak: model.masterPeak, segments: 11)
-                        LEDMeter(peak: model.b.peak, segments: 11)
+                        LEDMeter(peak: model.a.peak, segments: 17)
+                        LEDMeter(peak: model.masterPeak, segments: 17)
+                        LEDMeter(peak: model.b.peak, segments: 17)
                     }
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Well(corner: 5))
+                    .background(Well(corner: 6))
                     Text("A M B").font(Skin.caption(Grid.labelSize)).tracking(3).foregroundStyle(Skin.label).fixedSize()
                 }
-                .frame(width: center)
-                VFader(label: "GAIN", value: $model.gainB, range: 0...1.5, reset: 1, tint: Skin.ice)
-                    .frame(width: side)
+                .frame(width: meterColumn)
+                VFader(label: "VOL", value: $model.gainB, range: 0...1.5, reset: 1, tint: Skin.ice)
+                    .frame(width: faderColumn)
+                eq(low: $model.eqLowB, mid: $model.eqMidB, high: $model.eqHighB, tint: Skin.ice)
             }
-            .frame(height: channelHeight + Grid.labelGap + 9)
+            .frame(height: channelHeight)
 
-            HStack(alignment: .top, spacing: Grid.column) {
-                HSlider(label: "ECHO", value: $model.echoMix, range: 0...1, reset: 0)
-                HSlider(label: "TIME", value: $model.echoTimeMs, range: 60...1000, reset: 375)
-                HSlider(label: "FDBK", value: $model.echoFeedback, range: 0...0.9, reset: 0.45)
+            HStack(alignment: .top, spacing: 0) {
+                Knob(label: "FILTER", value: $model.filterA, tint: Skin.orange)
+                    .frame(width: knobColumn)
+                Spacer(minLength: 0)
+                Knob(label: "ECHO", value: $model.echoMix, range: 0...1, reset: 0, bipolar: false)
+                    .frame(width: 34)
+                Knob(label: "TIME", value: $model.echoTimeMs, range: 60...1000, reset: 375, bipolar: false)
+                    .frame(width: 34)
+                Knob(label: "FDBK", value: $model.echoFeedback, range: 0...0.9, reset: 0.45, bipolar: false)
+                    .frame(width: 34)
+                Spacer(minLength: 0)
+                Knob(label: "FILTER", value: $model.filterB, tint: Skin.ice)
+                    .frame(width: knobColumn)
             }
 
             HStack(spacing: Grid.column) {
@@ -315,5 +306,15 @@ struct MixerView: View {
         .padding(10)
         .frame(width: Layout.mixerWidth, height: Layout.bodyHeight)
         .background(Plate())
+    }
+
+    /// One channel's EQ, top to bottom like a mixer's channel strip
+    private func eq(low: Binding<Double>, mid: Binding<Double>, high: Binding<Double>, tint: Color) -> some View {
+        VStack(spacing: knobGap) {
+            Knob(label: "HI", value: high, tint: tint)
+            Knob(label: "MID", value: mid, tint: tint)
+            Knob(label: "LOW", value: low, tint: tint)
+        }
+        .frame(width: knobColumn)
     }
 }

@@ -15,7 +15,7 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 - **Hot cues**: four per deck. Press an empty pad to mark the spot, press it again to jump back.
 - **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
 - **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last 60 seconds and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
-- Per deck: a three-band EQ, a gain fader and a one-fader low-pass / high-pass filter. Master: echo.
+- Per deck: a three-band EQ, a volume fader and a one-knob low-pass / high-pass filter. Master: echo.
 - **Album artwork** fills Deck A's record when the source is Spotify or Apple Music.
 - A thin arc around each record shows position: on Deck A how far behind live you are within the buffer, on Deck B where you are in the sample.
 
@@ -84,10 +84,11 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 Mixer:
 
 - **Crossfader**: left is Deck A, right is Deck B. On **CUT** both decks are at full volume across most of the travel and cut off sharply at the ends; **SMOOTH** is an equal-power blend. Double-click to center.
-- **Faders**: click or drag anywhere on the track, or two-finger scroll over it. Option-click or double-click resets.
-- **FILTER**: left of center is low-pass, right is high-pass; it snaps to the center, which is off.
-- **GAIN**: the mark is unity.
-- **LOW / MID / HI** (the three knobs on each deck): a three-band EQ. Straight up is flat, fully right is +6 dB, fully left cuts the band (about -40 dB). Drag up or right to turn, or two-finger scroll over the knob; hold Shift for fine steps; Option-click or double-click returns to flat.
+- The mixer is laid out like a hardware one: each channel is a strip of **HI / MID / LOW** knobs beside its **VOL** fader, Deck A on the left of the meters and Deck B on the right. As on real mixers, only the volume faders and the crossfader are faders; everything else is a knob.
+- **Knobs**: drag up or right to turn, or two-finger scroll over the knob; hold Shift for fine steps; Option-click or double-click returns to the default.
+- **VOL**: click or drag anywhere on the track, or two-finger scroll over it. The mark is unity; Option-click or double-click returns to it.
+- **HI / MID / LOW**: a three-band EQ. Straight up is flat, fully right is +6 dB, fully left cuts the band (about -40 dB).
+- **FILTER** (one per deck, at the outer ends of the knob row): left of center is low-pass, right is high-pass; it snaps to the center, which is off.
 - **ECHO / TIME / FDBK**: echo amount, delay time and feedback.
 
 Deck B's small buttons under **GRAB** choose how many seconds to grab, and whether the sample loops or stops at its end.
@@ -123,7 +124,7 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 | `DeckModel.swift` | UI state; forwards parameters and commands to the engine; keyboard map |
 | `PlatterView.swift` | The turntable drawing, and trackpad / mouse events → scratch gestures |
 | `ConsoleView.swift` | Deck A, mixer, Deck B and the header |
-| `Skin.swift` | The look: matte bodies, recessed display windows, faders, keys, meters, crossfader |
+| `Skin.swift` | The look: matte bodies, recessed display windows, knobs, faders, keys, meters, crossfader |
 | `Artwork.swift` | Asks Spotify or Apple Music for the current track's artwork over AppleScript, on a background queue |
 | `NotchPanel.swift` | The island panel: measuring the notch or drawing one, placement, hover to open, collapse, keyboard |
 | `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |

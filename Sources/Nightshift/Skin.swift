@@ -215,54 +215,6 @@ private struct FaderLabel: View {
     }
 }
 
-/// Short horizontal fader with its label underneath. `bipolar` fills from the center and snaps to it.
-struct HSlider: View {
-    let label: String
-    @Binding var value: Double
-    let range: ClosedRange<Double>
-    var reset: Double
-    var tint: Color = Skin.offWhite
-    var bipolar = false
-
-    @Environment(\.isSnapshot) private var isSnapshot
-    private let capW: CGFloat = 8
-
-    var body: some View {
-        let math = FaderMath(range: range, bipolar: bipolar)
-        let f = math.fraction(value)
-        let origin = bipolar ? 0.5 : 0.0
-        VStack(spacing: Grid.labelGap) {
-            GeometryReader { geo in
-                let travel = max(1, geo.size.width - capW)
-                ZStack(alignment: .leading) {
-                    Well(corner: 3).frame(height: 6)
-                    if bipolar {
-                        // Center mark
-                        Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 6)
-                            .offset(x: capW / 2 + travel * 0.5 - 0.5)
-                    }
-                    Capsule().fill(tint.opacity(0.9))
-                        .frame(width: max(0, travel * abs(f - origin)), height: 2)
-                        .offset(x: capW / 2 + travel * min(f, origin))
-                    FaderCap(vertical: false)
-                        .frame(width: capW, height: 14)
-                        .offset(x: travel * f)
-                    if !isSnapshot {
-                        FaderInput(vertical: false, inset: capW / 2,
-                                   onSet: { value = math.value(at: $0) },
-                                   onNudge: { value = math.nudged(value, by: $0) },
-                                   onReset: { value = reset })
-                    }
-                }
-                .frame(height: geo.size.height)
-            }
-            .frame(height: Grid.sliderHeight)
-            FaderLabel(text: label)
-        }
-        .help("\(label): drag or two-finger scroll, Option-click to reset")
-    }
-}
-
 /// Vertical channel fader with its label underneath
 struct VFader: View {
     let label: String
@@ -312,26 +264,30 @@ struct VFader: View {
     }
 }
 
-/// A small matte knob for the EQ: -1 … 0 … +1, with an arc that grows from the top in either direction.
-/// Drag up or right (or two-finger scroll) to turn; Option-click or double-click returns to the middle.
+/// A small matte knob. A thin arc shows the value: from the top in either direction when `bipolar`, otherwise
+/// from the start of the travel. Drag up or right (or two-finger scroll) to turn, Shift for fine steps;
+/// Option-click or double-click returns to the default.
 struct Knob: View {
     let label: String
     @Binding var value: Double
+    var range: ClosedRange<Double> = -1...1
+    var reset: Double = 0
+    var bipolar = true
     var tint: Color = Skin.offWhite
     var size: CGFloat = 17
 
     @Environment(\.isSnapshot) private var isSnapshot
 
     var body: some View {
-        let math = FaderMath(range: -1...1, bipolar: false)
-        let f = math.fraction(value)   // 0…1 across 270 degrees
+        let math = FaderMath(range: range, bipolar: false)
+        let f = min(1, max(0, math.fraction(value)))   // 0…1 across 270 degrees
+        let origin = bipolar ? 0.5 : 0.0
         VStack(spacing: Grid.labelGap) {
             ZStack {
-                // Travel, then the part between the middle and the pointer
                 Circle().trim(from: 0, to: 0.75)
                     .stroke(Color.white.opacity(0.09), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(135))
-                Circle().trim(from: min(f, 0.5) * 0.75, to: max(f, 0.5) * 0.75)
+                Circle().trim(from: min(f, origin) * 0.75, to: max(f, origin) * 0.75)
                     .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(135))
                 Circle().fill(Skin.key)
@@ -347,14 +303,14 @@ struct Knob: View {
                     FaderInput(vertical: true, inset: 0,
                                onSet: { _ in },
                                onNudge: { value = math.nudged(value, by: $0) },
-                               onReset: { value = 0 },
+                               onReset: { value = reset },
                                relative: true)
                 }
             }
             .frame(width: size + 4, height: size + 4)
             FaderLabel(text: label)
         }
-        .help("\(label): drag up or two-finger scroll to turn (Shift for fine), Option-click to reset. All the way left cuts the band.")
+        .help("\(label): drag up or two-finger scroll to turn (Shift for fine), Option-click to reset")
     }
 }
 
