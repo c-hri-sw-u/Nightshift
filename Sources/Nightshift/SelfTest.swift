@@ -244,6 +244,32 @@ enum SelfTest {
         check("censor: Deck B returns to where it would have been", reversed < -0.95 && off < 8, "off by \(off) frames")
         e.b.slip = false
 
+        // Deck B's pads hold clips
+        check("the first grab went into slot 1", e.b.loadedSlot == 1 && e.b.slotLength[1] == Int(sr))
+        e.grabSeconds = 0.5
+        e.grabRequests += 1
+        run(0.05)
+        check("the next grab fills slot 2 and loads it", e.b.loadedSlot == 2 && e.b.length == Int(sr / 2) && e.b.slotLength[1] == Int(sr))
+        maxStep = 0
+        e.b.cueTrigger[0] += 1
+        p = run(0.2)
+        check("tapping pad 1 puts its clip back on the deck", e.b.loadedSlot == 1 && e.b.length == Int(sr) && p > 0.2, "peak \(p)")
+        check("changing clips does not click", maxStep < 0.08, "largest step \(maxStep)")
+        e.b.cueTrigger[3] += 1
+        run(0.05)
+        check("tapping an empty pad grabs into it", e.b.loadedSlot == 4 && e.b.slotLength[4] == Int(sr / 2))
+        e.grabRequests += 1
+        run(0.05)
+        e.grabSeconds = 1
+        e.grabRequests += 1
+        run(0.05)
+        check("with every slot full, Grab replaces the loaded clip", e.b.loadedSlot == 3 && e.b.slotLength[3] == Int(sr), "slot \(e.b.loadedSlot)")
+        e.b.cueClear[2] += 1
+        run(0.1)
+        check("clearing the loaded slot falls back to the built-in sample", e.b.loadedSlot == 0 && e.b.slotLength[3] == 0 && e.b.length == e.b.slotLength[0])
+        e.b.cueTrigger[0] += 1
+        run(0.1)
+
         // Hold at the end instead of looping
         e.b.loop = false
         p = run(2.0)

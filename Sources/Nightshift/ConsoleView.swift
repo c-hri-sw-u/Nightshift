@@ -158,7 +158,9 @@ struct DeckUnit: View {
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
                     ForEach(0..<Deck.cueCount, id: \.self) { i in
-                        CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i]) { clear in
+                        CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i],
+                               bright: id == .a || st.loadedSlot == i + 1,
+                               hint: id == .a ? "" : "Clip \(i + 5): click to put it on the deck, or to grab into an empty pad. Shift-click to clear.") { clear in
                             model.cue(id, i, clear: clear)
                         }
                         .frame(height: 25)
@@ -183,7 +185,7 @@ struct DeckUnit: View {
                         .help("Jump back to what the app is playing right now (L)")
                 } else {
                     DeckButton(title: "GRAB", led: Skin.ice, active: false) { model.grab() }
-                        .help("Copy the last few seconds heard on Deck A onto this deck (G)")
+                        .help("Copy the last few seconds heard on Deck A into the next empty pad and onto this deck (G)")
                     grabOptions
                 }
                 Spacer(minLength: 0)

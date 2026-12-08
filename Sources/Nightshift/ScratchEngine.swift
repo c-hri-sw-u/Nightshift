@@ -13,6 +13,8 @@ import Foundation
 final class Deck {
     enum Kind { case live, sample }
     static let cueCount = 4
+    /// Sample deck: clips it can hold besides the built-in one. Slot 0 is the built-in sample, 1…slotCount are grabs.
+    static let slotCount = 4
 
     let kind: Kind
     let sampleRate: Double
@@ -37,8 +39,10 @@ final class Deck {
     var loop = true               // Sample deck: loop, or hold at the end
     var liveRequests = 0          // Each +1 = return to the live position (live deck only)
     var backspinRequests = 0      // Each +1 = backspin
-    let cueTrigger: UnsafeMutablePointer<Int>  // Per hot cue, each +1 = set if empty, otherwise jump
-    let cueClear: UnsafeMutablePointer<Int>    // Per hot cue, each +1 = clear
+    // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
+    // Sample deck: each +1 = load that slot, or grab into it if it is empty; clear empties the slot.
+    let cueTrigger: UnsafeMutablePointer<Int>
+    let cueClear: UnsafeMutablePointer<Int>
 
     // MARK: audio → UI
     fileprivate(set) var writeIndex: Int64 = 0   // Live deck: total frames written so far
@@ -52,6 +56,8 @@ final class Deck {
     fileprivate(set) var peak: Float = 0
     fileprivate(set) var sourcePaused = false    // Live deck: the captured app has gone silent (paused or stopped)
     let cuePosition: UnsafeMutablePointer<Double>  // Per hot cue, -1 = empty (written by the audio thread only)
+    let slotLength: UnsafeMutablePointer<Int>      // Sample deck: frames held in each slot, 0 = empty
+    fileprivate(set) var loadedSlot = 0            // Sample deck: the slot on the platter
 
     var motorRunning: Bool { motorOn && !halted }
     /// Seconds behind live
@@ -67,8 +73,11 @@ final class Deck {
     var rotationFrames: Double { following ? Double(writeIndex) : playhead }
 
     // MARK: Buffer
-    fileprivate let bufL: UnsafeMutablePointer<Float>
-    fileprivate let bufR: UnsafeMutablePointer<Float>
+    // One allocation holds every slot; `bufL` / `bufR` point at the one being played
+    private let storeL: UnsafeMutablePointer<Float>
+    private let storeR: UnsafeMutablePointer<Float>
+    fileprivate var bufL: UnsafeMutablePointer<Float>
+    fileprivate var bufR: UnsafeMutablePointer<Float>
 
     // MARK: Audio-thread internal state
     private var wasTouching = false
@@ -76,8 +85,11 @@ final class Deck {
     private var anchorAccum: Double = 0
     private var smoothTarget: Double = 0
     private var seenLive = 0, seenMotor = 0, seenSpin = 0
-    private let seenTrigger: UnsafeMutablePointer<Int>
-    private let seenClear: UnsafeMutablePointer<Int>
+    fileprivate let seenTrigger: UnsafeMutablePointer<Int>
+    fileprivate let seenClear: UnsafeMutablePointer<Int>
+    private var pendingSlot = -1        // Slot to put on the platter once the sound has faded out
+    private var swapGain: Float = 1
+    private let swapStep: Float         // That fade takes 3 ms each way
     private var xfOld: Double = 0
     private var xfLeft = 0
     private var xfGate: Float = 1
@@ -107,8 +119,13 @@ final class Deck {
         motorOn = kind == .live
         following = kind == .live
         velocity = kind == .live ? 1 : 0
-        bufL = .allocate(capacity: capacity); bufL.initialize(repeating: 0, count: capacity)
-        bufR = .allocate(capacity: capacity); bufR.initialize(repeating: 0, count: capacity)
+        let slots = kind == .sample ? Deck.slotCount + 1 : 1
+        storeL = .allocate(capacity: capacity * slots); storeL.initialize(repeating: 0, count: capacity * slots)
+        storeR = .allocate(capacity: capacity * slots); storeR.initialize(repeating: 0, count: capacity * slots)
+        bufL = storeL; bufR = storeR
+        slotLength = .allocate(capacity: Deck.slotCount + 1)
+        slotLength.initialize(repeating: 0, count: Deck.slotCount + 1)
+        swapStep = Float(1 / (0.003 * sampleRate))
         func ints() -> UnsafeMutablePointer<Int> {
             let p = UnsafeMutablePointer<Int>.allocate(capacity: Deck.cueCount)
             p.initialize(repeating: 0, count: Deck.cueCount)
@@ -130,7 +147,7 @@ final class Deck {
     }
 
     deinit {
-        bufL.deallocate(); bufR.deallocate()
+        storeL.deallocate(); storeR.deallocate(); slotLength.deallocate()
         cueTrigger.deallocate(); cueClear.deallocate(); seenTrigger.deallocate(); seenClear.deallocate()
         cuePosition.deallocate()
     }
@@ -191,6 +208,20 @@ final class Deck {
         slipPos = following ? blockStart : playhead
     }
 
+    fileprivate func slotL(_ slot: Int) -> UnsafeMutablePointer<Float> { storeL + slot * capacity }
+    fileprivate func slotR(_ slot: Int) -> UnsafeMutablePointer<Float> { storeR + slot * capacity }
+
+    /// Put a slot on the platter right now, from its start
+    fileprivate func show(slot: Int) {
+        bufL = slotL(slot); bufR = slotR(slot)
+        loadedSlot = slot
+        pendingSlot = -1
+        didLoad(frames: slotLength[slot])
+    }
+
+    /// Put a slot on the platter after a short fade, so switching clips while playing doesn't click
+    fileprivate func request(slot: Int) { pendingSlot = slot }
+
     /// A new sample has been written into the buffer (audio thread, or before the engine starts)
     fileprivate func didLoad(frames: Int) {
         length = frames
@@ -210,6 +241,10 @@ final class Deck {
                             inL: UnsafeMutablePointer<Float>, inR: UnsafeMutablePointer<Float>,
                             outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
         let isLive = kind == .live
+        if pendingSlot >= 0 && swapGain <= 0 {
+            // Faded out: change clips. A slot that was emptied in the meantime falls back to the built-in sample.
+            show(slot: pendingSlot > 0 && slotLength[pendingSlot] < 16 ? 0 : pendingSlot)
+        }
         let blockStart = isLive ? Double(writeIndex - Int64(written)) : 0
         let minPos = isLive ? Double(writeIndex - Int64(capacity)) + 8 : 0
         let len = Double(length)
@@ -245,7 +280,8 @@ final class Deck {
                 halted = false
             }
         }
-        for c in 0..<Deck.cueCount {
+        // Hot cues, on the live deck. The sample deck's pads choose clips; the engine handles those.
+        for c in 0..<(isLive ? Deck.cueCount : 0) {
             if cueClear[c] != seenClear[c] {
                 seenClear[c] = cueClear[c]
                 cuePosition[c] = -1
@@ -413,6 +449,13 @@ final class Deck {
                 xfLeft -= 1
             }
 
+            if pendingSlot >= 0 {
+                swapGain = max(0, swapGain - swapStep)
+            } else if swapGain < 1 {
+                swapGain = min(1, swapGain + swapStep)
+            }
+            if swapGain < 1 { l *= swapGain; r *= swapGain }
+
             (l, r) = bq.process(l, r)
             (l, r) = low.process(l, r, kill: kLow, step: killStep)
             (l, r) = mid.process(l, r, kill: kMid, step: killStep)
@@ -465,6 +508,7 @@ final class Deck {
             bufL[i] *= norm
             bufR[i] = bufL[i]
         }
+        slotLength[0] = n
         didLoad(frames: n)
     }
 }
@@ -615,8 +659,9 @@ final class ScratchEngine {
         return x < 0 ? -y : y
     }
 
-    /// Copy the last `grabSeconds` heard on Deck A into Deck B (two memcpys per channel, no allocation)
-    private func grab() {
+    /// Copy the last `grabSeconds` heard on Deck A into one of Deck B's slots and put it on the platter
+    /// (two memcpys per channel, no allocation)
+    private func grab(into slot: Int) {
         let cap = Int64(a.capacity)
         let end = a.following ? a.writeIndex : min(a.writeIndex, Int64(a.playhead))
         let oldest = max(0, a.writeIndex - cap)
@@ -625,20 +670,22 @@ final class ScratchEngine {
         let src = Int((end - Int64(frames)) % cap)
         let first = min(frames, a.capacity - src)
         let size = MemoryLayout<Float>.size
-        memcpy(b.bufL, a.bufL + src, first * size)
-        memcpy(b.bufR, a.bufR + src, first * size)
+        let dstL = b.slotL(slot), dstR = b.slotR(slot)
+        memcpy(dstL, a.bufL + src, first * size)
+        memcpy(dstR, a.bufR + src, first * size)
         if first < frames {
-            memcpy(b.bufL + first, a.bufL, (frames - first) * size)
-            memcpy(b.bufR + first, a.bufR, (frames - first) * size)
+            memcpy(dstL + first, a.bufL, (frames - first) * size)
+            memcpy(dstR + first, a.bufR, (frames - first) * size)
         }
         // Short fades at both ends so the loop point doesn't click
         let fade = 96
         for i in 0..<fade {
             let g = Float(i) / Float(fade)
-            b.bufL[i] *= g; b.bufR[i] *= g
-            b.bufL[frames - 1 - i] *= g; b.bufR[frames - 1 - i] *= g
+            dstL[i] *= g; dstR[i] *= g
+            dstL[frames - 1 - i] *= g; dstR[frames - 1 - i] *= g
         }
-        b.didLoad(frames: frames)
+        b.slotLength[slot] = frames
+        b.show(slot: slot)
         grabCount += 1
     }
 
@@ -680,10 +727,25 @@ final class ScratchEngine {
         a.sourcePaused = silentFrames >= Int(0.2 * sampleRate)
         let written = silent ? 0 : n
 
-        // 2. Grab
+        // 2. Deck B's pads and Grab
+        for c in 0..<Deck.slotCount {
+            let slot = c + 1
+            if b.cueClear[c] != b.seenClear[c] {
+                b.seenClear[c] = b.cueClear[c]
+                b.slotLength[slot] = 0
+                if b.loadedSlot == slot { b.request(slot: 0) }   // Back to the built-in sample
+            }
+            if b.cueTrigger[c] != b.seenTrigger[c] {
+                b.seenTrigger[c] = b.cueTrigger[c]
+                if b.slotLength[slot] >= 16 { b.request(slot: slot) } else { grab(into: slot) }
+            }
+        }
         if grabRequests != seenGrab {
             seenGrab = grabRequests
-            grab()
+            // The next empty slot; when all are full, the one on the platter is replaced
+            var target = b.loadedSlot > 0 ? b.loadedSlot : 1
+            for slot in (1...Deck.slotCount).reversed() where b.slotLength[slot] < 16 { target = slot }
+            grab(into: target)
         }
 
         // 3. Decks

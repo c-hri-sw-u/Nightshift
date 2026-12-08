@@ -18,7 +18,9 @@ struct DeckStatus: Equatable {
     var position: Double = 0   // Deck B: seconds into the sample
     var length: Double = 0     // Deck B: sample length in seconds
     var peak: Float = 0
+    /// Deck A: hot cues that are set. Deck B: slots that hold a clip.
     var cues = [Bool](repeating: false, count: Deck.cueCount)
+    var loadedSlot = 0         // Deck B: 0 = the built-in sample, 1…4 = that pad's clip
 }
 
 @MainActor
@@ -90,6 +92,10 @@ final class DeckModel: ObservableObject {
     private var rejectedProcesses: Set<AudioObjectID> = []
     private let watcher = SystemAudioWatcher()
     private var followWork: DispatchWorkItem?
+    /// The artwork that was showing when each of Deck B's clips was grabbed
+    private var slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 1)
+    private var grabArtwork: NSImage?
+    private var seenGrabCount = 0
     private var outputWork: DispatchWorkItem?
     private lazy var artworkProvider: ArtworkProvider = {
         let p = ArtworkProvider()
@@ -170,6 +176,8 @@ final class DeckModel: ObservableObject {
         artworkProvider.stop()
         artwork = nil
         sampleArtwork = nil
+        slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 1)
+        seenGrabCount = 0
         touchingA = false
         touchingB = false
         reverseA = false
@@ -227,6 +235,13 @@ final class DeckModel: ObservableObject {
         let na = snapshot(e.a), nb = snapshot(e.b)
         if na != a { a = na }
         if nb != b { b = nb }
+        // A grab has landed: the clip keeps the cover that was showing. The record wears the loaded clip's cover.
+        if e.grabCount != seenGrabCount {
+            seenGrabCount = e.grabCount
+            slotArtwork[nb.loadedSlot] = grabArtwork
+        }
+        let cover = nb.loadedSlot > 0 ? slotArtwork[nb.loadedSlot] : nil
+        if cover !== sampleArtwork { sampleArtwork = cover }
         if e.peak != masterPeak { masterPeak = e.peak }
         let buf = e.a.bufferedSeconds.rounded()
         if buf != buffered { buffered = buf }
@@ -296,7 +311,12 @@ final class DeckModel: ObservableObject {
         s.position = (d.positionSeconds * 100).rounded() / 100
         s.length = (d.lengthSeconds * 100).rounded() / 100
         s.peak = d.peak
-        for c in 0..<Deck.cueCount { s.cues[c] = d.cuePosition[c] >= 0 }
+        if d.kind == .live {
+            for c in 0..<Deck.cueCount { s.cues[c] = d.cuePosition[c] >= 0 }
+        } else {
+            for c in 0..<Deck.slotCount { s.cues[c] = d.slotLength[c + 1] >= 16 }
+            s.loadedSlot = d.loadedSlot
+        }
         return s
     }
 
@@ -356,9 +376,14 @@ final class DeckModel: ObservableObject {
         d.reverse = held
     }
 
-    /// Set the hot cue if it is empty, jump to it otherwise; `clear` empties it
+    /// A pad. Deck A: set the hot cue if it is empty, jump to it otherwise. Deck B: load that pad's clip, or
+    /// grab into the pad if it is empty. `clear` empties it.
     func cue(_ id: DeckID, _ index: Int, clear: Bool) {
-        guard let d = deck(id), (0..<Deck.cueCount).contains(index) else { return }
+        guard let e = engine, let d = deck(id), (0..<Deck.cueCount).contains(index) else { return }
+        if id == .b && !clear {
+            e.grabSeconds = grabSeconds
+            grabArtwork = artwork
+        }
         if clear { d.cueClear[index] += 1 } else { d.cueTrigger[index] += 1 }
     }
 
@@ -367,7 +392,7 @@ final class DeckModel: ObservableObject {
         guard let e = engine else { return }
         e.grabSeconds = grabSeconds
         e.grabRequests += 1
-        sampleArtwork = artwork
+        grabArtwork = artwork
     }
 
     // MARK: Keyboard

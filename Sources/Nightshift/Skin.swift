@@ -398,6 +398,9 @@ struct CuePad: View {
     let number: Int
     let lit: Bool
     let color: Color
+    /// A lit pad that is not the one in use glows dimly
+    var bright = true
+    var hint = ""
     /// `clear` is true when Shift or Option is held
     let action: (_ clear: Bool) -> Void
 
@@ -413,15 +416,15 @@ struct CuePad: View {
                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1)
                 Text("\(number)")
                     .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(lit ? Skin.offWhite : Skin.label)
-                LED(color: color, on: lit, size: 4)
+                    .foregroundStyle(lit && bright ? Skin.offWhite : Skin.label)
+                LED(color: color.opacity(bright ? 1 : 0.45), on: lit, size: 4)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(4)
             }
             .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
         }
         .buttonStyle(.plain)
-        .help("Hot cue \(number): click to set or jump, Shift-click to clear")
+        .help(hint.isEmpty ? "Hot cue \(number): click to set or jump, Shift-click to clear" : hint)
     }
 }
 
