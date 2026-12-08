@@ -51,7 +51,7 @@ On a MacBook with a notch, the island is the notch. On any other screen Nightshi
 - While open, the console covers the middle of the menu bar.
 - A drawn island stays out of other apps' full-screen spaces.
 
-The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Scratch Sensitivity** (how far the record moves per point of finger travel), **Reverse Scratch Direction**, **Quit Nightshift**, and **Island**:
+The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Scratch Sensitivity** (how far the record moves per point of finger travel), **Reverse Scratch Direction**, **Menu Bar Icon** (a choice of designs), **Quit Nightshift**, and **Island**:
 
 - **Always Show** (default): the island is always there to hover.
 - **Only When a Source Is Active**: it disappears while nothing is captured; open the deck with **Show Deck** instead.
