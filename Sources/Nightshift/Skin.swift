@@ -401,6 +401,9 @@ struct CuePad: View {
     /// A lit pad that is not the one in use glows dimly
     var bright = true
     var hint = ""
+    /// Shown instead of the number while the pad is not lit (Deck B: the drum an empty pad plays)
+    var title: String?
+    var flash = false
     /// `clear` is true when Shift or Option is held
     let action: (_ clear: Bool) -> Void
 
@@ -411,12 +414,19 @@ struct CuePad: View {
         } label: {
             let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
             ZStack {
-                shape.fill(Skin.key)
+                shape.fill(flash ? Color(white: 0.34) : Skin.key)
                 shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                Text("\(number)")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(lit && bright ? Skin.offWhite : Skin.label)
+                if let title, !lit {
+                    Text(title)
+                        .font(Skin.caption(7)).tracking(0.3)
+                        .foregroundStyle(flash ? Skin.offWhite : Color(white: 0.66))
+                        .lineLimit(1).fixedSize()
+                } else {
+                    Text("\(number)")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(lit && bright ? Skin.offWhite : Skin.label)
+                }
                 LED(color: color.opacity(bright ? 1 : 0.45), on: lit, size: 4)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(4)

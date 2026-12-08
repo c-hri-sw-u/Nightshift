@@ -255,18 +255,40 @@ enum SelfTest {
         p = run(0.2)
         check("tapping pad 1 puts its clip back on the deck", e.b.loadedSlot == 1 && e.b.length == Int(sr) && p > 0.2, "peak \(p)")
         check("changing clips does not click", maxStep < 0.08, "largest step \(maxStep)")
+        // An empty pad is a drum: it sounds at once, on its own, and leaves the deck alone
+        e.b.cutHeld = true
+        run(0.3, amplitude: 0)
         e.b.cueTrigger[3] += 1
-        run(0.05)
-        check("tapping an empty pad grabs into it", e.b.loadedSlot == 4 && e.b.slotLength[4] == Int(sr / 2))
+        p = run(0.001, amplitude: 0)
+        check("an empty pad plays its drum within one block", p > 0.05 && e.activeDrums == 1 && e.b.loadedSlot == 1, "peak \(p)")
+        e.b.cueTrigger[2] += 1
+        e.b.cueTrigger[3] += 1
+        run(0.001, amplitude: 0)
+        check("drum hits layer", e.activeDrums == 3, "\(e.activeDrums) voices")
+        for _ in 0..<12 { e.b.cueTrigger[2] += 1; run(0.001, amplitude: 0) }
+        check("more hits than voices steal the oldest", e.activeDrums == ScratchEngine.drumVoices, "\(e.activeDrums) voices")
+        p = run(1.0, amplitude: 0)
+        check("drums ring out to silence", e.activeDrums == 0 && p < 0.001, "peak \(p)")
+        e.b.cutHeld = false
+        run(0.3)
+
+        e.grabSeconds = 0.5
         e.grabRequests += 1
         run(0.05)
+        e.grabRequests += 1
+        run(0.05)
+        check("Grab fills the pads from the left", e.b.loadedSlot == 4 && e.b.slotLength[3] == Int(sr / 2) && e.b.slotLength[4] == Int(sr / 2))
         e.grabSeconds = 1
         e.grabRequests += 1
         run(0.05)
-        check("with every slot full, Grab replaces the loaded clip", e.b.loadedSlot == 3 && e.b.slotLength[3] == Int(sr), "slot \(e.b.loadedSlot)")
-        e.b.cueClear[2] += 1
+        check("with every pad full, Grab replaces the loaded clip", e.b.loadedSlot == 4 && e.b.slotLength[4] == Int(sr), "slot \(e.b.loadedSlot)")
+        e.b.cueClear[3] += 1
         run(0.1)
-        check("clearing the loaded slot falls back to the built-in sample", e.b.loadedSlot == 0 && e.b.slotLength[3] == 0 && e.b.length == e.b.slotLength[0])
+        check("clearing the loaded pad falls back to the built-in sample", e.b.loadedSlot == 0 && e.b.slotLength[4] == 0 && e.b.length == e.b.slotLength[0])
+        e.b.cueTrigger[3] += 1
+        run(0.001)
+        check("a cleared pad is a drum again", e.activeDrums == 1 && e.b.loadedSlot == 0)
+        run(0.5)
         e.b.cueTrigger[0] += 1
         run(0.1)
 

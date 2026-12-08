@@ -79,6 +79,9 @@ final class DeckModel: ObservableObject {
     @Published private(set) var buffered: Double = 0
     @Published private(set) var touchingA = false
     @Published private(set) var touchingB = false
+    /// Deck B's pads that were just hit as drums, for a short flash
+    @Published private(set) var drumFlash = [Bool](repeating: false, count: Deck.slotCount)
+    static let drumNames = ["KICK", "SNR", "HAT", "CLAP"]
     /// The deck under the pointer; deck-specific keys (Space, B, M) act on it
     @Published var hoverDeck: DeckID = .b
     /// Keep the panel open when the pointer leaves
@@ -380,9 +383,12 @@ final class DeckModel: ObservableObject {
     /// grab into the pad if it is empty. `clear` empties it.
     func cue(_ id: DeckID, _ index: Int, clear: Bool) {
         guard let e = engine, let d = deck(id), (0..<Deck.cueCount).contains(index) else { return }
-        if id == .b && !clear {
-            e.grabSeconds = grabSeconds
-            grabArtwork = artwork
+        if id == .b && !clear && e.b.slotLength[index + 1] < 16 {
+            // An empty pad on Deck B is a drum
+            drumFlash[index] = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
+                MainActor.assumeIsolated { self?.drumFlash[index] = false }
+            }
         }
         if clear { d.cueClear[index] += 1 } else { d.cueTrigger[index] += 1 }
     }
@@ -460,7 +466,7 @@ final class DeckModel: ObservableObject {
         e.a.cueTrigger[0] += 1
         run(blocks: 30)
         e.a.cueTrigger[2] += 1
-        e.b.cueTrigger[1] += 1
+        e.grabRequests += 1
         run(blocks: 20)
         e.a.cueTrigger[0] += 1   // Jump back, so Deck A shows a lag
         run(blocks: 10)

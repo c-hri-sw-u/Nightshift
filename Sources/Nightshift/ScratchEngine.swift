@@ -40,7 +40,7 @@ final class Deck {
     var liveRequests = 0          // Each +1 = return to the live position (live deck only)
     var backspinRequests = 0      // Each +1 = backspin
     // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
-    // Sample deck: each +1 = load that slot, or grab into it if it is empty; clear empties the slot.
+    // Sample deck: each +1 = load that slot's clip, or hit the pad's drum if the slot is empty; clear empties the slot.
     let cueTrigger: UnsafeMutablePointer<Int>
     let cueClear: UnsafeMutablePointer<Int>
 
@@ -536,6 +536,7 @@ final class ScratchEngine {
     // MARK: audio → UI
     private(set) var peak: Float = 0
     private(set) var grabCount = 0
+    private(set) var activeDrums = 0   // Drum voices sounding in the last block
 
     // MARK: Buffers
     private let inL: UnsafeMutablePointer<Float>
@@ -550,6 +551,17 @@ final class ScratchEngine {
     private let echoR: UnsafeMutablePointer<Float>
     private let echoCap: Int
     private var echoW = 0
+
+    // MARK: Drums (one-shots on the master bus, played by Deck B's empty pads)
+    static let drumCount = 4
+    static let drumVoices = 8
+    private static let drumGain: Float = 0.8
+    private let drums: UnsafeMutablePointer<Float>          // drumCount buffers of drumCap frames, mono
+    private let drumCap: Int
+    private let drumLength: UnsafeMutablePointer<Int>
+    private let voiceDrum: UnsafeMutablePointer<Int>        // Per voice: which drum, -1 = free
+    private let voicePos: UnsafeMutablePointer<Int>
+    private let drumMix: UnsafeMutablePointer<Float>
 
     // MARK: Audio-thread internal state
     private var seenGrab = 0
@@ -574,11 +586,19 @@ final class ScratchEngine {
         outL = alloc(Self.maxBlock); outR = alloc(Self.maxBlock)
         echoL = alloc(echoCap); echoR = alloc(echoCap)
         kGain = Float(1 - exp(-1 / (0.003 * sampleRate)))
+        drumCap = Int(sampleRate * 0.7)
+        drums = alloc(drumCap * Self.drumCount)
+        drumMix = alloc(Self.maxBlock)
+        drumLength = .allocate(capacity: Self.drumCount); drumLength.initialize(repeating: 0, count: Self.drumCount)
+        voiceDrum = .allocate(capacity: Self.drumVoices); voiceDrum.initialize(repeating: -1, count: Self.drumVoices)
+        voicePos = .allocate(capacity: Self.drumVoices); voicePos.initialize(repeating: 0, count: Self.drumVoices)
         b.loadBuiltInSample()
+        synthesizeDrums()
     }
 
     deinit {
-        for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR] { p.deallocate() }
+        for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR, drums, drumMix] { p.deallocate() }
+        drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate()
     }
 
     // MARK: IOProc entry point (real-time thread: no allocation, no locks)
@@ -659,6 +679,117 @@ final class ScratchEngine {
         return x < 0 ? -y : y
     }
 
+    /// Start a drum on a free voice, or on the one that is furthest along if all are busy
+    private func hit(drum: Int) {
+        var voice = 0, furthest = -1
+        for v in 0..<Self.drumVoices {
+            if voiceDrum[v] < 0 { voice = v; break }
+            if voicePos[v] > furthest { furthest = voicePos[v]; voice = v }
+        }
+        voiceDrum[voice] = drum
+        voicePos[voice] = 0
+    }
+
+    /// Sum the sounding drums into `drumMix`. Returns false when there are none.
+    private func renderDrums(_ n: Int) -> Bool {
+        var active = 0
+        for v in 0..<Self.drumVoices where voiceDrum[v] >= 0 {
+            if active == 0 { memset(drumMix, 0, n * MemoryLayout<Float>.size) }
+            active += 1
+            let d = voiceDrum[v]
+            let src = drums + d * drumCap
+            let pos = voicePos[v]
+            let count = min(n, drumLength[d] - pos)
+            for i in 0..<max(0, count) { drumMix[i] += src[pos + i] * Self.drumGain }
+            voicePos[v] = pos + n
+            if pos + n >= drumLength[d] { voiceDrum[v] = -1 }
+        }
+        activeDrums = active
+        return active > 0
+    }
+
+    /// Four drum-machine sounds made from sines, square waves and noise: kick, snare, closed hi-hat, clap.
+    /// Not real-time safe; called once before the engine starts.
+    private func synthesizeDrums() {
+        let sr = sampleRate
+        var seed: UInt32 = 0x2468_ACE1
+        func noise() -> Double {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            return Double(seed >> 8) / Double(1 << 24) * 2 - 1
+        }
+        /// A two-pole filter (RBJ): high-pass, or band-pass when `band` is set
+        struct Filter {
+            var b0 = 0.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0, z1 = 0.0, z2 = 0.0
+            init(frequency: Double, q: Double, band: Bool, sampleRate: Double) {
+                let w0 = 2 * Double.pi * min(frequency, 0.45 * sampleRate) / sampleRate
+                let cw = cos(w0), alpha = sin(w0) / (2 * q)
+                let a0 = 1 + alpha
+                if band {
+                    b0 = alpha / a0; b1 = 0; b2 = -alpha / a0
+                } else {
+                    b0 = (1 + cw) / 2 / a0; b1 = -(1 + cw) / a0; b2 = b0
+                }
+                a1 = -2 * cw / a0; a2 = (1 - alpha) / a0
+            }
+            mutating func process(_ x: Double) -> Double {
+                let y = b0 * x + z1
+                z1 = b1 * x - a1 * y + z2
+                z2 = b2 * x - a2 * y
+                return y
+            }
+        }
+        func store(_ drum: Int, seconds: Double, level: Double, _ sample: (Double, Int) -> Double) {
+            let n = min(drumCap, Int(seconds * sr))
+            let dst = drums + drum * drumCap
+            var peak = 1e-9
+            for i in 0..<n {
+                let y = sample(Double(i) / sr, i)
+                dst[i] = Float(y)
+                peak = max(peak, abs(y))
+            }
+            let norm = Float(level / peak)
+            for i in 0..<n {
+                let tail = Float(min(1, Double(n - i) / 256))   // Fade the very end to zero
+                dst[i] *= norm * tail
+            }
+            drumLength[drum] = n
+        }
+
+        // Kick: a sine that drops from about 150 Hz to 48 Hz, with a short click on the front
+        var phase = 0.0
+        store(0, seconds: 0.6, level: 0.85) { t, _ in
+            let f = 48 + 105 * exp(-t / 0.035)
+            phase += 2 * Double.pi * f / sr
+            return sin(phase) * exp(-t / 0.17) + 0.25 * noise() * exp(-t / 0.002)
+        }
+
+        // Snare: two detuned sines for the drum, filtered noise for the wires
+        var wires = Filter(frequency: 1_800, q: 0.7, band: false, sampleRate: sr)
+        store(1, seconds: 0.32, level: 0.7) { t, _ in
+            let body = (sin(2 * Double.pi * 185 * t) + 0.6 * sin(2 * Double.pi * 330 * t)) * exp(-t / 0.045)
+            return 0.55 * body + wires.process(noise()) * exp(-t / 0.075)
+        }
+
+        // Closed hi-hat: six square waves at unrelated pitches, high-passed, very short
+        var hatBand = Filter(frequency: 9_000, q: 1.2, band: true, sampleRate: sr)
+        var hatHigh = Filter(frequency: 7_000, q: 0.7, band: false, sampleRate: sr)
+        let hatPitches = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0]
+        store(2, seconds: 0.12, level: 0.4) { t, _ in
+            var s = 0.0
+            for f in hatPitches { s += (f * 4 * t).truncatingRemainder(dividingBy: 1) < 0.5 ? 1 : -1 }
+            return hatHigh.process(hatBand.process(s) + 0.3 * s) * exp(-t / 0.028)
+        }
+
+        // Clap: band-passed noise, three quick bursts and then a tail
+        var clapBand = Filter(frequency: 1_300, q: 1.6, band: true, sampleRate: sr)
+        store(3, seconds: 0.36, level: 0.65) { t, _ in
+            var env = 0.0
+            for start in [0.0, 0.011, 0.022] where t >= start { env = max(env, exp(-(t - start) / 0.004)) }
+            if t >= 0.033 { env = max(env, 0.9 * exp(-(t - 0.033) / 0.07)) }
+            return clapBand.process(noise()) * env
+        }
+    }
+
     /// Copy the last `grabSeconds` heard on Deck A into one of Deck B's slots and put it on the platter
     /// (two memcpys per channel, no allocation)
     private func grab(into slot: Int) {
@@ -737,7 +868,7 @@ final class ScratchEngine {
             }
             if b.cueTrigger[c] != b.seenTrigger[c] {
                 b.seenTrigger[c] = b.cueTrigger[c]
-                if b.slotLength[slot] >= 16 { b.request(slot: slot) } else { grab(into: slot) }
+                if b.slotLength[slot] >= 16 { b.request(slot: slot) } else { hit(drum: c) }
             }
         }
         if grabRequests != seenGrab {
@@ -772,6 +903,7 @@ final class ScratchEngine {
         let wet = max(0, min(1, echoMix))
         let master = masterGain
         var pk: Float = 0
+        let drumsOn = renderDrums(n)
 
         // 5. Mix, echo, soft clip
         for i in 0..<n {
@@ -779,6 +911,7 @@ final class ScratchEngine {
             gB += (tB - gB) * kGain
             var l = aL[i] * gA + bL[i] * gB
             var r = aR[i] * gA + bR[i] * gB
+            if drumsOn { l += drumMix[i]; r += drumMix[i] }
 
             var rd = echoW - delay
             if rd < 0 { rd += echoCap }

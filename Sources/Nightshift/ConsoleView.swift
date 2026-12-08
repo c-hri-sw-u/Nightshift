@@ -160,7 +160,9 @@ struct DeckUnit: View {
                     ForEach(0..<Deck.cueCount, id: \.self) { i in
                         CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i],
                                bright: id == .a || st.loadedSlot == i + 1,
-                               hint: id == .a ? "" : "Clip \(i + 5): click to put it on the deck, or to grab into an empty pad. Shift-click to clear.") { clear in
+                               hint: id == .a ? "" : "Pad \(i + 5): a drum while empty. Once Grab has put a clip here, click to put it on the deck; Shift-click clears it.",
+                               title: id == .a ? nil : DeckModel.drumNames[i],
+                               flash: id == .b && model.drumFlash[i]) { clear in
                             model.cue(id, i, clear: clear)
                         }
                         .frame(height: 25)
