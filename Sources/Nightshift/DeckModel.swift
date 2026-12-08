@@ -44,6 +44,13 @@ final class DeckModel: ObservableObject {
     @Published var gainB: Double = 1 { didSet { engine?.b.gain = Float(gainB) } }
     @Published var filterA: Double = 0 { didSet { engine?.a.filter = Float(filterA) } }
     @Published var filterB: Double = 0 { didSet { engine?.b.filter = Float(filterB) } }
+    // Three-band EQ per deck: -1 (cut) … 0 (flat) … +1 (+6 dB)
+    @Published var eqLowA: Double = 0 { didSet { engine?.a.eqLow = Float(eqLowA) } }
+    @Published var eqMidA: Double = 0 { didSet { engine?.a.eqMid = Float(eqMidA) } }
+    @Published var eqHighA: Double = 0 { didSet { engine?.a.eqHigh = Float(eqHighA) } }
+    @Published var eqLowB: Double = 0 { didSet { engine?.b.eqLow = Float(eqLowB) } }
+    @Published var eqMidB: Double = 0 { didSet { engine?.b.eqMid = Float(eqMidB) } }
+    @Published var eqHighB: Double = 0 { didSet { engine?.b.eqHigh = Float(eqHighB) } }
 
     // Sample deck
     @Published var grabSeconds: Double = 2
@@ -174,6 +181,8 @@ final class DeckModel: ObservableObject {
         e.b.gain = Float(gainB)
         e.a.filter = Float(filterA)
         e.b.filter = Float(filterB)
+        e.a.eqLow = Float(eqLowA); e.a.eqMid = Float(eqMidA); e.a.eqHigh = Float(eqHighA)
+        e.b.eqLow = Float(eqLowB); e.b.eqMid = Float(eqMidB); e.b.eqHigh = Float(eqHighB)
         e.b.loop = loopB
     }
 

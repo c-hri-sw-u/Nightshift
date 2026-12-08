@@ -95,6 +95,17 @@ enum SelfTest {
         e.a.liveRequests += 1
         run(0.1)
 
+        // EQ: cutting every band takes a 440 Hz tone well down; boosting brings it up; flat leaves it alone
+        e.a.eqLow = -1; e.a.eqMid = -1; e.a.eqHigh = -1
+        p = run(0.3)
+        check("EQ cut on all bands silences most of the signal", p < 0.08, "peak \(p)")
+        e.a.eqLow = 1; e.a.eqMid = 1; e.a.eqHigh = 1
+        p = run(0.3)
+        check("EQ boost raises the level", p > 0.6, "peak \(p)")
+        e.a.eqLow = 0; e.a.eqMid = 0; e.a.eqHigh = 0
+        p = run(0.3)
+        check("flat EQ leaves the signal alone", near(p, 0.5), "peak \(p)")
+
         // Hot cue: set, wait, jump
         e.a.cueTrigger[0] += 1
         run(0.5)

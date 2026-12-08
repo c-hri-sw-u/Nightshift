@@ -104,6 +104,8 @@ struct FaderInput: NSViewRepresentable {
     let onSet: (Double) -> Void     // Position along the track, 0…1
     let onNudge: (Double) -> Void   // Change along the track, as a fraction of its length
     let onReset: () -> Void
+    /// Knobs: dragging changes the value by how far the pointer moved, not by where it is
+    var relative = false
 
     func makeNSView(context: Context) -> FaderInputView {
         let v = FaderInputView()
@@ -119,6 +121,7 @@ struct FaderInput: NSViewRepresentable {
         v.onSet = onSet
         v.onNudge = onNudge
         v.onReset = onReset
+        v.relative = relative
     }
 }
 
@@ -128,10 +131,12 @@ final class FaderInputView: NSView {
     var onSet: ((Double) -> Void)?
     var onNudge: ((Double) -> Void)?
     var onReset: (() -> Void)?
+    var relative = false
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private var trackLength: CGFloat { max(1, (vertical ? bounds.height : bounds.width) - inset * 2) }
+    /// A knob has no track; treat a 110-point drag or scroll as its full travel
+    private var trackLength: CGFloat { relative ? 110 : max(1, (vertical ? bounds.height : bounds.width) - inset * 2) }
 
     private func fraction(_ event: NSEvent) -> Double {
         let p = convert(event.locationInWindow, from: nil)
@@ -143,14 +148,20 @@ final class FaderInputView: NSView {
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.option) || event.clickCount == 2 {
             onReset?()
-        } else {
+        } else if !relative {
             onSet?(fraction(event))
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
         if event.modifierFlags.contains(.option) { return }
-        onSet?(fraction(event))
+        if relative {
+            // Up or right turns it clockwise; Shift turns it a quarter as fast, for fine settings
+            let fine = event.modifierFlags.contains(.shift) ? 0.25 : 1.0
+            onNudge?(Double(event.deltaX - event.deltaY) / Double(trackLength) * fine)
+        } else {
+            onSet?(fraction(event))
+        }
     }
 
     override func scrollWheel(with event: NSEvent) {
@@ -160,7 +171,7 @@ final class FaderInputView: NSView {
         // Normalize to the direction the fingers actually moved, regardless of the natural-scrolling setting
         if !event.isDirectionInvertedFromDevice { dx = -dx; dy = -dy }
         // Fingers right pushes a horizontal fader right; fingers up pushes a vertical one up
-        let points = vertical ? -dy : dx
+        let points = relative ? dx - dy : (vertical ? -dy : dx)
         if points != 0 { onNudge?(points / Double(trackLength)) }
     }
 }
@@ -298,6 +309,52 @@ struct VFader: View {
             FaderLabel(text: label)
         }
         .help("\(label): drag or two-finger scroll, Option-click to reset")
+    }
+}
+
+/// A small matte knob for the EQ: -1 … 0 … +1, with an arc that grows from the top in either direction.
+/// Drag up or right (or two-finger scroll) to turn; Option-click or double-click returns to the middle.
+struct Knob: View {
+    let label: String
+    @Binding var value: Double
+    var tint: Color = Skin.offWhite
+    var size: CGFloat = 17
+
+    @Environment(\.isSnapshot) private var isSnapshot
+
+    var body: some View {
+        let math = FaderMath(range: -1...1, bipolar: false)
+        let f = math.fraction(value)   // 0…1 across 270 degrees
+        VStack(spacing: Grid.labelGap) {
+            ZStack {
+                // Travel, then the part between the middle and the pointer
+                Circle().trim(from: 0, to: 0.75)
+                    .stroke(Color.white.opacity(0.09), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .rotationEffect(.degrees(135))
+                Circle().trim(from: min(f, 0.5) * 0.75, to: max(f, 0.5) * 0.75)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .rotationEffect(.degrees(135))
+                Circle().fill(Skin.key)
+                    .overlay(Circle().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.12), .clear],
+                                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .padding(3.5)
+                    .shadow(color: .black.opacity(0.4), radius: 1.5, y: 1)
+                Capsule().fill(Skin.offWhite)
+                    .frame(width: 1.5, height: size * 0.24)
+                    .offset(y: -size * 0.19)
+                    .rotationEffect(.degrees(-135 + 270 * f))
+                if !isSnapshot {
+                    FaderInput(vertical: true, inset: 0,
+                               onSet: { _ in },
+                               onNudge: { value = math.nudged(value, by: $0) },
+                               onReset: { value = 0 },
+                               relative: true)
+                }
+            }
+            .frame(width: size + 4, height: size + 4)
+            FaderLabel(text: label)
+        }
+        .help("\(label): drag up or two-finger scroll to turn (Shift for fine), Option-click to reset. All the way left cuts the band.")
     }
 }
 

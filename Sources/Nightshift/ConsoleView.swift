@@ -161,7 +161,7 @@ struct DeckUnit: View {
                         CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i]) { clear in
                             model.cue(id, i, clear: clear)
                         }
-                        .frame(height: 25)
+                        .frame(height: 23)
                     }
                 }
                 DeckButton(title: st.motorRunning ? "STOP" : "START", led: Skin.green, active: st.motorRunning) {
@@ -179,6 +179,13 @@ struct DeckUnit: View {
                     grabOptions
                 }
                 Spacer(minLength: 0)
+                HStack(spacing: 0) {
+                    Knob(label: "LOW", value: id == .a ? $model.eqLowA : $model.eqLowB, tint: tint)
+                    Spacer(minLength: 0)
+                    Knob(label: "MID", value: id == .a ? $model.eqMidA : $model.eqMidB, tint: tint)
+                    Spacer(minLength: 0)
+                    Knob(label: "HI", value: id == .a ? $model.eqHighA : $model.eqHighB, tint: tint)
+                }
             }
         }
         .padding(10)

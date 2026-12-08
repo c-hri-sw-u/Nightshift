@@ -25,6 +25,9 @@ final class Deck {
     var motorEpoch = 0            // +1 on every explicit motor change; clears a backspin/end-of-sample halt
     var gain: Float = 1
     var filter: Float = 0         // -1…0 low-pass, 0…1 high-pass
+    var eqLow: Float = 0          // Three-band EQ, each -1 (cut) … 0 (flat) … +1 (+6 dB)
+    var eqMid: Float = 0
+    var eqHigh: Float = 0
     var cutHeld = false           // Held = cut this deck (transformer)
     var loop = true               // Sample deck: loop, or hold at the end
     var liveRequests = 0          // Each +1 = return to the live position (live deck only)
@@ -75,6 +78,9 @@ final class Deck {
     private let xfLen = 384
     private var gate: Float = 1
     private var bq = Biquad()
+    private var low = EQBand(.lowShelf, frequency: 250)
+    private var mid = EQBand(.peak, frequency: 1_000)
+    private var high = EQBand(.highShelf, frequency: 4_000)
 
     // Smoothing coefficients
     private let kPos: Double     // Gesture position smoothing (two stages, ~4 ms each)
@@ -259,6 +265,10 @@ final class Deck {
         }
 
         bq.update(filter: filter, sampleRate: sampleRate)
+        low.update(eqLow, sampleRate: sampleRate)
+        mid.update(eqMid, sampleRate: sampleRate)
+        high.update(eqHigh, sampleRate: sampleRate)
+        let eqOn = !(low.isFlat && mid.isFlat && high.isFlat)
         var pk: Float = 0
 
         // 3. Per frame
@@ -338,6 +348,11 @@ final class Deck {
             }
 
             (l, r) = bq.process(l, r)
+            if eqOn {
+                (l, r) = low.process(l, r)
+                (l, r) = mid.process(l, r)
+                (l, r) = high.process(l, r)
+            }
             outL[i] = l; outR[i] = r
             pk = max(pk, max(abs(l), abs(r)))
         }
@@ -686,6 +701,76 @@ struct Biquad {
         }
         a1 = Float(-2 * cw / a0)
         a2 = Float((1 - alpha) / a0)
+    }
+
+    @inline(__always)
+    mutating func process(_ l: Float, _ r: Float) -> (Float, Float) {
+        let yl = b0 * l + zL1
+        zL1 = b1 * l - a1 * yl + zL2
+        zL2 = b2 * l - a2 * yl
+        let yr = b0 * r + zR1
+        zR1 = b1 * r - a1 * yr + zR2
+        zR2 = b2 * r - a2 * yr
+        return (yl, yr)
+    }
+}
+
+/// One band of the three-band EQ: a shelf or a peak whose gain follows a knob.
+/// The knob runs from -1 (cut, -40 dB) through 0 (flat) to +1 (+6 dB).
+struct EQBand {
+    enum Kind { case lowShelf, peak, highShelf }
+
+    private let kind: Kind
+    private let frequency: Double
+    private var b0: Float = 1, b1: Float = 0, b2: Float = 0, a1: Float = 0, a2: Float = 0
+    private var zL1: Float = 0, zL2: Float = 0, zR1: Float = 0, zR2: Float = 0
+    private var last: Float = .nan
+    private(set) var isFlat = true
+
+    init(_ kind: Kind, frequency: Double) {
+        self.kind = kind
+        self.frequency = frequency
+    }
+
+    /// Recomputes the coefficients only when the knob has moved
+    mutating func update(_ knob: Float, sampleRate: Double) {
+        if knob == last { return }
+        last = knob
+        let x = Double(max(-1, min(1, knob)))
+        isFlat = abs(x) < 0.01
+        if isFlat {
+            b0 = 1; b1 = 0; b2 = 0; a1 = 0; a2 = 0
+            return
+        }
+        let db = x >= 0 ? 6 * x : -40 * pow(-x, 1.6)
+        let a = pow(10, db / 40)
+        let w0 = 2 * Double.pi * min(frequency, 0.45 * sampleRate) / sampleRate
+        let cw = cos(w0), sw = sin(w0)
+        var n0 = 1.0, n1 = 0.0, n2 = 0.0, d0 = 1.0, d1 = 0.0, d2 = 0.0
+        switch kind {
+        case .peak:
+            let alpha = sw / (2 * 0.7)
+            n0 = 1 + alpha * a; n1 = -2 * cw; n2 = 1 - alpha * a
+            d0 = 1 + alpha / a; d1 = -2 * cw; d2 = 1 - alpha / a
+        case .lowShelf:
+            let k = 2 * sqrt(a) * (sw / 2 * 2.0.squareRoot())
+            n0 = a * ((a + 1) - (a - 1) * cw + k)
+            n1 = 2 * a * ((a - 1) - (a + 1) * cw)
+            n2 = a * ((a + 1) - (a - 1) * cw - k)
+            d0 = (a + 1) + (a - 1) * cw + k
+            d1 = -2 * ((a - 1) + (a + 1) * cw)
+            d2 = (a + 1) + (a - 1) * cw - k
+        case .highShelf:
+            let k = 2 * sqrt(a) * (sw / 2 * 2.0.squareRoot())
+            n0 = a * ((a + 1) + (a - 1) * cw + k)
+            n1 = -2 * a * ((a - 1) + (a + 1) * cw)
+            n2 = a * ((a + 1) + (a - 1) * cw - k)
+            d0 = (a + 1) - (a - 1) * cw + k
+            d1 = 2 * ((a - 1) - (a + 1) * cw)
+            d2 = (a + 1) - (a - 1) * cw - k
+        }
+        b0 = Float(n0 / d0); b1 = Float(n1 / d0); b2 = Float(n2 / d0)
+        a1 = Float(d1 / d0); a2 = Float(d2 / d0)
     }
 
     @inline(__always)
