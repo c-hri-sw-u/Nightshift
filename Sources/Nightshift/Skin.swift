@@ -431,10 +431,7 @@ struct CuePad: View {
     let action: (_ clear: Bool) -> Void
 
     var body: some View {
-        Button {
-            let m = NSEvent.modifierFlags
-            action(m.contains(.shift) || m.contains(.option))
-        } label: {
+        Group {
             let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
             ZStack {
                 shape.fill(flash ? Color(white: 0.34) : Skin.key)
@@ -456,7 +453,10 @@ struct CuePad: View {
             }
             .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
         }
-        .buttonStyle(.plain)
+        .onPress {
+            let m = NSEvent.modifierFlags
+            action(m.contains(.shift) || m.contains(.option))
+        }
         .help(hint.isEmpty ? "Hot cue \(number): click to set or jump, Shift-click to clear" : hint)
     }
 }
@@ -469,7 +469,7 @@ struct DeckButton: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        Group {
             HStack(spacing: 5) {
                 LED(color: led, on: active)
                 Text(title).font(Skin.caption(7)).tracking(0.3)
@@ -485,8 +485,33 @@ struct DeckButton: View {
                                                            startPoint: .top, endPoint: .bottom), lineWidth: 1))
             .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
         }
-        .buttonStyle(.plain)
+        .onPress(action)
     }
+}
+
+/// Acts when the button goes down, not when it comes back up: on an instrument, the release is too late
+private struct PressAction: ViewModifier {
+    let action: () -> Void
+    @State private var pressed = false
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .opacity(pressed ? 0.8 : 1)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !pressed else { return }
+                        pressed = true
+                        action()
+                    }
+                    .onEnded { _ in pressed = false }
+            )
+    }
+}
+
+extension View {
+    func onPress(_ action: @escaping () -> Void) -> some View { modifier(PressAction(action: action)) }
 }
 
 /// Level meter: a column of small segments, off-white with an orange top

@@ -132,7 +132,7 @@ final class DeckModel: ObservableObject {
             activeIcon = source.icon
             activePID = source.pid
             rejectedProcesses = []
-            status = "Capturing \(source.name) (\(Int(s.sampleRate)) Hz). No sound? See the permission steps in the README."
+            status = "Capturing \(source.name) (\(Int(s.sampleRate)) Hz, \(s.bufferFrames)-frame buffer, about \(Int(s.latencyMilliseconds.rounded())) ms to the output). No sound? See the permission steps in the README."
             timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.poll() }
             }

@@ -138,7 +138,7 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 | `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |
 | `SelfTest.swift` | `--self-test` |
 
-Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (typically 512 frames ≈ 10 ms). The render path allocates nothing and takes no locks; the UI talks to it through single-writer fields and request counters.
+Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (128 frames ≈ 3 ms when the device accepts it). The render path allocates nothing and takes no locks; the UI talks to it through single-writer fields and request counters.
 
 ## Known limitations
 
@@ -148,7 +148,8 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - Hot cues on Deck A disappear once their audio is more than 60 seconds old.
 - Deck B has no hot cues; its pads hold clips. Clearing the clip that is on the deck brings back the built-in sample.
 - The drums go straight to the master (through the echo), at a fixed level: Deck B's fader, EQ and the crossfader do not affect them.
-- Nothing is quantized. Drum hits land when you press, a few milliseconds late.
+- Nothing is quantized. Drum hits land when you press, a few milliseconds late: Nightshift asks the audio device for a 128-frame buffer (256 if that is refused), and the status line shows what it got and roughly how long a press takes to reach the output. Bluetooth headphones add far more than that (often 150 ms or more) and nothing in the app can remove it; use the built-in speakers or wired headphones for drumming and tight scratching.
+- Tap to Click on the trackpad is delayed by macOS itself, which waits to see whether a tap is a double tap or a drag. A physical click or the keyboard is immediate.
 - Slip does not cover hot cues or stopping the motor: a cue jump is a new position, and a stopped record has no place to return to.
 - The kill keys use the EQ's own shelves and mid band at -60 dB, not a steep crossover, so a kill also thins the edges of the neighbouring band.
 - The island lives on the display with the notch, or on the primary display if there is none; it does not follow the pointer to other displays.

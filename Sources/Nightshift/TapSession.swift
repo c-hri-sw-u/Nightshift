@@ -70,8 +70,47 @@ final class TapSession {
         }
     }
 
+    /// Frames per IO callback, and the output device's own delay after that, as reported once started
+    private(set) var bufferFrames = 0
+    private(set) var outputLatencyFrames = 0
+    /// Roughly how long after a press the sound leaves the Mac: up to one buffer of waiting, one buffer of
+    /// playing out, plus what the output device adds. Wireless headphones add much more that they don't report.
+    var latencyMilliseconds: Double {
+        Double(bufferFrames * 2 + outputLatencyFrames) / sampleRate * 1000
+    }
+
+    /// Ask for a small IO buffer: the default (usually 512 frames) is fine for listening but makes pads and
+    /// scratching feel late. Best effort; the device keeps its own size if it refuses.
+    private func shrinkBuffer() {
+        func read<T>(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope, into value: inout T) -> Bool {
+            var address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+            var size = UInt32(MemoryLayout<T>.size)
+            let id = aggregateID
+            return withUnsafeMutableBytes(of: &value) { bytes in
+                AudioObjectGetPropertyData(id, &address, 0, nil, &size, bytes.baseAddress!) == noErr
+            }
+        }
+        var range = AudioValueRange(mMinimum: 0, mMaximum: 0)
+        let hasRange = read(kAudioDevicePropertyBufferFrameSizeRange, kAudioObjectPropertyScopeGlobal, into: &range)
+        for wanted: UInt32 in [128, 256] {
+            if hasRange && (Double(wanted) < range.mMinimum || Double(wanted) > range.mMaximum) { continue }
+            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyBufferFrameSize,
+                                                     mScope: kAudioObjectPropertyScopeGlobal,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            var value = wanted
+            if AudioObjectSetPropertyData(aggregateID, &address, 0, nil, UInt32(MemoryLayout<UInt32>.size), &value) == noErr { break }
+        }
+        var frames: UInt32 = 0
+        if read(kAudioDevicePropertyBufferFrameSize, kAudioObjectPropertyScopeGlobal, into: &frames) { bufferFrames = Int(frames) }
+        var latency: UInt32 = 0, safety: UInt32 = 0
+        _ = read(kAudioDevicePropertyLatency, kAudioObjectPropertyScopeOutput, into: &latency)
+        _ = read(kAudioDevicePropertySafetyOffset, kAudioObjectPropertyScopeOutput, into: &safety)
+        outputLatencyFrames = Int(latency + safety)
+    }
+
     func start() throws {
         guard !running else { return }
+        shrinkBuffer()
         let engine = self.engine
         var proc: AudioDeviceIOProcID?
         // nil queue: call back directly on the HAL's real-time IO thread
