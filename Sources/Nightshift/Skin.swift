@@ -357,6 +357,29 @@ struct KillKey: View {
     }
 }
 
+/// A tiny switch key for a title row, lit in `tint` while on
+struct TitleKey: View {
+    let title: String
+    let on: Bool
+    let tint: Color
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(Skin.caption(Grid.labelSize)).tracking(0.2)
+                .foregroundStyle(on ? Color.black.opacity(0.85) : Skin.label)
+                .lineLimit(1).fixedSize()
+                .frame(width: 23, height: 11)
+                .background(Capsule().fill(on ? tint : Skin.key))
+                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
+                                                               startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 /// A small key that reports being pressed and let go, lit in the deck's color while `active`
 struct ChipKey: View {
     let title: String
@@ -401,7 +424,7 @@ struct CuePad: View {
     /// A lit pad that is not the one in use glows dimly
     var bright = true
     var hint = ""
-    /// Shown instead of the number while the pad is not lit (Deck B: the drum an empty pad plays)
+    /// Shown instead of the number (Deck B in drum mode: the drum this pad plays)
     var title: String?
     var flash = false
     /// `clear` is true when Shift or Option is held
@@ -417,7 +440,7 @@ struct CuePad: View {
                 shape.fill(flash ? Color(white: 0.34) : Skin.key)
                 shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                if let title, !lit {
+                if let title {
                     Text(title)
                         .font(Skin.caption(7)).tracking(0.3)
                         .foregroundStyle(flash ? Skin.offWhite : Color(white: 0.66))

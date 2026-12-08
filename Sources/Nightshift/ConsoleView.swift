@@ -149,20 +149,29 @@ struct DeckUnit: View {
                 readout(st)
             }
             VStack(spacing: 5) {
-                HStack {
+                HStack(spacing: 4) {
                     LED(color: tint, on: model.isRunning, size: 5)
                     Text(id == .a ? "DECK A" : "DECK B")
-                        .font(Skin.caption(8)).tracking(1.2)
+                        .font(Skin.caption(8)).tracking(0.2)
                         .foregroundStyle(Skin.offWhite.opacity(0.85))
+                        .lineLimit(1).fixedSize()
                     Spacer(minLength: 0)
+                    if id == .b {
+                        TitleKey(title: "DRUM", on: model.drumMode, tint: tint) { model.drumMode.toggle() }
+                            .help("Drum pads: the four pads play kick, snare, hi-hat and clap instead of choosing clips (D)")
+                    }
                 }
+                .frame(height: 11)
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
                     ForEach(0..<Deck.cueCount, id: \.self) { i in
-                        CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i],
+                        let drum = id == .b && model.drumMode
+                        CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i] && !drum, color: Skin.cueColors[i],
                                bright: id == .a || st.loadedSlot == i + 1,
-                               hint: id == .a ? "" : "Pad \(i + 5): a drum while empty. Once Grab has put a clip here, click to put it on the deck; Shift-click clears it.",
-                               title: id == .a ? nil : DeckModel.drumNames[i],
-                               flash: id == .b && model.drumFlash[i]) { clear in
+                               hint: id == .a ? "" : drum
+                                   ? "\(DeckModel.drumNames[i]): click to hit it"
+                                   : "Clip \(i + 5): click to put it on the deck, or to grab into an empty pad. Shift-click to clear.",
+                               title: drum ? DeckModel.drumNames[i] : nil,
+                               flash: drum && model.drumFlash[i]) { clear in
                             model.cue(id, i, clear: clear)
                         }
                         .frame(height: 25)

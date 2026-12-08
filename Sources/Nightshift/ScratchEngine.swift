@@ -40,7 +40,8 @@ final class Deck {
     var liveRequests = 0          // Each +1 = return to the live position (live deck only)
     var backspinRequests = 0      // Each +1 = backspin
     // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
-    // Sample deck: each +1 = load that slot's clip, or hit the pad's drum if the slot is empty; clear empties the slot.
+    // Sample deck: each +1 = load that slot's clip, or grab into the slot if it is empty; clear empties the slot.
+    // While the engine's `drumMode` is on, each +1 hits that pad's drum instead.
     let cueTrigger: UnsafeMutablePointer<Int>
     let cueClear: UnsafeMutablePointer<Int>
 
@@ -532,6 +533,7 @@ final class ScratchEngine {
     var masterGain: Float = 1
     var grabRequests = 0          // Each +1 = copy the last `grabSeconds` of Deck A into Deck B
     var grabSeconds: Double = 2
+    var drumMode = false          // Deck B's pads play the drums instead of choosing clips
 
     // MARK: audio → UI
     private(set) var peak: Float = 0
@@ -552,7 +554,7 @@ final class ScratchEngine {
     private let echoCap: Int
     private var echoW = 0
 
-    // MARK: Drums (one-shots on the master bus, played by Deck B's empty pads)
+    // MARK: Drums (one-shots on the master bus, played by Deck B's pads while `drumMode` is on)
     static let drumCount = 4
     static let drumVoices = 8
     private static let drumGain: Float = 0.8
@@ -863,12 +865,20 @@ final class ScratchEngine {
             let slot = c + 1
             if b.cueClear[c] != b.seenClear[c] {
                 b.seenClear[c] = b.cueClear[c]
-                b.slotLength[slot] = 0
-                if b.loadedSlot == slot { b.request(slot: 0) }   // Back to the built-in sample
+                if !drumMode {
+                    b.slotLength[slot] = 0
+                    if b.loadedSlot == slot { b.request(slot: 0) }   // Back to the built-in sample
+                }
             }
             if b.cueTrigger[c] != b.seenTrigger[c] {
                 b.seenTrigger[c] = b.cueTrigger[c]
-                if b.slotLength[slot] >= 16 { b.request(slot: slot) } else { hit(drum: c) }
+                if drumMode {
+                    hit(drum: c)
+                } else if b.slotLength[slot] >= 16 {
+                    b.request(slot: slot)
+                } else {
+                    grab(into: slot)
+                }
             }
         }
         if grabRequests != seenGrab {

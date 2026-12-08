@@ -255,12 +255,13 @@ enum SelfTest {
         p = run(0.2)
         check("tapping pad 1 puts its clip back on the deck", e.b.loadedSlot == 1 && e.b.length == Int(sr) && p > 0.2, "peak \(p)")
         check("changing clips does not click", maxStep < 0.08, "largest step \(maxStep)")
-        // An empty pad is a drum: it sounds at once, on its own, and leaves the deck alone
+        // Drum mode: a pad sounds at once, on its own, and leaves the deck and the stored clips alone
+        e.drumMode = true
         e.b.cutHeld = true
         run(0.3, amplitude: 0)
         e.b.cueTrigger[3] += 1
         p = run(0.001, amplitude: 0)
-        check("an empty pad plays its drum within one block", p > 0.05 && e.activeDrums == 1 && e.b.loadedSlot == 1, "peak \(p)")
+        check("a pad plays its drum within one block", p > 0.05 && e.activeDrums == 1 && e.b.loadedSlot == 1, "peak \(p)")
         e.b.cueTrigger[2] += 1
         e.b.cueTrigger[3] += 1
         run(0.001, amplitude: 0)
@@ -270,7 +271,12 @@ enum SelfTest {
         p = run(1.0, amplitude: 0)
         check("drums ring out to silence", e.activeDrums == 0 && p < 0.001, "peak \(p)")
         e.b.cutHeld = false
+        e.b.cueTrigger[1] += 1
+        e.b.cueClear[0] += 1
         run(0.3)
+        check("drum mode leaves the stored clips alone",
+              e.b.loadedSlot == 1 && e.b.slotLength[1] == Int(sr) && e.b.slotLength[2] == Int(sr / 2))
+        e.drumMode = false
 
         e.grabSeconds = 0.5
         e.grabRequests += 1
@@ -285,10 +291,10 @@ enum SelfTest {
         e.b.cueClear[3] += 1
         run(0.1)
         check("clearing the loaded pad falls back to the built-in sample", e.b.loadedSlot == 0 && e.b.slotLength[4] == 0 && e.b.length == e.b.slotLength[0])
+        e.grabSeconds = 0.5
         e.b.cueTrigger[3] += 1
-        run(0.001)
-        check("a cleared pad is a drum again", e.activeDrums == 1 && e.b.loadedSlot == 0)
-        run(0.5)
+        run(0.05)
+        check("tapping an empty pad grabs into it", e.b.loadedSlot == 4 && e.b.slotLength[4] == Int(sr / 2) && e.activeDrums == 0)
         e.b.cueTrigger[0] += 1
         run(0.1)
 

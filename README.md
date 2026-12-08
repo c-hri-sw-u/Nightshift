@@ -10,10 +10,11 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 ## What it does
 
 - **Deck A** is the app you capture. Left alone it plays live with no delay. Touch the record and you are scratching the last 60 seconds of what it played.
-- **Deck B** is a sample deck. **Grab** copies the last 1, 2 or 4 seconds you heard on Deck A onto it, so you can scratch a phrase over the track while the track keeps playing. Its four pads keep the clips you grab, so you can switch between them; a pad with no clip plays a built-in drum. It starts with a built-in synthesized "ahh" so there is something to scratch right away.
+- **Deck B** is a sample deck. **Grab** copies the last 1, 2 or 4 seconds you heard on Deck A onto it, so you can scratch a phrase over the track while the track keeps playing. Its four pads keep the clips you grab, so you can switch between them; with **DRUM** on they play four built-in drums. It starts with a built-in synthesized "ahh" so there is something to scratch right away.
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
 - **Hot cues**: four on Deck A. Press an empty pad to mark the spot, press it again to jump back.
-- **Drums and clips**: Deck B's four pads. An empty pad is a drum (kick, snare, closed hi-hat, clap, all synthesized): press it and it sounds at once, over everything else, without touching the record. Each Grab puts a clip into the leftmost pad that is still a drum, and onto the deck; once all four hold clips it replaces the one that is on the deck. Press a pad with a clip to put it on the deck (press the one already on it to restart it). Clear a pad and it is a drum again. The pad on the deck glows brightly, other clips dimly.
+- **Clips**: Deck B's four pads. Each Grab goes into the next empty pad and onto the deck; once all four are full it replaces the clip that is on the deck. Press a filled pad to put its clip on the deck (press the one already on it to restart it), press an empty pad to grab into that pad. The pad on the deck glows brightly, the other filled ones dimly.
+- **Drums**: switch **DRUM** on (next to "DECK B") and the same four pads are a kick, a snare, a closed hi-hat and a clap, all synthesized. A hit sounds at once, over everything else, without touching the record, and hits layer. Your clips stay where they are and are back when you switch DRUM off; Grab still works while it is on.
 - **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
 - **Reverse**: hold **REV** and the record plays backward; let go and it carries on forward from there.
 - **Slip**: with **SLIP** on, a shadow playhead keeps time underneath while you scratch, reverse or backspin, and the record drops back in where it would have been when you let go. On Deck A that usually means straight back to live. Slip plus Reverse is the classic **Censor**.
@@ -75,7 +76,7 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | Key | Effect |
 |---|---|
 | 1 2 3 4 | Deck A hot cues: set if empty, otherwise jump |
-| 5 6 7 8 | Deck B pads: hit the drum, or put the pad's clip on the deck |
+| 5 6 7 8 | Deck B pads: put the clip on the deck, or grab into an empty pad. With DRUM on: kick, snare, hi-hat, clap |
 | Shift + number | Clear that hot cue or clip (or Shift-click / Option-click the pad) |
 | Hold Space | Cut the deck under the pointer (transformer) |
 | B | Backspin the deck under the pointer |
@@ -83,7 +84,8 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | S | Slip on / off for the deck under the pointer |
 | M | Start / stop the motor of the deck under the pointer |
 | L or Return | Deck A back to live |
-| G | Grab into Deck B's next free pad |
+| G | Grab into Deck B's next empty pad |
+| D | DRUM on / off |
 | Esc | Close the panel |
 
 Mixer:
@@ -145,7 +147,7 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - Deck B takes samples only from Deck A (or the built-in one). Putting a second app on Deck B is not supported yet.
 - Hot cues on Deck A disappear once their audio is more than 60 seconds old.
 - Deck B has no hot cues; its pads hold clips. Clearing the clip that is on the deck brings back the built-in sample.
-- The drums go straight to the master (through the echo), at a fixed level: Deck B's fader, EQ and the crossfader do not affect them. Every clip you keep takes one drum away until you clear it.
+- The drums go straight to the master (through the echo), at a fixed level: Deck B's fader, EQ and the crossfader do not affect them.
 - Nothing is quantized. Drum hits land when you press, a few milliseconds late.
 - Slip does not cover hot cues or stopping the motor: a cue jump is a new position, and a stopped record has no place to return to.
 - The kill keys use the EQ's own shelves and mid band at -60 dB, not a steep crossover, so a kill also thins the edges of the neighbouring band.

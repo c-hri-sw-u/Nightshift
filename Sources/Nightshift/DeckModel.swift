@@ -66,6 +66,8 @@ final class DeckModel: ObservableObject {
     // Sample deck
     @Published var grabSeconds: Double = 2
     @Published var loopB = true { didSet { engine?.b.loop = loopB } }
+    /// Deck B's pads play the built-in drums instead of choosing clips
+    @Published var drumMode = false { didSet { engine?.drumMode = drumMode } }
 
     // Gesture feel
     /// Milliseconds of audio per point of finger travel on the trackpad
@@ -79,7 +81,7 @@ final class DeckModel: ObservableObject {
     @Published private(set) var buffered: Double = 0
     @Published private(set) var touchingA = false
     @Published private(set) var touchingB = false
-    /// Deck B's pads that were just hit as drums, for a short flash
+    /// Deck B's pads that were just hit in drum mode, for a short flash
     @Published private(set) var drumFlash = [Bool](repeating: false, count: Deck.slotCount)
     static let drumNames = ["KICK", "SNR", "HAT", "CLAP"]
     /// The deck under the pointer; deck-specific keys (Space, B, M) act on it
@@ -207,6 +209,7 @@ final class DeckModel: ObservableObject {
         e.a.eqLow = Float(eqLowA); e.a.eqMid = Float(eqMidA); e.a.eqHigh = Float(eqHighA)
         e.b.eqLow = Float(eqLowB); e.b.eqMid = Float(eqMidB); e.b.eqHigh = Float(eqHighB)
         e.b.loop = loopB
+        e.drumMode = drumMode
         e.a.slip = slipA
         e.b.slip = slipB
         push(killA, to: e.a)
@@ -380,15 +383,19 @@ final class DeckModel: ObservableObject {
     }
 
     /// A pad. Deck A: set the hot cue if it is empty, jump to it otherwise. Deck B: load that pad's clip, or
-    /// grab into the pad if it is empty. `clear` empties it.
+    /// grab into the pad if it is empty; in drum mode, hit its drum. `clear` empties it.
     func cue(_ id: DeckID, _ index: Int, clear: Bool) {
         guard let e = engine, let d = deck(id), (0..<Deck.cueCount).contains(index) else { return }
-        if id == .b && !clear && e.b.slotLength[index + 1] < 16 {
-            // An empty pad on Deck B is a drum
+        if id == .b && drumMode {
+            if clear { return }   // Nothing to clear on a drum
             drumFlash[index] = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
                 MainActor.assumeIsolated { self?.drumFlash[index] = false }
             }
+        } else if id == .b && !clear {
+            // An empty pad grabs
+            e.grabSeconds = grabSeconds
+            grabArtwork = artwork
         }
         if clear { d.cueClear[index] += 1 } else { d.cueTrigger[index] += 1 }
     }
@@ -437,6 +444,7 @@ final class DeckModel: ObservableObject {
         case 37, 36: if !isRepeat { backToLive() }         // L, Return
         case 5: if !isRepeat { grab() }                    // G
         case 1: if !isRepeat { toggleSlip(hoverDeck) }     // S
+        case 2: if !isRepeat { drumMode.toggle() }         // D
         default: return false
         }
         return true
