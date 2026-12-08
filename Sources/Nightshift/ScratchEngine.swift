@@ -28,6 +28,11 @@ final class Deck {
     var eqLow: Float = 0          // Three-band EQ, each -1 (cut) … 0 (flat) … +1 (+6 dB)
     var eqMid: Float = 0
     var eqHigh: Float = 0
+    var killLow = false           // Kill keys: take the band out completely, whatever its knob says
+    var killMid = false
+    var killHigh = false
+    var slip = false              // Slip: scratching, reversing and backspinning don't lose the record's place
+    var reverse = false           // Held = the record plays backward
     var cutHeld = false           // Held = cut this deck (transformer)
     var loop = true               // Sample deck: loop, or hold at the end
     var liveRequests = 0          // Each +1 = return to the live position (live deck only)
@@ -43,6 +48,7 @@ final class Deck {
     fileprivate(set) var following: Bool         // true = playhead is locked to live (no delay)
     fileprivate(set) var halted = false          // Stopped by a backspin or the end of the sample until the motor is pressed
     fileprivate(set) var spinning = false        // Backspin in progress
+    fileprivate(set) var slipping = false        // Slip: a shadow playhead is running underneath, to return to
     fileprivate(set) var peak: Float = 0
     fileprivate(set) var sourcePaused = false    // Live deck: the captured app has gone silent (paused or stopped)
     let cuePosition: UnsafeMutablePointer<Double>  // Per hot cue, -1 = empty (written by the audio thread only)
@@ -78,9 +84,12 @@ final class Deck {
     private let xfLen = 384
     private var gate: Float = 1
     private var bq = Biquad()
-    private var low = EQBand(.lowShelf, frequency: 250)
-    private var mid = EQBand(.peak, frequency: 1_000)
-    private var high = EQBand(.highShelf, frequency: 4_000)
+    private var low: KillableBand
+    private var mid: KillableBand
+    private var high: KillableBand
+    private var wasReversing = false
+    private var slipPos: Double = 0     // The shadow playhead
+    private var slipLive = false        // The shadow is the live position
 
     // Smoothing coefficients
     private let kPos: Double     // Gesture position smoothing (two stages, ~4 ms each)
@@ -88,6 +97,8 @@ final class Deck {
     private let kBrake: Double   // Linear brake once the motor is off (stops in ~0.7 s)
     private let kSpin: Double    // Backspin decay per frame (-20x down to a stop in ~0.8 s)
     private let kGain: Float     // Gain smoothing (~3 ms, avoids clicks)
+    private let kReverse: Double // Turning the record around for Reverse (~20 ms)
+    private let killStep: Float  // Kill keys ramp in and out over 5 ms
 
     init(kind: Kind, sampleRate: Double, seconds: Double) {
         self.kind = kind
@@ -111,6 +122,11 @@ final class Deck {
         kBrake = 1 / (0.7 * sampleRate)
         kSpin = exp(-1 / (0.116 * sampleRate))
         kGain = Float(1 - exp(-1 / (0.003 * sampleRate)))
+        kReverse = 1 - exp(-1 / (0.007 * sampleRate))
+        killStep = Float(1 / (0.005 * sampleRate))
+        low = KillableBand(.lowShelf, frequency: 250, sampleRate: sampleRate)
+        mid = KillableBand(.peak, frequency: 1_000, sampleRate: sampleRate)
+        high = KillableBand(.highShelf, frequency: 4_000, sampleRate: sampleRate)
     }
 
     deinit {
@@ -167,6 +183,14 @@ final class Deck {
         xfGate = following ? 1 : gate
     }
 
+    /// Slip: remember where the record would be if nothing were done to it. Only a running record has such a place.
+    private func beginSlip(_ blockStart: Double) {
+        guard slip, !slipping, motorOn, !halted else { return }
+        slipping = true
+        slipLive = following
+        slipPos = following ? blockStart : playhead
+    }
+
     /// A new sample has been written into the buffer (audio thread, or before the engine starts)
     fileprivate func didLoad(frames: Int) {
         length = frames
@@ -175,6 +199,7 @@ final class Deck {
         wasTouching = false
         halted = false
         spinning = false
+        slipping = false
         if velocity < 0 { velocity = 0 }
         for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
     }
@@ -200,6 +225,7 @@ final class Deck {
                 velocity = 1
                 halted = false
                 spinning = false
+                slipping = false
             }
         }
         if motorEpoch != seenMotor {
@@ -212,6 +238,7 @@ final class Deck {
         if backspinRequests != seenSpin {
             seenSpin = backspinRequests
             if !empty {
+                beginSlip(blockStart)
                 if following { following = false; playhead = blockStart }
                 velocity = -20
                 spinning = true
@@ -238,6 +265,7 @@ final class Deck {
                     wasTouching = false   // Make the gesture re-anchor
                     halted = false
                     spinning = false
+                    slipping = false      // A jump is a new place to be
                     if velocity < 0 { velocity = 0 }
                 }
             }
@@ -247,6 +275,7 @@ final class Deck {
         let touch = touching && !empty
         let accum = gestureAccum
         if touch && !wasTouching {
+            beginSlip(blockStart)
             if following { following = false; playhead = blockStart }
             anchorPlay = playhead
             anchorAccum = accum
@@ -254,27 +283,59 @@ final class Deck {
             spinning = false
         }
         wasTouching = touch
+        let rev = reverse && !empty
+        if rev && !wasReversing { beginSlip(blockStart) }
+        wasReversing = rev
         // When the app pauses, a record that is playing from the buffer pauses with it. One that is locked to
         // live just passes the silence through, so it is back the instant the app resumes.
         var motor = motorOn && !halted && !(sourcePaused && !following)
         let pausedBySource = sourcePaused && !following && motorOn && !halted
-        if !motor && following { following = false; playhead = blockStart }
+        if (!motor || rev) && following { following = false; playhead = blockStart }
         // Keep a looping sample's playhead bounded while nothing is anchored to it
         if !isLive && looping && !touch && len > 0 && (playhead >= len || playhead < 0) {
             playhead = wrapped(playhead)
         }
 
         bq.update(filter: filter, sampleRate: sampleRate)
-        low.update(eqLow, sampleRate: sampleRate)
-        mid.update(eqMid, sampleRate: sampleRate)
-        high.update(eqHigh, sampleRate: sampleRate)
-        let eqOn = !(low.isFlat && mid.isFlat && high.isFlat)
+        low.eq.update(eqLow, sampleRate: sampleRate)
+        mid.eq.update(eqMid, sampleRate: sampleRate)
+        high.eq.update(eqHigh, sampleRate: sampleRate)
+        let kLow: Float = killLow ? 1 : 0, kMid: Float = killMid ? 1 : 0, kHigh: Float = killHigh ? 1 : 0
+        let shadowRuns = motorOn && !(isLive && sourcePaused)
         var pk: Float = 0
 
         // 3. Per frame
         for i in 0..<n {
             var l: Float = 0, r: Float = 0
             let livePos = blockStart + (written > 0 ? Double(i) : 0)   // The live edge stands still while nothing is written
+
+            if slipping {
+                if touch || spinning || rev {
+                    if !slipLive && shadowRuns { slipPos += 1 }
+                } else {
+                    // Whatever was being done to the record is over: drop back in where it would have been
+                    slipping = false
+                    if slipLive {
+                        if isLive && !following && motor {
+                            beginCrossfade(from: playhead)
+                            following = true
+                            velocity = 1
+                        }
+                    } else {
+                        var target = slipPos
+                        if isLive {
+                            target = max(minPos, min(livePos - 2, target))
+                        } else if looping {
+                            target = wrapped(target)
+                        } else {
+                            target = min(target, len - 1)
+                        }
+                        beginCrossfade(from: playhead)
+                        playhead = target
+                        velocity = 1
+                    }
+                }
+            }
 
             if following {
                 playhead = livePos
@@ -296,12 +357,17 @@ final class Deck {
                     if velocity > -0.02 {
                         velocity = 0
                         spinning = false
-                        halted = true
-                        motor = false
+                        // With slip the record drops straight back in; without, it waits for Start
+                        if !slipping {
+                            halted = true
+                            motor = false
+                        }
                     }
                     playhead += velocity
                 } else {
-                    if motor {
+                    if motor && rev {
+                        velocity += (-1 - velocity) * kReverse
+                    } else if motor {
                         velocity += (1 - velocity) * kMotor
                     } else if pausedBySource {
                         // The motor is on but the app is paused: settle to a stop quickly (~0.15 s), not a long brake
@@ -348,11 +414,9 @@ final class Deck {
             }
 
             (l, r) = bq.process(l, r)
-            if eqOn {
-                (l, r) = low.process(l, r)
-                (l, r) = mid.process(l, r)
-                (l, r) = high.process(l, r)
-            }
+            (l, r) = low.process(l, r, kill: kLow, step: killStep)
+            (l, r) = mid.process(l, r, kill: kMid, step: killStep)
+            (l, r) = high.process(l, r, kill: kHigh, step: killStep)
             outL[i] = l; outR[i] = r
             pk = max(pk, max(abs(l), abs(r)))
         }
@@ -727,6 +791,10 @@ struct EQBand {
     private var last: Float = .nan
     private(set) var isFlat = true
 
+    mutating func reset() {
+        zL1 = 0; zL2 = 0; zR1 = 0; zR2 = 0
+    }
+
     init(_ kind: Kind, frequency: Double) {
         self.kind = kind
         self.frequency = frequency
@@ -742,7 +810,12 @@ struct EQBand {
             b0 = 1; b1 = 0; b2 = 0; a1 = 0; a2 = 0
             return
         }
-        let db = x >= 0 ? 6 * x : -40 * pow(-x, 1.6)
+        design(decibels: x >= 0 ? 6 * x : -40 * pow(-x, 1.6), sampleRate: sampleRate)
+    }
+
+    /// Sets the band to a fixed gain
+    mutating func design(decibels db: Double, sampleRate: Double) {
+        isFlat = false
         let a = pow(10, db / 40)
         let w0 = 2 * Double.pi * min(frequency, 0.45 * sampleRate) / sampleRate
         let cw = cos(w0), sw = sin(w0)
@@ -782,5 +855,29 @@ struct EQBand {
         zR1 = b1 * r - a1 * yr + zR2
         zR2 = b2 * r - a2 * yr
         return (yl, yr)
+    }
+}
+
+/// An EQ band with a kill key. The kill is a second filter with the band taken right out (-60 dB), run beside
+/// the knob's filter and blended in over a few milliseconds, so the key doesn't click and the knob keeps its place.
+struct KillableBand {
+    var eq: EQBand
+    private var cut: EQBand
+    private var amount: Float = 0   // 0 = the knob's filter, 1 = the kill
+
+    init(_ kind: EQBand.Kind, frequency: Double, sampleRate: Double) {
+        eq = EQBand(kind, frequency: frequency)
+        cut = EQBand(kind, frequency: frequency)
+        cut.design(decibels: -60, sampleRate: sampleRate)
+    }
+
+    @inline(__always)
+    mutating func process(_ l: Float, _ r: Float, kill: Float, step: Float) -> (Float, Float) {
+        if amount == 0 && kill == 0 { return eq.isFlat ? (l, r) : eq.process(l, r) }
+        if amount == 0 { cut.reset() }
+        amount = kill > amount ? min(kill, amount + step) : max(kill, amount - step)
+        let (el, er) = eq.isFlat ? (l, r) : eq.process(l, r)
+        let (cl, cr) = cut.process(l, r)
+        return (el + (cl - el) * amount, er + (cr - er) * amount)
     }
 }

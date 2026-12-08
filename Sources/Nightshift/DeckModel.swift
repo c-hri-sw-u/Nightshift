@@ -52,6 +52,15 @@ final class DeckModel: ObservableObject {
     @Published var eqMidB: Double = 0 { didSet { engine?.b.eqMid = Float(eqMidB) } }
     @Published var eqHighB: Double = 0 { didSet { engine?.b.eqHigh = Float(eqHighB) } }
 
+    // Kill keys, in the order low, mid, high
+    @Published var killA = [false, false, false] { didSet { pushKills() } }
+    @Published var killB = [false, false, false] { didSet { pushKills() } }
+    // Slip, and Reverse while its key is held
+    @Published var slipA = false { didSet { engine?.a.slip = slipA } }
+    @Published var slipB = false { didSet { engine?.b.slip = slipB } }
+    @Published private(set) var reverseA = false
+    @Published private(set) var reverseB = false
+
     // Sample deck
     @Published var grabSeconds: Double = 2
     @Published var loopB = true { didSet { engine?.b.loop = loopB } }
@@ -163,6 +172,9 @@ final class DeckModel: ObservableObject {
         sampleArtwork = nil
         touchingA = false
         touchingB = false
+        reverseA = false
+        reverseB = false
+        reverseKeyDeck = nil
         a = DeckStatus()
         b = DeckStatus()
         masterPeak = 0
@@ -184,6 +196,20 @@ final class DeckModel: ObservableObject {
         e.a.eqLow = Float(eqLowA); e.a.eqMid = Float(eqMidA); e.a.eqHigh = Float(eqHighA)
         e.b.eqLow = Float(eqLowB); e.b.eqMid = Float(eqMidB); e.b.eqHigh = Float(eqHighB)
         e.b.loop = loopB
+        e.a.slip = slipA
+        e.b.slip = slipB
+        push(killA, to: e.a)
+        push(killB, to: e.b)
+    }
+
+    private func push(_ kills: [Bool], to d: Deck) {
+        d.killLow = kills[0]; d.killMid = kills[1]; d.killHigh = kills[2]
+    }
+
+    private func pushKills() {
+        guard let e = engine else { return }
+        push(killA, to: e.a)
+        push(killB, to: e.b)
     }
 
     private func poll() {
@@ -317,6 +343,19 @@ final class DeckModel: ObservableObject {
 
     func cut(_ id: DeckID, _ held: Bool) { deck(id)?.cutHeld = held }
 
+    func isSlipOn(_ id: DeckID) -> Bool { id == .a ? slipA : slipB }
+    func toggleSlip(_ id: DeckID) {
+        if id == .a { slipA.toggle() } else { slipB.toggle() }
+    }
+
+    func isReversing(_ id: DeckID) -> Bool { id == .a ? reverseA : reverseB }
+    /// Held = the record plays backward. With Slip on this is Censor: letting go drops back in where the record would have been.
+    func setReverse(_ id: DeckID, _ held: Bool) {
+        guard let d = deck(id) else { return }
+        if id == .a { reverseA = held } else { reverseB = held }
+        d.reverse = held
+    }
+
     /// Set the hot cue if it is empty, jump to it otherwise; `clear` empties it
     func cue(_ id: DeckID, _ index: Int, clear: Bool) {
         guard let d = deck(id), (0..<Deck.cueCount).contains(index) else { return }
@@ -333,6 +372,7 @@ final class DeckModel: ObservableObject {
 
     // MARK: Keyboard
     private var cutKeyDeck: DeckID?
+    private var reverseKeyDeck: DeckID?
 
     /// Returns true when the key was handled. Key codes are layout-independent positions (ANSI names).
     func handleKey(code: UInt16, down: Bool, shift: Bool, isRepeat: Bool) -> Bool {
@@ -346,6 +386,15 @@ final class DeckModel: ObservableObject {
             }
             return true
         }
+        if code == 15 {   // R: hold to play the deck under the pointer backward
+            if down {
+                if !isRepeat { reverseKeyDeck = hoverDeck; setReverse(hoverDeck, true) }
+            } else if let d = reverseKeyDeck {
+                setReverse(d, false)
+                reverseKeyDeck = nil
+            }
+            return true
+        }
         guard down else { return false }
         if let i = cueKeys.firstIndex(of: code) {
             if !isRepeat { cue(i < 4 ? .a : .b, i % 4, clear: shift) }
@@ -356,6 +405,7 @@ final class DeckModel: ObservableObject {
         case 46: if !isRepeat { toggleMotor(hoverDeck) }   // M
         case 37, 36: if !isRepeat { backToLive() }         // L, Return
         case 5: if !isRepeat { grab() }                    // G
+        case 1: if !isRepeat { toggleSlip(hoverDeck) }     // S
         default: return false
         }
         return true
@@ -389,6 +439,8 @@ final class DeckModel: ObservableObject {
         run(blocks: 20)
         e.a.cueTrigger[0] += 1   // Jump back, so Deck A shows a lag
         run(blocks: 10)
+        killA[0] = true
+        slipB = true
         poll()
     }
 }

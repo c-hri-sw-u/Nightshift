@@ -170,6 +170,14 @@ struct DeckUnit: View {
                 .help("Start or brake the turntable motor (M)")
                 DeckButton(title: "BACKSPIN", led: Skin.orange, active: st.spinning) { model.backspin(id) }
                     .help("Spin the record back fast and let it die out (B)")
+                HStack(spacing: 5) {
+                    ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { down in
+                        if down { model.toggleSlip(id) }
+                    }
+                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (S)")
+                    ChipKey(title: "REV", active: model.isReversing(id), tint: tint) { model.setReverse(id, $0) }
+                        .help("Hold to play backward (R). With Slip on this is Censor: let go and the track is back in time.")
+                }
                 if id == .a {
                     DeckButton(title: "LIVE", led: Skin.green, active: st.following) { model.backToLive() }
                         .help("Jump back to what the app is playing right now (L)")
@@ -251,12 +259,12 @@ struct MixerView: View {
     private var meterColumn: CGFloat { inner - (knobColumn + faderColumn) * 2 - Grid.column * 4 }
     private let knobGap: CGFloat = 4
     /// Three knobs with their labels: the height of the channel block
-    private let channelHeight: CGFloat = 104
+    private let channelHeight: CGFloat = 110
 
     var body: some View {
         VStack(spacing: Grid.row) {
             HStack(alignment: .top, spacing: Grid.column) {
-                eq(low: $model.eqLowA, mid: $model.eqMidA, high: $model.eqHighA, tint: Skin.orange)
+                eq(low: $model.eqLowA, mid: $model.eqMidA, high: $model.eqHighA, kill: $model.killA, tint: Skin.orange)
                 VFader(label: "VOL", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange)
                     .frame(width: faderColumn)
                 VStack(spacing: Grid.labelGap) {
@@ -273,7 +281,7 @@ struct MixerView: View {
                 .frame(width: meterColumn)
                 VFader(label: "VOL", value: $model.gainB, range: 0...1.5, reset: 1, tint: Skin.ice)
                     .frame(width: faderColumn)
-                eq(low: $model.eqLowB, mid: $model.eqMidB, high: $model.eqHighB, tint: Skin.ice)
+                eq(low: $model.eqLowB, mid: $model.eqMidB, high: $model.eqHighB, kill: $model.killB, tint: Skin.ice)
             }
             .frame(height: channelHeight)
 
@@ -309,11 +317,12 @@ struct MixerView: View {
     }
 
     /// One channel's EQ, top to bottom like a mixer's channel strip
-    private func eq(low: Binding<Double>, mid: Binding<Double>, high: Binding<Double>, tint: Color) -> some View {
+    private func eq(low: Binding<Double>, mid: Binding<Double>, high: Binding<Double>,
+                    kill: Binding<[Bool]>, tint: Color) -> some View {
         VStack(spacing: knobGap) {
-            Knob(label: "HI", value: high, tint: tint)
-            Knob(label: "MID", value: mid, tint: tint)
-            Knob(label: "LOW", value: low, tint: tint)
+            Knob(label: "HI", value: high, tint: tint, kill: kill[2])
+            Knob(label: "MID", value: mid, tint: tint, kill: kill[1])
+            Knob(label: "LOW", value: low, tint: tint, kill: kill[0])
         }
         .frame(width: knobColumn)
     }

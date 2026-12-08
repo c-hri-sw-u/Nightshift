@@ -275,6 +275,8 @@ struct Knob: View {
     var bipolar = true
     var tint: Color = Skin.offWhite
     var size: CGFloat = 17
+    /// When set, the label under the knob is a kill key for this band
+    var kill: Binding<Bool>?
 
     @Environment(\.isSnapshot) private var isSnapshot
 
@@ -308,9 +310,86 @@ struct Knob: View {
                 }
             }
             .frame(width: size + 4, height: size + 4)
-            FaderLabel(text: label)
+            if let kill {
+                KillKey(label: label, on: kill, tint: tint)
+            } else {
+                FaderLabel(text: label)
+            }
         }
         .help("\(label): drag up or two-finger scroll to turn (Shift for fine), Option-click to reset")
+    }
+}
+
+/// The label under an EQ knob, as a key: it takes that band out while lit. Click to switch it; Option-click
+/// kills only for as long as the button is held.
+struct KillKey: View {
+    let label: String
+    @Binding var on: Bool
+    let tint: Color
+
+    @State private var pressed = false
+    @State private var momentary = false
+
+    var body: some View {
+        Text(label)
+            .font(Skin.caption(Grid.labelSize)).tracking(0.6)
+            .foregroundStyle(on ? Color.black.opacity(0.85) : Skin.label)
+            .lineLimit(1).fixedSize()
+            .frame(width: 25, height: 11)
+            .background(Capsule().fill(on ? tint : Skin.key))
+            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !pressed else { return }
+                        pressed = true
+                        momentary = NSEvent.modifierFlags.contains(.option)
+                        on = momentary ? true : !on
+                    }
+                    .onEnded { _ in
+                        pressed = false
+                        if momentary { on = false }
+                    }
+            )
+            .help("Kill \(label): click to take this band out or bring it back. Option-click kills only while held.")
+    }
+}
+
+/// A small key that reports being pressed and let go, lit in the deck's color while `active`
+struct ChipKey: View {
+    let title: String
+    let active: Bool
+    let tint: Color
+    let onPress: (_ down: Bool) -> Void
+
+    @State private var pressed = false
+
+    var body: some View {
+        Text(title)
+            .font(Skin.caption(7)).tracking(0.3)
+            .foregroundStyle(active ? Color.black.opacity(0.85) : Color(white: 0.66))
+            .lineLimit(1).fixedSize()
+            .frame(maxWidth: .infinity)
+            .frame(height: 19)
+            .background(Capsule().fill(active ? tint : Skin.key))
+            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard !pressed else { return }
+                        pressed = true
+                        onPress(true)
+                    }
+                    .onEnded { _ in
+                        pressed = false
+                        onPress(false)
+                    }
+            )
     }
 }
 

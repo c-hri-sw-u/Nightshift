@@ -14,8 +14,10 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
 - **Hot cues**: four per deck. Press an empty pad to mark the spot, press it again to jump back.
 - **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
+- **Reverse**: hold **REV** and the record plays backward; let go and it carries on forward from there.
+- **Slip**: with **SLIP** on, a shadow playhead keeps time underneath while you scratch, reverse or backspin, and the record drops back in where it would have been when you let go. On Deck A that usually means straight back to live. Slip plus Reverse is the classic **Censor**.
 - **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last 60 seconds and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
-- Per deck: a three-band EQ, a volume fader and a one-knob low-pass / high-pass filter. Master: echo.
+- Per deck: a three-band EQ with a kill key on each band, a volume fader and a one-knob low-pass / high-pass filter. Master: echo.
 - **Album artwork** fills Deck A's record when the source is Spotify or Apple Music.
 - A thin arc around each record shows position: on Deck A how far behind live you are within the buffer, on Deck B where you are in the sample.
 
@@ -76,6 +78,8 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | Shift + number | Clear that hot cue (or Shift-click / Option-click the pad) |
 | Hold Space | Cut the deck under the pointer (transformer) |
 | B | Backspin the deck under the pointer |
+| Hold R | Play the deck under the pointer backward (Censor when Slip is on) |
+| S | Slip on / off for the deck under the pointer |
 | M | Start / stop the motor of the deck under the pointer |
 | L or Return | Deck A back to live |
 | G | Grab onto Deck B |
@@ -88,6 +92,7 @@ Mixer:
 - **Knobs**: drag up or right to turn, or two-finger scroll over the knob; hold Shift for fine steps; Option-click or double-click returns to the default.
 - **VOL**: click or drag anywhere on the track, or two-finger scroll over it. The mark is unity; Option-click or double-click returns to it.
 - **HI / MID / LOW**: a three-band EQ. Straight up is flat, fully right is +6 dB, fully left cuts the band (about -40 dB).
+- **Kill keys**: the label under each EQ knob is a key. Click it to take that band out completely (it lights up), click again to bring it back; the knob keeps its position. Option-click kills only while the button is held.
 - **FILTER** (one per deck, at the outer ends of the knob row): left of center is low-pass, right is high-pass; it snaps to the center, which is off.
 - **ECHO / TIME / FDBK**: echo amount, delay time and feedback.
 
@@ -120,7 +125,7 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 |---|---|
 | `CoreAudioUtils.swift` | Core Audio property access; lists apps that are producing audio (groups Chrome helpers and Safari's WebKit processes under their main app) |
 | `TapSession.swift` | Creates the process tap (`mutedWhenTapped`) and a private aggregate device (default output + tap), and registers the IOProc |
-| `ScratchEngine.swift` | Real-time engine. `Deck` is one platter (playhead physics, hot cues, backspin, filter) over either the live ring buffer or a sample; `ScratchEngine` owns both decks, Grab, the crossfader, echo and the soft clipper |
+| `ScratchEngine.swift` | Real-time engine. `Deck` is one platter (playhead physics, hot cues, backspin, reverse, slip, filter, EQ with kills) over either the live ring buffer or a sample; `ScratchEngine` owns both decks, Grab, the crossfader, echo and the soft clipper |
 | `DeckModel.swift` | UI state; forwards parameters and commands to the engine; keyboard map |
 | `PlatterView.swift` | The turntable drawing, and trackpad / mouse events → scratch gestures |
 | `ConsoleView.swift` | Deck A, mixer, Deck B and the header |
@@ -138,6 +143,8 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - Both decks need a captured app: Deck B's sound goes out through the same capture session, so nothing plays until you choose a source.
 - Deck B takes samples only from Deck A (or the built-in one). Putting a second app on Deck B is not supported yet.
 - Hot cues on Deck A disappear once their audio is more than 60 seconds old.
+- Slip does not cover hot cues or stopping the motor: a cue jump is a new position, and a stopped record has no place to return to.
+- The kill keys use the EQ's own shelves and mid band at -60 dB, not a steep crossover, so a kill also thins the edges of the neighbouring band.
 - The island lives on the display with the notch, or on the primary display if there is none; it does not follow the pointer to other displays.
 - A drawn island sits over the middle of the menu bar, so it can cover the last menus of an app with a very long menu bar.
 - When the default output device changes (headphones plugged in), Nightshift rebuilds the capture on the new device and keeps the buffer, unless the new device runs at a different sample rate, in which case the buffer and sample are reset. This path has not been exercised on real hardware yet.

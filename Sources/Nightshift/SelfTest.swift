@@ -10,6 +10,10 @@ enum SelfTest {
         var input = [Float](repeating: 0, count: n)
         var outL = [Float](repeating: 0, count: n), outR = outL
         var phase = 0.0
+        var freq = 440.0
+        var framesRun = 0
+        var previous: Float = 0
+        var maxStep: Float = 0   // Largest jump between neighbouring output samples
         var allFinite = true
         var maxAbs: Float = 0
         var failures = 0
@@ -19,10 +23,13 @@ enum SelfTest {
         func run(_ seconds: Double, amplitude: Double = 0.5) -> Float {
             var last: Float = 0
             for _ in 0..<max(1, Int(seconds * sr / Double(n))) {
-                for i in 0..<n { input[i] = Float(sin(phase) * amplitude); phase += 2 * .pi * 440 / sr }
+                for i in 0..<n { input[i] = Float(sin(phase) * amplitude); phase += 2 * .pi * freq / sr }
                 e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
                 last = 0
+                framesRun += n
                 for i in 0..<n {
+                    maxStep = max(maxStep, abs(outL[i] - previous))
+                    previous = outL[i]
                     if !outL[i].isFinite || !outR[i].isFinite { allFinite = false }
                     last = max(last, max(abs(outL[i]), abs(outR[i])))
                 }
@@ -150,6 +157,92 @@ enum SelfTest {
         p = run(0.1)
         check("cut silences Deck B", p < 0.01, "peak \(p)")
         e.b.cutHeld = false
+
+        // Kill keys: each takes its band out by at least 40 dB, and gives it back
+        e.crossfader = 0
+        for (name, f) in [("LOW", 60.0), ("MID", 1_000.0), ("HI", 12_000.0)] {
+            freq = f
+            run(0.1)
+            if name == "LOW" { e.a.killLow = true } else if name == "MID" { e.a.killMid = true } else { e.a.killHigh = true }
+            p = run(0.3)
+            check("\(name) kill takes the band out", p < 0.005, "peak \(p) at \(Int(f)) Hz")
+            e.a.killLow = false; e.a.killMid = false; e.a.killHigh = false
+            p = run(0.3)
+            check("\(name) comes back when the kill is released", near(p, 0.5), "peak \(p)")
+        }
+        freq = 440
+        run(0.1)
+
+        // Slip on the live deck: a scratch ends back on live, without a click
+        e.a.slip = true
+        e.a.touching = true
+        run(0.05)
+        e.a.gestureAccum -= 0.1 * sr
+        run(0.3)
+        check("slip: a scratched record leaves live as usual", !e.a.following && e.a.slipping)
+        maxStep = 0
+        e.a.touching = false
+        p = run(0.2)
+        check("slip: releasing the record drops back to live", e.a.following && !e.a.slipping && near(p, 0.5), "peak \(p)")
+        check("slip: the return does not click", maxStep < 0.08, "largest step \(maxStep)")
+
+        // Censor = reverse with slip on
+        e.a.reverse = true
+        p = run(0.3)
+        check("reverse plays the record backward", !e.a.following && near(Float(e.a.velocity), -1, 0.02) && p > 0.2,
+              "velocity \(e.a.velocity), peak \(p)")
+        maxStep = 0
+        e.a.reverse = false
+        p = run(0.2)
+        check("censor: letting go returns to live", e.a.following && near(p, 0.5), "peak \(p)")
+        check("censor: the return does not click", maxStep < 0.08, "largest step \(maxStep)")
+
+        // A backspin with slip on drops back in by itself
+        e.a.backspinRequests += 1
+        run(1.5)
+        check("slip: a backspin ends back on live", e.a.following && !e.a.halted)
+
+        // Reverse without slip: the record carries on from wherever it got to
+        e.a.slip = false
+        e.a.reverse = true
+        run(0.3)
+        e.a.reverse = false
+        p = run(0.3)
+        check("reverse without slip carries on from where it ended",
+              !e.a.following && e.a.lagSeconds > 0.45 && e.a.lagSeconds < 0.7 && near(p, 0.5), "lag \(e.a.lagSeconds)")
+        e.a.liveRequests += 1
+        run(0.1)
+
+        // Slip on the sample deck: the shadow keeps time through the loop
+        e.crossfader = 1
+        e.b.slip = true
+        run(0.1)
+        func circular(_ x: Double) -> Double {
+            let len = Double(e.b.length)
+            let r = x.truncatingRemainder(dividingBy: len)
+            let w = r < 0 ? r + len : r
+            return min(w, len - w)
+        }
+        var start = e.b.playhead
+        framesRun = 0
+        e.b.touching = true
+        run(0.05)
+        e.b.gestureAccum -= 0.05 * sr
+        run(0.3)
+        e.b.touching = false
+        run(0.1)
+        var off = circular(e.b.playhead - start - Double(framesRun))
+        check("slip: Deck B returns to where it would have been after a scratch", off < 8, "off by \(off) frames")
+        start = e.b.playhead
+        framesRun = 0
+        e.b.reverse = true
+        run(0.3)
+        let reversed = e.b.velocity
+        e.b.reverse = false
+        run(0.1)
+        off = circular(e.b.playhead - start - Double(framesRun))
+        check("censor: Deck B returns to where it would have been", reversed < -0.95 && off < 8, "off by \(off) frames")
+        e.b.slip = false
 
         // Hold at the end instead of looping
         e.b.loop = false
