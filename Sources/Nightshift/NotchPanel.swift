@@ -348,11 +348,10 @@ struct NotchRootView: View {
     }
 }
 
-/// What the collapsed island shows, split around the notch like the menu bar icon (a record, and a scratch
-/// arc beside it). Left: the record you hear, with its song's cover on the label, turning exactly as the deck
-/// turns. Right: the arc, three deep: a level meter while it plays (white on live, orange behind it), a
-/// countdown filling up while MIX waits for the delay, ❚❚ while the player is paused. Idle, a drawn island shows
-/// a dim record so it reads as Nightshift.
+/// What the collapsed island shows. While capturing: on the left the menu bar icon itself, its record turning
+/// exactly as the deck you hear turns, with the song's cover on the label; on the right a level meter (white on
+/// live, orange behind it), the countdown while MIX waits, or ❚❚ while the player is paused. Idle, a drawn island shows the icon, dim, so it
+/// reads as Nightshift.
 struct CollapsedIsland: View {
     @EnvironmentObject var model: DeckModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -368,100 +367,101 @@ struct CollapsedIsland: View {
             HStack(spacing: 0) {
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 1.0 / 30)) { _ in
                     let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)
-                    MiniRecord(tint: Skin.tint(id), cover: cover)
-                        .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
+                    IconMark(cover: cover, angle: .degrees((turns - turns.rounded(.down)) * 360))
                 }
                 .frame(width: NotchController.earWidth)
                 Spacer(minLength: notchWidth)
-                ScratchArcs(state: arcState)
-                    .frame(width: NotchController.earWidth)
+                IslandMeter(state: meterState)
+                .frame(width: NotchController.earWidth)
             }
         } else if isVirtual {
-            MiniRecord(tint: Color(white: 0.4)).opacity(0.8)
+            IconMark(cover: nil, angle: .zero).opacity(0.45)
         }
     }
 
-    private var arcState: ScratchArcs.State {
+    private var meterState: IslandMeter.State {
         if model.a.sourcePaused { return .paused }
-        if model.mixMode, let building = model.mix.building, !model.a.motorRunning {
-            return .building(max(0, min(1, 1 - building / DeckModel.mixLagSeconds)))
-        }
+        if model.mixMode, let building = model.mix.building, !model.a.motorRunning { return .building(building) }
         return .level(Double(model.masterPeak), live: model.a.following)
     }
 }
 
-/// The menu bar icon's record: a disc with a groove ring and a label, its proportions taken from the icon
-/// (radii 6.8, 4.9, 4.2 and a 1.4 spindle hole). The label shows the song's cover when there is one.
-struct MiniRecord: View {
-    let tint: Color
-    var cover: NSImage?
-
-    var body: some View {
-        let d: CGFloat = 16, unit = d / 13.6
-        ZStack {
-            Circle().fill(Color(white: 0.14))
-            Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
-            Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6).frame(width: 4.9 * 2 * unit, height: 4.9 * 2 * unit)
-            if cover == nil {
-                Capsule().fill(Color.white.opacity(0.3)).frame(width: 0.8, height: d - 2)   // A glint, so it shows turning
-            }
-            Group {
-                if let cover {
-                    Image(nsImage: cover).resizable().scaledToFill()
-                } else {
-                    Circle().fill(tint)
-                }
-            }
-            .frame(width: 4.2 * 2 * unit, height: 4.2 * 2 * unit)
-            .clipShape(Circle())
-            Circle().fill(Color.black).frame(width: 1.4 * 2 * unit, height: 1.4 * 2 * unit)
-        }
-        .frame(width: d, height: d)
-    }
-}
-
-/// The menu bar icon's scratch arc, three deep, on the island's right
-struct ScratchArcs: View {
+/// The island's right side: a level meter (white on live, orange behind it), the time until Deck A comes in while
+/// MIX waits for the delay, or ❚❚ while the player is paused
+struct IslandMeter: View {
     enum State: Equatable {
-        case level(Double, live: Bool)   // Master peak 0…1; white on live, orange behind it
-        case building(Double)            // MIX waiting: how much of the delay is there, 0…1
+        case level(Double, live: Bool)
+        case building(Double)   // Seconds to go
         case paused
     }
     let state: State
 
     var body: some View {
-        Canvas { ctx, size in
-            let c = CGPoint(x: size.width / 2 - 7, y: size.height / 2)
-            switch state {
-            case .paused:
-                for x in [-2.6, 1.0] {
-                    ctx.fill(Path(roundedRect: CGRect(x: c.x + 6 + x, y: c.y - 4.5, width: 1.8, height: 9), cornerRadius: 0.9),
-                             with: .color(Skin.offWhite.opacity(0.8)))
-                }
-            case .level(let peak, let live):
-                let color = live ? Skin.offWhite : Skin.orange
-                for i in 0..<3 {
-                    let lit = peak > [0.02, 0.25, 0.55][i]
-                    arc(ctx, c, i, trim: 1, color: color.opacity(lit ? 1 : 0.22))
-                }
-            case .building(let progress):
-                // Inner arc first; each fills from top to bottom in turn, so all three full = Deck A comes in
-                for i in 0..<3 {
-                    arc(ctx, c, i, trim: 1, color: Skin.orange.opacity(0.22))
-                    let part = min(1, max(0, progress * 3 - Double(i)))
-                    if part > 0 { arc(ctx, c, i, trim: part, color: Skin.orange) }
+        switch state {
+        case .paused:
+            HStack(spacing: 2) {
+                ForEach(0..<2, id: \.self) { _ in Capsule().fill(Skin.offWhite.opacity(0.8)).frame(width: 2, height: 9) }
+            }
+        case .building(let seconds):
+            let s = Int(seconds.rounded(.up))
+            Text(String(format: "%d:%02d", s / 60, s % 60))
+                .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Skin.orange)
+                .fixedSize()
+        case .level(let peak, let live):
+            HStack(alignment: .center, spacing: 2) {
+                ForEach(0..<3, id: \.self) { i in
+                    let level = min(1, peak * [1.0, 1.4, 0.8][i])
+                    Capsule()
+                        .fill(live ? Skin.offWhite : Skin.orange)
+                        .frame(width: 2, height: 3 + 10 * level)
                 }
             }
         }
-        .frame(height: 22)
     }
+}
 
-    /// Arc `i` (0 = innermost) of the motif: like the icon's bracket, a curve bowing right, about 70° each way
-    private func arc(_ ctx: GraphicsContext, _ c: CGPoint, _ i: Int, trim: Double, color: Color) {
-        let r = 4.5 + Double(i) * 3.2
-        let span = 62.0
-        var path = Path()
-        path.addArc(center: c, radius: r, startAngle: .degrees(-span), endAngle: .degrees(-span + 2 * span * trim), clockwise: false)
-        ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+/// The menu bar icon, drawn the same way (a record of radii 6.8, 4.9, 4.2 with a 1.4 spindle hole, and the scratch
+/// mark beside it), in light on the black island. The record turns by `angle`; a nick in its rim shows it turning,
+/// and the label carries the song's cover when there is one.
+struct IconMark: View {
+    var cover: NSImage?
+    var angle: Angle
+
+    var body: some View {
+        let unit: CGFloat = 1.15   // Icon points to island points: the record is about 15.6 pt across
+        let color = Skin.offWhite
+        HStack(spacing: 0) {
+            ZStack {
+                // The rim (6.8 down to 4.9), with a nick in it
+                Circle().strokeBorder(color, lineWidth: 1.9 * unit)
+                    .frame(width: 13.6 * unit, height: 13.6 * unit)
+                Rectangle().fill(Color.black).frame(width: 1.2, height: 2.4 * unit)
+                    .offset(y: -5.85 * unit)
+                // The label (4.2), the cover on it, and the spindle hole (1.4)
+                Group {
+                    if let cover {
+                        Image(nsImage: cover).resizable().scaledToFill()
+                    } else {
+                        color
+                    }
+                }
+                .frame(width: 8.4 * unit, height: 8.4 * unit)
+                .clipShape(Circle())
+                Circle().fill(Color.black).frame(width: 2.8 * unit, height: 2.8 * unit)
+            }
+            .rotationEffect(angle)
+            .frame(width: 13.6 * unit, height: 13.6 * unit)
+            // The scratch mark: the icon's bracket just right of the record
+            Canvas { ctx, size in
+                var path = Path()
+                let h = size.height / 2
+                path.move(to: CGPoint(x: 1, y: h - 3.6 * unit))
+                path.addQuadCurve(to: CGPoint(x: 1, y: h + 3.6 * unit), control: CGPoint(x: 1 + 1.7 * unit * 2, y: h))
+                ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.3 * unit, lineCap: .round))
+            }
+            .frame(width: 6, height: 13.6 * unit)
+            .padding(.leading, 1.5)
+        }
     }
 }

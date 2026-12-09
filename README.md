@@ -87,7 +87,7 @@ open build/Nightshift.app
 On a MacBook with a notch, the island is the notch. On any other screen Nightshift draws one: a black tab the height of the menu bar, at the top center of the primary display. Both behave the same way.
 
 - **Idle**, a real notch shows nothing extra; a drawn island shows a dim record.
-- **While capturing**, the island grows a little on each side, the two halves of the menu bar icon split around the notch: on the left the record you hear, with its song's cover on the label, turning exactly as the deck does; on the right the icon's scratch arc, three deep. The arcs are a level meter while music plays (white on live, orange behind it), fill up one by one while MIX waits for the delay (all three lit: Deck A comes in), and turn into ❚❚ while the player is paused.
+- **While capturing**, the island grows a little on each side: on the left the menu bar icon itself, its record turning exactly as the deck you hear does, with the song's cover on the label; on the right a level meter (white on live, orange behind it), the time until Deck A comes in while MIX waits, or ❚❚ while the player is paused.
 - **Hover** the island to drop the console down. It closes shortly after the pointer leaves, but never while you are touching a record or dragging a control.
 - **Pin** (top right) keeps it open. **Esc** closes it.
 - While open, the console covers the middle of the menu bar.
