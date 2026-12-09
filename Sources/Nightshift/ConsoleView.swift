@@ -62,7 +62,9 @@ struct ConsoleView: View {
                     .help("SCRATCH: Deck A plays live, Deck B is a sample deck. MIX: both decks play songs from the buffer, a little behind the player, so you can mix from one song into the next.")
                 if model.isRunning {
                     Readout(text: model.mixMode ? String(format: "DELAY %.0fs", model.mix.delay)
-                                                : String(format: "BUF %.0fs", model.buffered), color: Skin.label)
+                                                : String(format: "BUF %.0fs", model.buffered),
+                            color: model.mixMode && model.mix.delay < 15 ? Skin.orange : Skin.label)
+                        .help(model.mixMode ? "How far the deck you hear is behind the player: how long a mix can overlap before you catch up" : "Seconds of audio held for scratching")
                     Button("Stop") { model.stop() }
                         .buttonStyle(.plain)
                         .font(Skin.caption(9)).foregroundStyle(Skin.red)
@@ -178,39 +180,42 @@ struct DeckUnit: View {
             title(tint)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
                 ForEach(0..<Deck.cueCount, id: \.self) { i in
-                    CuePad(number: id == .a ? i + 1 : i + 5, lit: id == .a ? st.cues[i] : i == 0,
-                           color: Skin.cueColors[i]) { _ in }
-                        .frame(height: 25)
+                    CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i]) { clear in
+                        model.cue(id, i, clear: clear)
+                    }
+                    .frame(height: 25)
                 }
             }
             HStack(spacing: 5) {
-                ChipKey(title: "PLAY", active: id == .a, tint: Skin.green) { _ in }
-                    .help("Start or stop this deck")
+                ChipKey(title: "PLAY", active: st.motorRunning, tint: Skin.green) { if $0 { model.toggleMotor(id) } }
+                    .help("Start or stop this deck (M)")
                 if id == .a {
-                    ChipKey(title: "LIVE", active: false, tint: Skin.green) { _ in }
-                        .help("Drop the delay and jump to what the player is playing right now")
+                    ChipKey(title: "LIVE", active: st.following, tint: Skin.green) { if $0 { model.backToLive() } }
+                        .help("Drop the delay and jump to what the player is playing right now (L)")
                 } else {
-                    ChipKey(title: "NEXT", active: model.mix.nextReady, tint: tint) { _ in }
-                        .help("Jump to the start of the next song in the buffer")
+                    ChipKey(title: "NEXT", active: model.mix.nextReady, tint: tint) { if $0 { model.nextSong() } }
+                        .help("Put this deck at the start of the next song in the buffer (N)")
                 }
             }
-            DeckButton(title: "BACKSPIN", led: Skin.orange, active: false) {}
+            DeckButton(title: "BACKSPIN", led: Skin.orange, active: st.spinning) { model.backspin(id) }
                 .help("Spin the record back fast and let it die out (B)")
             HStack(spacing: 5) {
-                ChipKey(title: "SLIP", active: false, tint: tint) { _ in }
-                ChipKey(title: "REV", active: false, tint: tint) { _ in }
+                ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { if $0 { model.toggleSlip(id) } }
+                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (S)")
+                ChipKey(title: "REV", active: model.isReversing(id), tint: tint) { model.setReverse(id, $0) }
+                    .help("Hold to play backward (R)")
             }
             // Pitch with bend keys either side: hold one to nudge the deck slower or faster while you line up the beats
             HStack(alignment: .top, spacing: 4) {
-                ChipKey(title: "−", active: false, tint: tint) { _ in }
+                ChipKey(title: "−", active: false, tint: tint) { model.setBend(id, $0 ? -1 : 0) }
                     .frame(width: 19)
                     .padding(.top, 1)
-                    .help("Hold to slow down for a moment")
+                    .help("Hold to run 4% slower for a moment")
                 Knob(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint)
-                ChipKey(title: "+", active: false, tint: tint) { _ in }
+                ChipKey(title: "+", active: false, tint: tint) { model.setBend(id, $0 ? 1 : 0) }
                     .frame(width: 19)
                     .padding(.top, 1)
-                    .help("Hold to speed up for a moment")
+                    .help("Hold to run 4% faster for a moment")
             }
             .padding(.top, 2)
             Spacer(minLength: 0)
@@ -220,15 +225,20 @@ struct DeckUnit: View {
     @ViewBuilder
     private var mixReadout: some View {
         let pitch = id == .a ? model.pitchA : model.pitchB
+        let st = model.status(id)
         HStack(spacing: 6) {
-            if id == .a {
-                Readout(text: String(format: "%d:%02d LEFT", Int(model.mix.remainingA) / 60, Int(model.mix.remainingA) % 60),
-                        color: model.mix.remainingA < 30 ? Skin.orange : Skin.offWhite)
-                    .help("Time left of the song you are hearing on this deck")
+            if id == .b && model.mix.nextReady {
+                Readout(text: "NEXT READY", color: Skin.green)
+                    .help("This deck is waiting at the start of the next song. Press PLAY to bring it in.")
+            } else if let left = model.mix.remaining[id.rawValue] {
+                Readout(text: String(format: "%d:%02d LEFT", Int(left) / 60, Int(left) % 60),
+                        color: left < 30 ? Skin.orange : Skin.offWhite)
+                    .help("Time until the song on this deck ends")
+            } else if st.following {
+                Readout(text: "● LIVE", color: Skin.green)
             } else {
-                Readout(text: model.mix.nextReady ? String(format: "NEXT −%.1f s", model.mix.toNextStart) : "WAITING",
-                        color: model.mix.nextReady ? Skin.green : Skin.label)
-                    .help("The next song is in the buffer; this is how long until its first sound")
+                Readout(text: String(format: "−%d:%02d", Int(st.lag) / 60, Int(st.lag) % 60), color: Skin.label)
+                    .help("How far this deck is behind the player")
             }
             Spacer(minLength: 0)
             Readout(text: String(format: "%+.1f%%", pitch), color: pitch == 0 ? Skin.label : Skin.offWhite)

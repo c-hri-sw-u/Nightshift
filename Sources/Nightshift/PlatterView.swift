@@ -14,8 +14,12 @@ struct PlatterView: View {
     private var arc: Double {
         let st = model.status(id)
         guard model.isRunning else { return 0 }
-        // MIX (mock-up): Deck A shows how far through its song it is, Deck B waits at the next song's start
-        if model.mixMode { return id == .a ? 0.89 : 0.004 }
+        // MIX: how far through its song the deck is, when the song's start and end are both known;
+        // otherwise how far behind live it is
+        if model.mixMode {
+            if let p = model.mix.progress[id.rawValue] { return min(1, max(0, p)) }
+            return st.following ? 1 : max(0, 1 - st.lag / max(model.buffered, 1))
+        }
         if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.buffered, 1)) }
         return st.length > 0 ? min(1, st.position / st.length) : 0
     }
@@ -23,7 +27,7 @@ struct PlatterView: View {
     var body: some View {
         let tint = Skin.tint(id)
         let touching = model.isTouching(id)
-        let artwork = id == .a ? model.artwork : model.sampleArtwork
+        let artwork = model.mixMode ? model.mixArtwork[id.rawValue] : (id == .a ? model.artwork : model.sampleArtwork)
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
             let inset: CGFloat = 8
@@ -47,7 +51,7 @@ struct PlatterView: View {
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { _ in
                     let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)   // 33⅓ rpm: one turn = 1.8 s
                     RecordFace(id: id, artwork: artwork, diameter: d - inset * 2,
-                               caption: id == .a ? "LIVE" : (model.mixMode ? "NEXT" : "SAMPLE"))
+                               caption: id == .a ? "LIVE" : (model.mixMode ? "MIX" : "SAMPLE"))
                         .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
                 }
                 .padding(inset)

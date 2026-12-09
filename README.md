@@ -9,7 +9,7 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 
 ## What it does
 
-- **Deck A** is the app you capture. Left alone it plays live with no delay. Touch the record and you are scratching the last 60 seconds of what it played.
+- **Deck A** is the app you capture. Left alone it plays live with no delay. Touch the record and you are scratching the last four minutes of what it played.
 - **Deck B** is a sample deck. **Grab** copies the last 1, 2 or 4 seconds you heard on Deck A onto it, so you can scratch a phrase over the track while the track keeps playing. Its four pads keep the clips you grab, so you can switch between them; with **DRUM** on they play four built-in drums. It starts with a built-in synthesized "ahh" so there is something to scratch right away.
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
 - **Hot cues**: four on Deck A. Press an empty pad to mark the spot, press it again to jump back.
@@ -18,10 +18,26 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 - **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
 - **Reverse**: hold **REV** and the record plays backward; let go and it carries on forward from there.
 - **Slip**: with **SLIP** on, a shadow playhead keeps time underneath while you scratch, reverse or backspin, and the record drops back in where it would have been when you let go. On Deck A that usually means straight back to live. Slip plus Reverse is the classic **Censor**.
-- **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last 60 seconds and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
+- **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last four minutes and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
 - Per deck: a three-band EQ with a kill key on each band, a volume fader and a one-knob low-pass / high-pass filter. Master: echo.
 - **Album artwork** fills Deck A's record when the source is Spotify or Apple Music.
 - A thin arc around each record shows position: on Deck A how far behind live you are within the buffer, on Deck B where you are in the sample.
+
+## MIX: from one song into the next
+
+Switch **SCRATCH / MIX** (top right) to **MIX** and both decks play from Deck A's buffer, a little behind the player, so the end of one song and the start of the next are in your hands at the same time:
+
+1. Deck A drops back 60 seconds (or as far as the buffer goes). **DELAY** at the top shows how far behind the player you are; it turns orange under 15 seconds.
+2. When the player moves on to the next song, Nightshift marks where it starts. Deck B waits there (**NEXT READY**), and Deck A counts down the time left of its song (**0:24 LEFT**).
+3. Press **PLAY** on Deck B and bring it in with the crossfader, the EQ and the filter. When Deck A's song is over, Deck B carries on; for the next song the decks swap roles.
+
+Each overlap uses up as much delay as it lasts: mix for 16 seconds and the deck you end on is 16 seconds closer to the player. Quick changes (a backspin out, an echo out, a cut) use almost none; scratching back, a backspin and a slower pitch give some back. **LIVE** drops the delay altogether and jumps to what the player is doing now.
+
+In MIX each deck has hot cues, **PLAY**, **LIVE** (Deck A) or **NEXT** (Deck B, also the N key: jump to the start of the next song), **BACKSPIN**, **SLIP**, **REV**, and **PITCH** (±8%, vinyl-style: faster is also higher), with **−** / **+** either side to run 4% slower or faster while held, for nudging the beats into line. A deck can go faster than the player only until it catches up; then it plays along at normal speed. Each deck shows the cover of the song at its own position.
+
+Song changes come from Spotify and Apple Music themselves (snapped to the gap between songs when there is one). For other players a second or more of silence counts as a song change, so pausing a browser for a while also leaves a mark. Turn off the player's own crossfade, or the songs arrive already mixed.
+
+Switching back to SCRATCH puts Deck B's clip back.
 
 ## Requirements
 
@@ -163,10 +179,10 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 
 ## Known limitations
 
-- You can only scratch audio that has already played (60-second buffer); there is no access to "future" audio.
+- You can only scratch audio that has already played (four-minute buffer); there is no access to "future" audio.
 - Both decks need a captured app: Deck B's sound goes out through the same capture session, so nothing plays until you choose a source.
 - Deck B takes samples only from Deck A (or the built-in one). Putting a second app on Deck B is not supported yet.
-- Hot cues on Deck A disappear once their audio is more than 60 seconds old.
+- Hot cues on Deck A disappear once their audio is more than four minutes old.
 - Deck B has no hot cues; its pads hold clips. Clearing the clip that is on the deck brings back the built-in sample.
 - The drums go straight to the master (through the echo), at a fixed level: Deck B's fader, EQ and the crossfader do not affect them.
 - Nothing is quantized. Drum hits land when you press, a few milliseconds late: Nightshift asks the audio device for a 128-frame buffer (256 if that is refused), and the status line shows what it got and roughly how long a press takes to reach the output. Bluetooth headphones add far more than that (often 150 ms or more) and nothing in the app can remove it; use the built-in speakers or wired headphones for drumming and tight scratching.

@@ -574,7 +574,7 @@ final class Deck {
 }
 
 /// Real-time scratch engine: two decks, a crossfader, echo and a soft clipper.
-/// - Deck A is the captured app. Its audio is written into a ring buffer (60 seconds by default).
+/// - Deck A is the captured app. Its audio is written into a ring buffer (four minutes when capturing).
 /// - Deck B is a sample deck. "Grab" copies the last few seconds heard on Deck A into it.
 final class ScratchEngine {
     static let maxBlock = 8192
@@ -901,7 +901,7 @@ final class ScratchEngine {
 
     private func process(_ n: Int) {
         // 1. Write Deck A's ring buffer, unless the app is silent. A paused player sends digital silence; leaving it
-        //    out keeps the last 60 seconds of music in the buffer (and the hot cues alive) for as long as it is paused.
+        //    out keeps the last minutes of music in the buffer (and the hot cues alive) for as long as it is paused.
         var inPeak: Float = 0
         for i in 0..<n { inPeak = max(inPeak, max(abs(inL[i]), abs(inR[i]))) }
         let silent = inPeak < 1e-6

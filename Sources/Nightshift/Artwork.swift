@@ -22,6 +22,8 @@ final class ArtworkProvider {
 
     /// Called on the main thread whenever the artwork changes (nil = none)
     var onChange: ((NSImage?) -> Void)?
+    /// Called on the main thread when the player moves to another track (not for the first one seen)
+    var onTrackChange: (() -> Void)?
 
     private let queue = DispatchQueue(label: "local.nightshift.artwork", qos: .utility)
     private var timer: Timer?
@@ -60,8 +62,10 @@ final class ArtworkProvider {
                     guard let self, gen == self.generation else { return }
                     self.busy = false
                     guard let result else { return }   // Same track as before, or the player didn't answer
+                    let changed = !self.lastTrack.isEmpty
                     self.lastTrack = result.track
                     self.onChange?(result.image)
+                    if changed { self.onTrackChange?() }
                 }
             }
         }
