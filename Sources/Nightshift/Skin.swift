@@ -170,8 +170,9 @@ final class FaderInputView: NSView {
         if !event.hasPreciseScrollingDeltas { dx *= 8; dy *= 8 }
         // Normalize to the direction the fingers actually moved, regardless of the natural-scrolling setting
         if !event.isDirectionInvertedFromDevice { dx = -dx; dy = -dy }
-        // Fingers right pushes a horizontal fader right; fingers up pushes a vertical one up
-        let points = relative ? dx - dy : (vertical ? -dy : dx)
+        // Fingers right pushes a horizontal fader right (or fingers up, for a mouse wheel or an up-and-down swipe);
+        // fingers up pushes a vertical one up
+        let points = relative ? dx - dy : (vertical ? -dy : (abs(dx) >= abs(dy) ? dx : -dy))
         if points != 0 { onNudge?(points / Double(trackLength)) }
     }
 }
@@ -653,6 +654,8 @@ struct Crossfader: View {
     /// Where a held cut key has thrown the cap, if one is held
     var held: Double?
 
+    @Environment(\.isSnapshot) private var isSnapshot
+
     var body: some View {
         GeometryReader { geo in
             let capW: CGFloat = 18
@@ -666,17 +669,18 @@ struct Crossfader: View {
                     .offset(x: travel * (held ?? value))
             }
             .frame(height: geo.size.height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { g in
-                        value = min(1, max(0, Double((g.location.x - capW / 2) / travel)))
-                    }
-            )
-            .simultaneousGesture(TapGesture(count: 2).onEnded { value = 0.5 })
+            // Like the other faders: click or drag to set, two-finger scroll to slide, double-click to centre
+            .overlay {
+                if !isSnapshot {
+                    FaderInput(vertical: false, inset: capW / 2,
+                               onSet: { value = $0 },
+                               onNudge: { value = min(1, max(0, value + $0)) },
+                               onReset: { value = 0.5 })
+                }
+            }
         }
         .frame(height: 26)
-        .help("Crossfader: A on the left, B on the right. Double-click to center.")
+        .help("Crossfader: A on the left, B on the right. Drag, or slide two fingers on the trackpad over it. Double-click or Option-click to centre.")
     }
 }
 
