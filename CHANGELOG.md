@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.2.0
+
+The first release: signed with a Developer ID and notarized, as a DMG and a zip.
+
+### MIX mode (the default)
+- Both decks play from the buffer, a minute behind the player, taking turns: A plays one song, B waits at the start of the next, and so on. Each deck stops at the end of its own song.
+- **Auto hand-off** (on by default, in the mode menu): when a song ends without a mix, the deck waiting at the next one starts by itself, and the crossfader glides over.
+- At the start, Deck A waits silently until the delay has built up, and starts exactly on time. LIVE skips the wait; PLAY starts at once with the delay there is.
+- The wait: a needle drop and quiet vinyl crackle, "Listening for the beat" until the song's tempo is found (about 6 seconds), then a **warm-up beat** at that tempo, level-matched to how loud the song sounds where Deck A comes in, that carries on under the song for two bars after the drop.
+- **BPM** for each deck, worked out in the background, shown at the deck's pitch; click it for ×2 or ÷2.
+- **Loops** on the beat (O, with ÷2 and ×2), **SYNC** (Y) to match tempo and line up the beats, pitch bend keys (− / +), centre detents on the knobs.
+- **Waveforms** of both decks in the mixer, with beat ticks and the loop shaded.
+- Echo time in beats when the tempo is known.
+
+### SCRATCH mode
+- The keys beside each record sit in the same rows as in MIX.
+- **Drum machine** on Deck B (DRUM): LOOP records a bar on the nearest sixteenth and plays it round, adding what you hit; ROLL repeats the last pad; BEAT plays a basic beat; TUNE sets the drums' pitch; the drum just hit can be scratched on the platter. It follows Deck A's tempo. The pads now go through Deck B's channel (fader, EQ, filter, crossfader).
+- Deck A's BPM is shown here too, and its PITCH, turned up while behind live, catches up and then returns to 0.
+
+### Everywhere
+- Keyboard: W / S and ↑ / ↓ ride the channel faders (held: a step; twice: all the way; both: unity; Shift: move the fader); Slip moved to E. A **shortcuts card** (? or the mode menu) lists every key.
+- The crossfader takes a two-finger scroll.
+- The collapsed island shows the menu bar icon's record, with the song's cover, turning with the deck you hear, and on the right the level, the countdown while MIX waits, or ❚❚ while the player is paused.
+- Many fixes: the song shown on each deck, the order decks take songs in, stopping at the end of a song, waveforms with a quiet player.
+
+### Notes
+- The bundle identifier is now `com.chriswu.nightshift`. macOS treats it as a new app: allow audio recording (and, for the artwork, Spotify / Music control) once more, and settings such as Auto hand-off start from their defaults.
+
+## 0.1
+
+The prototype: Deck A live, Deck B a sample deck, Grab, hot cues, slip, reverse, backspin, EQ with kills, filter, echo, the notch island.

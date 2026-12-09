@@ -25,7 +25,7 @@ final class ArtworkProvider {
     /// Called on the main thread when the player moves to another track (not for the first one seen)
     var onTrackChange: (() -> Void)?
 
-    private let queue = DispatchQueue(label: "local.nightshift.artwork", qos: .utility)
+    private let queue = DispatchQueue(label: "com.chriswu.nightshift.artwork", qos: .utility)
     private var timer: Timer?
     private var generation = 0
     private var busy = false

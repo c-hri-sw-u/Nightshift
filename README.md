@@ -1,4 +1,4 @@
-# Nightshift (prototype v0.2)
+# Nightshift (v0.2.0)
 
 A pair of turntables that drops out of the MacBook notch (or, on a Mac without one, out of a small island drawn at the top of the screen) and lets you scratch whatever is playing: Spotify, Apple Music, YouTube in a browser, anything.
 No switching players and no virtual sound card: Nightshift uses a macOS Core Audio process tap to capture one app's audio directly, mutes the original, and plays it back itself.
@@ -66,7 +66,13 @@ Switching back to SCRATCH puts Deck B's clip back.
 - macOS 14.2 or later
 - Xcode 15.2 or later (or the matching Command Line Tools); the code uses `CATapDescription` from the macOS 14.2 SDK
 
+## Installing
+
+Download `Nightshift-<version>.dmg` (or the `.zip`) from the repository's **Releases**, open it and drag Nightshift into Applications. Releases are signed with a Developer ID and notarized by Apple, so they open without warnings.
+
 ## Running
+
+From a release: open Nightshift from Applications. From source:
 
 ```bash
 cd ~/Documents/GitHub/Nightshift
@@ -80,7 +86,7 @@ open build/Nightshift.app
 4. The first time, macOS asks for permission to record system audio. Click Allow. If no prompt appears or there is no sound, go to **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, then pick the app again.
 5. If the source is Spotify or Apple Music, macOS also asks once whether Nightshift may control that app. That is only used to read the current track's artwork for the record label; decline it and everything else still works, with a plain label.
 
-> Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back.
+> Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back. Releases keep the same Developer ID signature, so their permissions carry over from one version to the next.
 
 ## The island
 

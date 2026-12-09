@@ -36,7 +36,7 @@ final class TapSession {
         do {
             let outputUID = try CA.defaultOutputDeviceUID()
             output = outputUID
-            let aggregateUID = "local.nightshift.aggregate.\(UUID().uuidString)"
+            let aggregateUID = "com.chriswu.nightshift.aggregate.\(UUID().uuidString)"
             let dict: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Nightshift",
                 kAudioAggregateDeviceUIDKey: aggregateUID,

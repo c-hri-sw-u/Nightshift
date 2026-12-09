@@ -2,27 +2,27 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key>
-    <string>local.nightshift.prototype</string>
-    <key>CFBundleName</key>
-    <string>Nightshift</string>
-    <key>CFBundleDisplayName</key>
-    <string>Nightshift</string>
-    <key>CFBundleExecutable</key>
-    <string>Nightshift</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>0.1</string>
-    <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>14.2</string>
-    <key>LSUIElement</key>
-    <true/>
-    <key>NSAppleEventsUsageDescription</key>
-    <string>Nightshift asks the music player you capture which track is playing, so it can show the album artwork on the record.</string>
-    <key>NSAudioCaptureUsageDescription</key>
-    <string>Nightshift needs to record the audio of the app you select so you can scratch it.</string>
+	<key>CFBundleDisplayName</key>
+	<string>Nightshift</string>
+	<key>CFBundleExecutable</key>
+	<string>Nightshift</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.chriswu.nightshift</string>
+	<key>CFBundleName</key>
+	<string>Nightshift</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.2.0</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.2</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Nightshift asks the music player you capture which track is playing, so it can show the album artwork on the record.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Nightshift needs to record the audio of the app you select so you can scratch it.</string>
 </dict>
 </plist>
