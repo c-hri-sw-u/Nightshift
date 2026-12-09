@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3C3C3C"/><stop offset="1" stop-color="#222222"/></linearGradient><linearGradient id="label" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#333333"/><stop offset="1" stop-color="#212121"/></linearGradient></defs>
+<rect width="1024" height="1024" fill="url(#body)"/>
+
+<circle cx="512.0" cy="512.0" r="415.0" fill="#0D0D0D"/>
+
+<circle cx="512.0" cy="512.0" r="395.0" fill="#131313"/>
+<circle cx="512.0" cy="512.0" r="228.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="234.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="241.6" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="248.4" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="255.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="262.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="268.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="275.6" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="282.4" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="289.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="296.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="302.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="309.6" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="316.4" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="323.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="330.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="336.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="343.6" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="350.4" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="357.2" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="364.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="370.8" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="377.6" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+<circle cx="512.0" cy="512.0" r="384.4" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>
+
+<circle cx="512.0" cy="512.0" r="158.0" fill="url(#label)"/>
+<circle cx="512.0" cy="512.0" r="156.0" fill="none" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2.5"/>
+
+<path d="M 512.0 116.0 A 396.0 396.0 0 1 1 366.2 880.2" fill="none" stroke="#E6E3DB" stroke-width="20.0" stroke-linecap="round"/>
+
+<circle cx="429.8" cy="559.4" r="13.7" fill="#FF6B3D"/>
+
+<circle cx="512.0" cy="512.0" r="12.4" fill="#E6E3DB"/>
+
+</svg>
