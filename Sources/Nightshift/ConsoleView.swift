@@ -570,11 +570,10 @@ struct WaveformView: View {
         }
         // A faint centre line, so the lane reads as a lane without a box around it
         ctx.fill(Path(CGRect(x: rect.minX, y: mid - 0.25, width: rect.width, height: 0.5)), with: .color(tint.opacity(0.18)))
-        let peaks = model.wavePeaks
+        let (peaks, bin) = model.wavePeaks(for: lane)
         guard !peaks.isEmpty else { return }
         let reference = Double(model.waveReference(lane))
         let sr = model.sampleRate
-        let bin = Double(model.waveBinFrames)
         let pxPerSec = Double(rect.width) / span
         let framesPerPx = sr * lane.speed / pxPerSec
         let centre = Double(rect.midX)

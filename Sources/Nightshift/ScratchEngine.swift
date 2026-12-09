@@ -310,9 +310,11 @@ final class Deck {
 
     /// Render one block of this deck (pre-fader). Real-time thread: no allocation, no locks.
     /// `written` is how many frames the engine added to the live ring for this block: `n`, or 0 while the source is silent.
+    /// `extra`: mono audio added to the deck's output before its filter and EQ (Deck B's drum pads), if any
     fileprivate func render(frames n: Int, written: Int,
                             inL: UnsafeMutablePointer<Float>, inR: UnsafeMutablePointer<Float>,
-                            outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
+                            outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>,
+                            extra: UnsafeMutablePointer<Float>? = nil) {
         let isLive = readsRing
         if pendingSlot >= 0 && swapGain <= 0 {
             // Faded out: change clips. A slot that was emptied in the meantime falls back to the built-in sample.
@@ -568,6 +570,7 @@ final class Deck {
                 swapGain = min(1, swapGain + swapStep)
             }
             if swapGain < 1 { l *= swapGain; r *= swapGain }
+            if let extra { l += extra[i]; r += extra[i] }
 
             (l, r) = bq.process(l, r)
             (l, r) = low.process(l, r, kill: kLow, step: killStep)
@@ -699,7 +702,18 @@ final class ScratchEngine {
     private let voiceDrum: UnsafeMutablePointer<Int>        // Per voice: which drum, -1 = free
     private let voicePos: UnsafeMutablePointer<Int>         // Frames played; negative = starts that far into the block
     private let voiceGain: UnsafeMutablePointer<Float>
-    private let drumMix: UnsafeMutablePointer<Float>
+    private let voiceOnB: UnsafeMutablePointer<Bool>        // Per voice: a pad hit (Deck B's channel) or the warm-up beat (master)
+    private let drumMix: UnsafeMutablePointer<Float>        // The warm-up beat, straight to the master
+    private let drumMixB: UnsafeMutablePointer<Float>       // The drum pads, through Deck B's channel
+
+    /// What Deck B's channel has put out lately, one peak per 1/150 s (after its fader), newest at
+    /// `historyCount - 1`: the mixer draws Deck B's lane from it when B plays a clip or the drums (audio → UI)
+    static let historyBins = 1200
+    let historyBinFrames: Int
+    let history: UnsafeMutablePointer<Float>
+    private(set) var historyCount = 0
+    private var historyPeak: Float = 0
+    private var historyFill = 0
 
     // MARK: Audio-thread internal state
     private var seenGrab = 0
@@ -739,6 +753,10 @@ final class ScratchEngine {
         drumCap = Int(sampleRate * 0.7)
         drums = alloc(drumCap * Self.drumCount)
         drumMix = alloc(Self.maxBlock)
+        drumMixB = alloc(Self.maxBlock)
+        voiceOnB = .allocate(capacity: Self.drumVoices); voiceOnB.initialize(repeating: false, count: Self.drumVoices)
+        historyBinFrames = max(1, Int(sampleRate / 150))
+        history = alloc(Self.historyBins)
         drumLength = .allocate(capacity: Self.drumCount); drumLength.initialize(repeating: 0, count: Self.drumCount)
         voiceDrum = .allocate(capacity: Self.drumVoices); voiceDrum.initialize(repeating: -1, count: Self.drumVoices)
         voicePos = .allocate(capacity: Self.drumVoices); voicePos.initialize(repeating: 0, count: Self.drumVoices)
@@ -748,8 +766,8 @@ final class ScratchEngine {
     }
 
     deinit {
-        for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR, drums, drumMix] { p.deallocate() }
-        drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate(); voiceGain.deallocate()
+        for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR, drums, drumMix, drumMixB, history] { p.deallocate() }
+        drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate(); voiceGain.deallocate(); voiceOnB.deallocate()
         gapEnd.deallocate(); gapLength.deallocate()
     }
 
@@ -848,7 +866,8 @@ final class ScratchEngine {
 
     /// Start a drum on a free voice, or on the one that is furthest along if all are busy
     /// `offset`: how many frames into the coming block it starts, for hits placed on the sample
-    private func hit(drum: Int, offset: Int = 0, gain: Float = 1) {
+    /// `onB`: a pad hit, played through Deck B's channel (its fader, EQ, filter and the crossfader)
+    private func hit(drum: Int, offset: Int = 0, gain: Float = 1, onB: Bool = false) {
         var voice = 0, furthest = Int.min
         for v in 0..<Self.drumVoices {
             if voiceDrum[v] < 0 { voice = v; break }
@@ -857,6 +876,7 @@ final class ScratchEngine {
         voiceDrum[voice] = drum
         voicePos[voice] = -offset
         voiceGain[voice] = gain
+        voiceOnB[voice] = onB
     }
 
     /// The warm-up beat's 16th note `step` (0 = the step Deck A starts on; negative before it), of a groove that
@@ -899,11 +919,15 @@ final class ScratchEngine {
         return sqrt(sum / Float(max(1, 4 * beat)))
     }
 
-    /// Sum the sounding drums into `drumMix`. Returns false when there are none.
-    private func renderDrums(_ n: Int) -> Bool {
-        var active = 0
+    /// Sum the sounding drums into `drumMix` (the warm-up beat) and `drumMixB` (the pads). Returns whether
+    /// each has any.
+    private func renderDrums(_ n: Int) -> (master: Bool, b: Bool) {
+        var active = 0, master = false, onB = false
         for v in 0..<Self.drumVoices where voiceDrum[v] >= 0 {
-            if active == 0 { memset(drumMix, 0, n * MemoryLayout<Float>.size) }
+            let toB = voiceOnB[v]
+            if toB && !onB { memset(drumMixB, 0, n * MemoryLayout<Float>.size); onB = true }
+            if !toB && !master { memset(drumMix, 0, n * MemoryLayout<Float>.size); master = true }
+            let bus = toB ? drumMixB : drumMix
             active += 1
             let d = voiceDrum[v]
             let src = drums + d * drumCap
@@ -911,12 +935,12 @@ final class ScratchEngine {
             let g = Self.drumGain * voiceGain[v]
             let start = max(0, -pos)
             let end = min(n, drumLength[d] - pos)
-            if start < end { for i in start..<end { drumMix[i] += src[pos + i] * g } }
+            if start < end { for i in start..<end { bus[i] += src[pos + i] * g } }
             voicePos[v] = pos + n
             if pos + n >= drumLength[d] { voiceDrum[v] = -1 }
         }
         activeDrums = active
-        return active > 0
+        return (master, onB)
     }
 
     /// Four drum-machine sounds made from sines, square waves and noise: kick, snare, closed hi-hat, clap.
@@ -1159,7 +1183,7 @@ final class ScratchEngine {
             if b.cueTrigger[c] != b.seenTrigger[c] {
                 b.seenTrigger[c] = b.cueTrigger[c]
                 if drumMode {
-                    hit(drum: c)
+                    hit(drum: c, onB: true)
                 } else if b.slotLength[slot] >= 16 {
                     b.request(slot: slot)
                 } else {
@@ -1178,13 +1202,25 @@ final class ScratchEngine {
             grab(into: target)
         }
 
-        // 4. Decks
+        // 4. Decks (the drum pads go through Deck B's channel)
+        let drumsOn = renderDrums(n)
         a.render(frames: n, written: written, inL: inL, inR: inR, outL: aL, outR: aR)
         if a.songEnds != seenEnds.0 {
             seenEnds.0 = a.songEnds
             if inMix && b.handoff && !b.motorRunning { b.takeOver() }   // B starts in this very block
         }
-        b.render(frames: n, written: inMix ? written : 0, inL: inL, inR: inR, outL: bL, outR: bR)
+        b.render(frames: n, written: inMix ? written : 0, inL: inL, inR: inR, outL: bL, outR: bR,
+                 extra: drumsOn.b ? drumMixB : nil)
+        let bGain = max(0, b.gain)
+        for i in 0..<n {
+            historyPeak = max(historyPeak, max(abs(bL[i]), abs(bR[i])) * bGain)
+            historyFill += 1
+            if historyFill == historyBinFrames {
+                history[historyCount % Self.historyBins] = historyPeak
+                historyCount += 1
+                historyPeak = 0; historyFill = 0
+            }
+        }
         if b.songEnds != seenEnds.1 {
             seenEnds.1 = b.songEnds
             if inMix && a.handoff && !a.motorRunning { a.takeOver() }   // A starts with the next block
@@ -1217,7 +1253,6 @@ final class ScratchEngine {
         let wet = max(0, min(1, echoMix))
         let master = masterGain
         var pk: Float = 0
-        let drumsOn = renderDrums(n)
 
         // 6. Mix, echo, soft clip
         for i in 0..<n {
@@ -1225,7 +1260,7 @@ final class ScratchEngine {
             gB += (tB - gB) * k
             var l = aL[i] * gA + bL[i] * gB
             var r = aR[i] * gA + bR[i] * gB
-            if drumsOn { l += drumMix[i]; r += drumMix[i] }
+            if drumsOn.master { l += drumMix[i]; r += drumMix[i] }
 
             var rd = echoW - delay
             if rd < 0 { rd += echoCap }

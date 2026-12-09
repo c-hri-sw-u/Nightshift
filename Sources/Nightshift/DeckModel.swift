@@ -586,10 +586,18 @@ final class DeckModel: ObservableObject {
         var hasSong: Bool
         var grid: (origin: Double, period: Double)?
         var loop: (start: Double, length: Double)?
+        /// Deck B playing a clip or the drums: what its channel has put out lately, with "now" under the playhead
+        var history = false
     }
 
     func waveLane(_ id: DeckID) -> WaveLane? {
-        guard let e = engine, let d = deck(id), d.readsRing || id == .a else { return nil }
+        guard let e = engine, let d = deck(id) else { return nil }
+        if !d.readsRing && id == .b {
+            let now = Double(e.historyCount * e.historyBinFrames)
+            return WaveLane(position: now, speed: 1,
+                            oldest: max(0, now - Double((ScratchEngine.historyBins - 1) * e.historyBinFrames)), newest: now,
+                            hasSong: true, grid: nil, loop: nil, history: true)
+        }
         let k = id.rawValue
         let pitch = mixMode ? (k == 0 ? pitchA : pitchB) + bendPercent[k] : 0
         let written = Double(e.a.writeIndex)
@@ -600,9 +608,17 @@ final class DeckModel: ObservableObject {
     }
     var sampleRate: Double { engine?.sampleRate ?? 48_000 }
 
+    /// The peaks a lane is drawn from, and the frames in each
+    func wavePeaks(for lane: WaveLane) -> (peaks: [Float], bin: Double) {
+        guard lane.history, let e = engine else { return (wavePeaks, Double(waveBinFrames)) }
+        return (Array(UnsafeBufferPointer(start: e.history, count: ScratchEngine.historyBins)), Double(e.historyBinFrames))
+    }
+
     /// The loudest peak within 15 seconds either side of a lane's playhead: the waveform is drawn relative to it, so
     /// a player turned down (its own volume comes before the tap) still draws a full-height waveform, as DJ software does
     func waveReference(_ lane: WaveLane) -> Float {
+        // Deck B's clips and drums: drawn on the same scale as Deck A's song, so its fader shows
+        if lane.history { return waveLane(.a).map { waveReference($0) } ?? 1 }
         guard !wavePeaks.isEmpty else { return 1 }
         let bin = Double(waveBinFrames), reach = 15 * sampleRate
         let lo = max(lane.oldest, lane.position - reach), hi = min(lane.newest, lane.position + reach)

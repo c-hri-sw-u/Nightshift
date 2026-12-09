@@ -285,8 +285,8 @@ enum SelfTest {
         check("changing clips does not click", maxStep < 0.08, "largest step \(maxStep)")
         // Drum mode: a pad sounds at once, on its own, and leaves the deck and the stored clips alone
         e.drumMode = true
-        e.b.cutHeld = true
-        run(0.3, amplitude: 0)
+        e.b.motorOn = false   // The clip stopped, so only the drums sound
+        run(1.5, amplitude: 0)
         e.b.cueTrigger[3] += 1
         p = run(0.001, amplitude: 0)
         check("a pad plays its drum within one block", p > 0.05 && e.activeDrums == 1 && e.b.loadedSlot == 1, "peak \(p)")
@@ -298,7 +298,27 @@ enum SelfTest {
         check("more hits than voices steal the oldest", e.activeDrums == ScratchEngine.drumVoices, "\(e.activeDrums) voices")
         p = run(1.0, amplitude: 0)
         check("drums ring out to silence", e.activeDrums == 0 && p < 0.001, "peak \(p)")
-        e.b.cutHeld = false
+        // The pads go through Deck B's channel: its fader and the crossfader
+        let historyBefore = e.historyCount
+        e.b.cueTrigger[0] += 1
+        p = run(0.2, amplitude: 0)
+        let drawn = (0..<ScratchEngine.historyBins).map { e.history[$0] }.max() ?? 0
+        check("a pad hit shows in Deck B's lane of the mixer", e.historyCount > historyBefore && drawn > 0.05, "peak \(drawn)")
+        e.b.gain = 0
+        run(0.05, amplitude: 0)
+        e.b.cueTrigger[0] += 1
+        p = run(0.2, amplitude: 0)
+        check("Deck B's fader down: the pads are silent", p < 0.001, "peak \(p)")
+        e.b.gain = 1
+        let fader = e.crossfader
+        e.crossfader = 0
+        run(0.05, amplitude: 0)
+        e.b.cueTrigger[0] += 1
+        p = run(0.2, amplitude: 0)
+        check("crossfader all the way to A: the pads are silent", p < 0.001, "peak \(p)")
+        e.crossfader = fader
+        run(0.6, amplitude: 0)
+        e.b.motorOn = true
         e.b.cueTrigger[1] += 1
         e.b.cueClear[0] += 1
         run(0.3)

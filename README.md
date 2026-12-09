@@ -12,7 +12,7 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 Nightshift has two modes, picked from the menu at the top right: **MIX** (where it starts), for going from one song into the next, and **SCRATCH**, with Deck A live and Deck B a sample deck. SCRATCH first:
 
 - **Deck A** is the app you capture. Left alone it plays live with no delay. Touch the record and you are scratching the last four minutes of what it played.
-- **Deck B** is a sample deck. **Grab** copies the last 1, 2 or 4 seconds you heard on Deck A onto it, so you can scratch a phrase over the track while the track keeps playing. Its four pads keep the clips you grab, so you can switch between them; with **DRUM** on they play four built-in drums. It starts with a built-in synthesized "ahh" so there is something to scratch right away.
+- **Deck B** is a sample deck. **Grab** copies the last 1, 2 or 4 seconds you heard on Deck A onto it, so you can scratch a phrase over the track while the track keeps playing. Its four pads keep the clips you grab, so you can switch between them; with **DRUM** on they play four built-in drums, through Deck B's channel like its clips (its fader, EQ, filter and the crossfader), and the mixer's Deck B lane shows what B has just played. It starts with a built-in synthesized "ahh" so there is something to scratch right away.
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
 - **Hot cues**: four on Deck A. Press an empty pad to mark the spot, press it again to jump back.
 - **Clips**: Deck B's four pads. Each Grab goes into the next empty pad and onto the deck; once all four are full it replaces the clip that is on the deck. Press a filled pad to put its clip on the deck (press the one already on it to restart it), press an empty pad to grab into that pad. The pad on the deck glows brightly, the other filled ones dimly.
@@ -208,7 +208,6 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - Deck B takes samples only from Deck A (or the built-in one). Putting a second app on Deck B is not supported yet.
 - Hot cues on Deck A disappear once their audio is more than four minutes old.
 - Deck B has no hot cues; its pads hold clips. Clearing the clip that is on the deck brings back the built-in sample.
-- The drums go straight to the master (through the echo), at a fixed level: Deck B's fader, EQ and the crossfader do not affect them.
 - Nothing is quantized. Drum hits land when you press, a few milliseconds late: Nightshift asks the audio device for a 128-frame buffer (256 if that is refused), and the status line shows what it got and roughly how long a press takes to reach the output. Bluetooth headphones add far more than that (often 150 ms or more) and nothing in the app can remove it; use the built-in speakers or wired headphones for drumming and tight scratching.
 - Tap to Click on the trackpad is delayed by macOS itself, which waits to see whether a tap is a double tap or a drag. A physical click or the keyboard is immediate.
 - Slip does not cover hot cues or stopping the motor: a cue jump is a new position, and a stopped record has no place to return to.
