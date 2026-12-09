@@ -108,6 +108,11 @@ final class DeckModel: ObservableObject {
     /// and the deck that is ahead: the one playing, or the further on of two playing
     private var hasSong = [true, false]
     private var parkedAt: [Double?] = [nil, nil]
+    /// MIX: where each deck's own song starts (−∞: the song before the first marker; nil: not known yet). A deck
+    /// stops at the next marker after this, whatever it does in between (slip, scratch, pitch), and shows this song.
+    private var songStart: [Double?] = [nil, nil]
+    /// MIX: the song a deck had when it stopped at its end, so the next one after it is still known
+    private var endedSong: [Double?] = [nil, nil]
     private var seenSongEnds = [0, 0]
     private var leader = 0
     private var seenHandoffs = [0, 0]
@@ -301,6 +306,8 @@ final class DeckModel: ObservableObject {
     private func resetMix(_ e: ScratchEngine?) {
         hasSong = [true, false]
         parkedAt = [nil, nil]
+        songStart = [nil, nil]
+        endedSong = [nil, nil]
         leader = 0
         seenSongEnds = [e?.a.songEnds ?? 0, e?.b.songEnds ?? 0]
         seenHandoffs = [e?.a.handoffs ?? 0, e?.b.handoffs ?? 0]
@@ -554,14 +561,15 @@ final class DeckModel: ObservableObject {
         guard mixMode, let e = engine else { return }
         let decks = [e.a, e.b], idle = 1 - leader
         guard !decks[idle].motorRunning else { return }
-        let from = position(decks[leader])
-        guard let target = markers.first(where: { $0 > from + 0.25 * e.sampleRate }) else { return }
+        let from = songStart[leader] ?? endedSong[leader] ?? songStartAt(position(decks[leader]))
+        guard let target = markers.first(where: { $0 > from }) else { return }
         park(decks[idle], idle, at: target)
     }
 
     private func park(_ d: Deck, _ index: Int, at marker: Double) {
         hasSong[index] = true
         parkedAt[index] = marker
+        songStart[index] = marker
         d.seekTarget = marker - 0.02 * d.sampleRate
         d.seekRequests += 1
     }
@@ -600,6 +608,17 @@ final class DeckModel: ObservableObject {
         return true
     }
 
+    /// Where the song at a position in the buffer starts (−∞ before the first marker)
+    private func songStartAt(_ position: Double) -> Double {
+        markers.last(where: { $0 <= position + 0.1 * sampleRate }) ?? -.infinity
+    }
+
+    /// The song that starts at `start`, as far as it is known
+    private func song(startingAt start: Double) -> Song? {
+        if let first = markers.first, start >= first { return markerArt[start] }
+        return markers.isEmpty ? (baseArt ?? Song(art: artwork, title: title)) : baseArt
+    }
+
     /// The song playing at a position in the buffer, as far as it is known
     private func song(at position: Double) -> Song? {
         // A little tolerance: a parked deck waits just before the song's first sound
@@ -627,14 +646,20 @@ final class DeckModel: ObservableObject {
         }
         let sr = e.sampleRate
         let decks = [e.a, e.b]
-        // A deck that stopped at the end of its song has none any more; a playing deck has one
+        // A deck that stopped at the end of its song has none any more; a playing deck has one. A deck's song is
+        // the one it was given (parked at), or the one where it started; one locked to live has the live one.
         for k in 0..<2 {
             if decks[k].songEnds != seenSongEnds[k] {
                 seenSongEnds[k] = decks[k].songEnds
                 hasSong[k] = false
                 parkedAt[k] = nil
+                endedSong[k] = songStart[k]
+                songStart[k] = nil
             }
             if decks[k].motorRunning { hasSong[k] = true; parkedAt[k] = nil }
+            if hasSong[k] { endedSong[k] = nil }
+            if hasSong[k] && (songStart[k] == nil || decks[k].following) { songStart[k] = songStartAt(position(decks[k])) }
+            if !hasSong[k] { songStart[k] = nil }
         }
         // A deck that started by itself at the other's song end: it is PLAYing now, and the crossfader follows it
         for k in 0..<2 where decks[k].handoffs != seenHandoffs[k] {
@@ -642,43 +667,47 @@ final class DeckModel: ObservableObject {
             decks[k].motorOn = true
             let old = crossfader
             if k == 1 ? old < 0.5 : old > 0.5 { glideCrossfader(to: 1 - old) }
-            if let title = song(at: position(decks[k]))?.title { status = "Deck \(k == 0 ? "A" : "B") took over: \(title)" }
+            if let start = songStart[k], let title = song(startingAt: start)?.title {
+                status = "Deck \(k == 0 ? "A" : "B") took over: \(title)"
+            }
         }
         // The deck ahead: the one playing, or the further on of two playing (A when neither plays)
         let playingIdx = (0..<2).filter { decks[$0].motorRunning && hasSong[$0] }
         if playingIdx.count == 1 { leader = playingIdx[0] }
-        if playingIdx.count == 2 { leader = position(decks[0]) >= position(decks[1]) ? 0 : 1 }
+        if playingIdx.count == 2 { leader = (songStart[0] ?? 0, position(decks[0])) >= (songStart[1] ?? 0, position(decks[1])) ? 0 : 1 }
         let idle = 1 - leader
-        let lead = position(decks[leader])
-        let leadSongStart = markers.last(where: { $0 <= lead + 0.05 * sr }) ?? -.infinity
+        let leadSong = songStart[leader] ?? endedSong[leader] ?? songStartAt(position(decks[leader]))
         // The decks take turns, one song each: the other deck waits at the start of the song after the one ahead
         if !decks[idle].motorRunning {
-            // Parked at a song the one ahead has gone into anyway (LIVE, or moved there): not next any more.
-            // The one ahead stopping right at that song's start (its own end) doesn't count.
-            if let at = parkedAt[idle], at + 0.1 * sr < lead {
+            // Parked at the song the one ahead has (LIVE, or moved there), or an earlier one: not next any more
+            if let at = parkedAt[idle], at <= leadSong {
                 hasSong[idle] = false
                 parkedAt[idle] = nil
+                songStart[idle] = nil
             }
-            // Stopped partway through a song before the one ahead (stopped by hand after a mix): done with it
-            if hasSong[idle], parkedAt[idle] == nil, position(decks[idle]) < leadSongStart - 0.05 * sr {
+            // Stopped partway through a song before the one ahead's (stopped by hand after a mix): done with it
+            if hasSong[idle], parkedAt[idle] == nil, let own = songStart[idle], own < leadSong {
                 hasSong[idle] = false
+                songStart[idle] = nil
             }
-            if !hasSong[idle], let next = markers.first(where: { $0 > lead + 0.25 * sr }) {
+            if !hasSong[idle], let next = markers.first(where: { $0 > leadSong }) {
                 park(decks[idle], idle, at: next)
             }
         }
         // Each deck stops at the end of its own song, so a song never plays on into the next one; if the other
         // deck is waiting at the next song, it starts that same moment (the hand-off)
+        var ends: [Double?] = [nil, nil]
         for k in 0..<2 {
             let d = decks[k]
-            let stop = hasSong[k] ? markers.first(where: { $0 > position(d) + 0.05 * sr }) ?? .infinity : .infinity
+            if hasSong[k], let start = songStart[k] { ends[k] = markers.first(where: { $0 > start }) }
+            let stop = ends[k] ?? .infinity
             if d.stopAt != stop { d.stopAt = stop }
             let ready = !d.motorRunning && parkedAt[k].map { abs(position(d) - $0) < 0.5 * sr } == true
             if d.handoff != (ready && autoHandoff) { d.handoff = ready && autoHandoff }
         }
 
-        var songs = decks.map { song(at: position($0)) }
-        for k in 0..<2 where !hasSong[k] { songs[k] = nil }   // A deck without a song shows nothing
+        // Each deck shows its own song; one without a song shows nothing
+        let songs = (0..<2).map { k in hasSong[k] ? songStart[k].flatMap { song(startingAt: $0) } : nil }
         let covers = songs.map { $0?.art }, titles = songs.map { $0?.title }
         if covers[0] !== mixArtwork[0] || covers[1] !== mixArtwork[1] { mixArtwork = covers }
         if titles != mixTitles { mixTitles = titles }
@@ -687,10 +716,10 @@ final class DeckModel: ObservableObject {
             info.empty[k] = !hasSong[k]
             guard hasSong[k] else { continue }
             let at = position(d)
-            let next = markers.first { $0 > at + 0.05 * sr }
-            let previous = markers.last { $0 <= at + 0.05 * sr }
-            if let next { info.remaining[k] = ((next - at) / sr).rounded(.down) }
-            if let next, let previous, next > previous { info.progress[k] = (at - previous) / (next - previous) }
+            if let end = ends[k] { info.remaining[k] = (max(0, end - at) / sr).rounded(.down) }
+            if let end = ends[k], let start = songStart[k], start.isFinite, end > start {
+                info.progress[k] = (at - start) / (end - start)
+            }
             if let parked = parkedAt[k], !d.motorRunning, abs(at - parked) < 0.5 * sr { info.nextReady[k] = true }
         }
         // The delay that counts is that of the deck you hear: the playing one closest to live

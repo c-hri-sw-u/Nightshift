@@ -491,6 +491,35 @@ enum SelfTest {
             m.stop()
         }
 
+        // MIX as the app runs it, looked at ~40 times a second, with SLIP on and the pitch up on the deck mixed out of:
+        // it must still stop at the end of its own song and not show the next one
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            let savedHandoff = m.autoHandoff
+            m.autoHandoff = true
+            m.loadPreview()
+            m.engine?.mixLagSeconds = 3
+            m.mixMode = true
+            m.renderPreview(blocks: 220)
+            m.toggleSlip(.a)
+            m.pitchA = 0.3
+            m.renderPreview(blocks: 120, silent: true)
+            m.renderPreview(blocks: 20)
+            m.renderPreview(blocks: 2)
+            m.renderPreview(blocks: 100)
+            m.toggleMotor(.b)                       // Mixed in by hand while A still has a while to go
+            var stoppedA = false
+            for _ in 0..<200 {
+                m.renderPreview(blocks: 2)          // ~40 looks a second
+                if !m.a.motorRunning { stoppedA = true }
+            }
+            check("MIX (polled often, slip, pitch up): the deck mixed out of stops at its song's end",
+                  stoppedA && !m.a.motorRunning && m.mix.empty[0] && m.b.motorRunning && m.mixTitles[0] == nil,
+                  "A running \(m.a.motorRunning), empty \(m.mix.empty), title A \(String(describing: m.mixTitles[0]))")
+            m.autoHandoff = savedHandoff
+            m.stop()
+        }
+
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
         return failures == 0
     }
