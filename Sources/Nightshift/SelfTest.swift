@@ -262,6 +262,16 @@ enum SelfTest {
         e.crossfader = 1
         run(0.3)
 
+        // Cut-key steps, counted in sound
+        check("from the left end, right opens Deck B and keeps Deck A", DeckModel.cutTarget(rest: 0, direction: 1, toEnd: false) == 0.12)
+        check("from the middle, right cuts Deck A", DeckModel.cutTarget(rest: 0.5, direction: 1, toEnd: false) == 1)
+        check("from the middle, left cuts Deck B", DeckModel.cutTarget(rest: 0.5, direction: -1, toEnd: false) == 0)
+        check("from the right end, left opens Deck A and keeps Deck B", DeckModel.cutTarget(rest: 1, direction: -1, toEnd: false) == 0.88)
+        check("a quick second press goes to the end", DeckModel.cutTarget(rest: 0, direction: 1, toEnd: true) == 1)
+        check("Shift steps the slider end → middle → end",
+              DeckModel.restStep(rest: 0, direction: 1) == 0.5 && DeckModel.restStep(rest: 0.5, direction: 1) == 1
+              && DeckModel.restStep(rest: 1, direction: -1) == 0.5 && DeckModel.restStep(rest: 0.5, direction: -1) == 0)
+
         // Deck B's pads hold clips
         check("the first grab went into slot 1", e.b.loadedSlot == 1 && e.b.slotLength[1] == Int(sr))
         e.grabSeconds = 0.5

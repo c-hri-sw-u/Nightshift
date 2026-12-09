@@ -158,7 +158,7 @@ struct DeckUnit: View {
                     Spacer(minLength: 0)
                     if id == .b {
                         TitleKey(title: "DRUM", on: model.drumMode, tint: tint) { model.drumMode.toggle() }
-                            .help("Drum pads: the four pads play kick, snare, hi-hat and clap instead of choosing clips (D)")
+                            .help("Drum pads: the four pads play kick, snare, hi-hat and clap instead of choosing clips (K)")
                     }
                 }
                 .frame(height: 11)

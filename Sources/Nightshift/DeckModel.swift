@@ -415,21 +415,45 @@ final class DeckModel: ObservableObject {
     // MARK: Keyboard
     private var cutKeyDeck: DeckID?
     private var reverseKeyDeck: DeckID?
-    /// Cut keys that are down, oldest first, each with the crossfader position it asks for
-    private var cutKeys: [(code: UInt16, position: Double)] = []
+    /// Cut keys that are down, oldest first, each with its direction and the crossfader position it asks for
+    private var cutKeys: [(code: UInt16, direction: Int, position: Double)] = []
+    private var lastCutPress: (direction: Int, time: TimeInterval)?
 
-    /// ← or Z: throw the crossfader to the left end (Deck A). → or X: to the right end (Deck B).
-    /// It stays there while the key is held; the most recent key wins.
-    private func cutKey(code: UInt16, down: Bool, isRepeat: Bool) {
+    /// Where a cut key takes the crossfader, counted in sound rather than distance. On the cut curve only the
+    /// ends change anything, so one step is "just past the next cut-in": from the left end, right opens Deck B
+    /// while Deck A keeps playing; from anywhere else, right goes to the right end and cuts Deck A.
+    /// A quick second press goes straight to the end.
+    nonisolated static func cutTarget(rest: Double, direction: Int, toEnd: Bool) -> Double {
+        if direction > 0 { return !toEnd && rest < 0.1 ? 0.12 : 1 }
+        return !toEnd && rest > 0.9 ? 0.88 : 0
+    }
+
+    /// Where Shift + a cut key moves the slider for good: one of the two ends or the middle
+    nonisolated static func restStep(rest: Double, direction: Int) -> Double {
+        if direction > 0 { return rest < 0.1 ? 0.5 : 1 }
+        return rest > 0.9 ? 0.5 : 0
+    }
+
+    /// ← / A and → / D. Held: the crossfader takes one step that way and snaps back on release. Both held: the
+    /// middle. Pressed again quickly: all the way to that end. With Shift: move the slider itself one step.
+    private func cutKey(code: UInt16, down: Bool, shift: Bool, isRepeat: Bool) {
+        let direction = code == 124 || code == 2 ? 1 : -1
         if down {
             guard !isRepeat else { return }
-            let side: Double = code == 124 || code == 7 ? 1 : 0
+            if shift {
+                crossfader = Self.restStep(rest: crossfader, direction: direction)
+                return
+            }
+            let now = ProcessInfo.processInfo.systemUptime
+            let again = lastCutPress.map { $0.direction == direction && now - $0.time < 0.25 } ?? false
+            lastCutPress = (direction, now)
             cutKeys.removeAll { $0.code == code }
-            cutKeys.append((code, side))
+            cutKeys.append((code, direction, Self.cutTarget(rest: crossfader, direction: direction, toEnd: again)))
         } else {
             cutKeys.removeAll { $0.code == code }
         }
-        crossfaderOverride = cutKeys.last?.position
+        let both = cutKeys.contains { $0.direction < 0 } && cutKeys.contains { $0.direction > 0 }
+        crossfaderOverride = both ? 0.5 : cutKeys.last?.position
         engine?.crossfaderOverride = Float(crossfaderOverride ?? -1)
     }
 
@@ -445,8 +469,8 @@ final class DeckModel: ObservableObject {
             }
             return true
         }
-        if [123, 124, 6, 7].contains(code) {   // ← → Z X: cut keys
-            cutKey(code: code, down: down, isRepeat: isRepeat)
+        if [123, 124, 0, 2].contains(code) {   // ← → A D: cut keys
+            cutKey(code: code, down: down, shift: shift, isRepeat: isRepeat)
             return true
         }
         if code == 15 {   // R: hold to play the deck under the pointer backward
@@ -469,7 +493,7 @@ final class DeckModel: ObservableObject {
         case 37, 36: if !isRepeat { backToLive() }         // L, Return
         case 5: if !isRepeat { grab() }                    // G
         case 1: if !isRepeat { toggleSlip(hoverDeck) }     // S
-        case 2: if !isRepeat { drumMode.toggle() }         // D
+        case 40: if !isRepeat { drumMode.toggle() }        // K
         default: return false
         }
         return true

@@ -79,26 +79,35 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | 5 6 7 8 | Deck B pads: put the clip on the deck, or grab into an empty pad. With DRUM on: kick, snare, hi-hat, clap |
 | Shift + number | Clear that hot cue or clip (or Shift-click / Option-click the pad) |
 | Hold Space | Cut the deck under the pointer (transformer) |
-| Hold ← or Z | Throw the crossfader to the left end: only Deck A is heard |
-| Hold → or X | Throw the crossfader to the right end: only Deck B is heard |
+| Hold ← or A | Crossfader one step left while held (see below); press twice quickly for the left end |
+| Hold → or D | Crossfader one step right while held; press twice quickly for the right end |
+| Hold both | Crossfader in the middle: both decks open |
+| Shift + ← / A, Shift + → / D | Move the crossfader itself one step (left end, middle, right end) |
 | B | Backspin the deck under the pointer |
 | Hold R | Play the deck under the pointer backward (Censor when Slip is on) |
 | S | Slip on / off for the deck under the pointer |
 | M | Start / stop the motor of the deck under the pointer |
 | L or Return | Deck A back to live |
 | G | Grab into Deck B's next empty pad |
-| D | DRUM on / off |
+| K | DRUM on / off |
 | Esc | Close the panel |
 
 ### Cutting with the keyboard
 
 The cut keys are the fader hand: one hand scratches on the trackpad, the other works the keys. While a key is held the crossfader jumps to one end (the cap on screen jumps with it); let go and it is back where the slider was. If two are held, the latest one wins.
 
-The keys follow the slider's own direction: **←** / **Z** is the left end (Deck A), **→** / **X** is the right end (Deck B), whichever deck the pointer is on. The examples are for scratching Deck B; swap the keys for Deck A.
+**←** / **A** move the crossfader left, **→** / **D** move it right, whichever deck the pointer is on. A step is counted in sound, not distance: with the CUT curve only the last bit of travel at each end changes anything, so one step is "just past the next cut-in", like a real fader flick:
 
-- **Stab / chirp**: leave the crossfader on the A side, scratch Deck B, and hold **→** or **X** only for the part you want heard.
-- **Flare**: leave the crossfader on the B side, scratch Deck B, and tap **←** or **Z** to click the sound off for an instant.
-- **Fast cuts**: alternate **Z** and **X** with two fingers.
+- From the left end, → opens Deck B and Deck A keeps playing.
+- From the middle, → cuts Deck A; ← cuts Deck B.
+- From the right end, ← opens Deck A and Deck B keeps playing.
+- Press twice quickly (and hold) to go all the way to that end. Hold both directions for the middle.
+
+The examples put the beat on Deck A and scratch Deck B; mirror the keys for the other way round.
+
+- **Stab / chirp**: crossfader at the left end. Scratch Deck B and hold **D** only for the part you want heard; the beat never stops.
+- **Flare**: Shift + **D** to rest the crossfader in the middle. Scratch Deck B and tap **A** to click it off for an instant.
+- **Fast cuts**: from the left end, tap **D** repeatedly.
 
 Mixer:
 
