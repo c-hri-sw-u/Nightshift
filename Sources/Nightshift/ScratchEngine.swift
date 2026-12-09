@@ -39,6 +39,10 @@ final class Deck {
     var loop = true               // Sample deck: loop, or hold at the end
     var liveRequests = 0          // Each +1 = return to the live position (live deck only)
     var backspinRequests = 0      // Each +1 = backspin
+    var pitch: Double = 0         // Speed offset while the motor runs, e.g. 0.02 = +2% (MIX)
+    var bend: Double = 0          // Extra offset while a bend key is held
+    var seekTarget: Double = 0    // Where the next seek request goes (absolute frame in the shared buffer)
+    var seekRequests = 0          // Each +1 = jump to `seekTarget`
     // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
     // Sample deck: each +1 = load that slot's clip, or grab into the slot if it is empty; clear empties the slot.
     // While the engine's `drumMode` is on, each +1 hits that pad's drum instead.
@@ -59,17 +63,23 @@ final class Deck {
     let cuePosition: UnsafeMutablePointer<Double>  // Per hot cue, -1 = empty (written by the audio thread only)
     let slotLength: UnsafeMutablePointer<Int>      // Sample deck: frames held in each slot, 0 = empty
     fileprivate(set) var loadedSlot = 0            // Sample deck: the slot on the platter
+    /// MIX: the sample deck plays from the live deck's buffer instead of its clips
+    fileprivate(set) var ringMode = false
+    private var ringSpan: Int                      // Frames in the buffer being read as a ring
+    private var seenSeek = 0
+    /// Reads a ring buffer that the engine writes (Deck A always, Deck B in MIX)
+    var readsRing: Bool { kind == .live || ringMode }
 
     var motorRunning: Bool { motorOn && !halted }
     /// Seconds behind live
     var lagSeconds: Double {
-        kind == .live && !following ? max(0, (Double(writeIndex) - playhead) / sampleRate) : 0
+        readsRing && !following ? max(0, (Double(writeIndex) - playhead) / sampleRate) : 0
     }
-    var bufferedSeconds: Double { Double(min(writeIndex, Int64(capacity))) / sampleRate }
+    var bufferedSeconds: Double { Double(min(writeIndex, Int64(ringSpan))) / sampleRate }
     var lengthSeconds: Double { Double(length) / sampleRate }
     /// Position inside the sample, in seconds
-    var positionSeconds: Double { kind == .sample ? wrapped(playhead) / sampleRate : 0 }
-    var hasContent: Bool { kind == .live ? writeIndex > 0 : length >= 16 }
+    var positionSeconds: Double { readsRing ? 0 : wrapped(playhead) / sampleRate }
+    var hasContent: Bool { readsRing ? writeIndex > 0 : length >= 16 }
     /// Frames the record has turned through, for drawing the rotation
     var rotationFrames: Double { following ? Double(writeIndex) : playhead }
 
@@ -117,6 +127,7 @@ final class Deck {
         self.kind = kind
         self.sampleRate = sampleRate
         capacity = max(1024, Int(sampleRate * seconds))
+        ringSpan = capacity
         motorOn = kind == .live
         following = kind == .live
         velocity = kind == .live ? 1 : 0
@@ -164,8 +175,8 @@ final class Deck {
     /// Buffer index for an absolute frame, or -1 for silence
     @inline(__always)
     private func index(_ k: Int64) -> Int {
-        if kind == .live {
-            let c = Int64(capacity)
+        if readsRing {
+            let c = Int64(ringSpan)
             let r = k % c
             return Int(r < 0 ? r + c : r)
         }
@@ -220,6 +231,48 @@ final class Deck {
         didLoad(frames: slotLength[slot])
     }
 
+    /// Jump somewhere in the ring, with a crossfade (audio thread)
+    fileprivate func jump(to position: Double) {
+        beginCrossfade(from: playhead)
+        following = false
+        playhead = position
+        wasTouching = false
+        halted = false
+        spinning = false
+        slipping = false
+        if velocity < 0 { velocity = 0 }
+    }
+
+    /// MIX: play from the live deck's buffer, parked (halted) at `position` until PLAY
+    fileprivate func enterRing(of live: Deck, at position: Double) {
+        bufL = live.bufL; bufR = live.bufR
+        ringMode = true
+        ringSpan = live.capacity
+        writeIndex = live.writeIndex
+        pendingSlot = -1
+        swapGain = 1
+        xfLeft = 0
+        following = false
+        playhead = position
+        velocity = 0
+        halted = true
+        spinning = false
+        slipping = false
+        wasTouching = false
+        for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
+    }
+
+    /// Back to the clips, with the one that was on the deck
+    fileprivate func leaveRing() {
+        ringMode = false
+        ringSpan = capacity
+        following = false
+        for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
+        show(slot: loadedSlot)
+        halted = true
+        velocity = 0
+    }
+
     /// Put a slot on the platter after a short fade, so switching clips while playing doesn't click
     fileprivate func request(slot: Int) { pendingSlot = slot }
 
@@ -241,13 +294,13 @@ final class Deck {
     fileprivate func render(frames n: Int, written: Int,
                             inL: UnsafeMutablePointer<Float>, inR: UnsafeMutablePointer<Float>,
                             outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
-        let isLive = kind == .live
+        let isLive = readsRing
         if pendingSlot >= 0 && swapGain <= 0 {
             // Faded out: change clips. A slot that was emptied in the meantime falls back to the built-in sample.
             show(slot: pendingSlot > 0 && slotLength[pendingSlot] < 16 ? 0 : pendingSlot)
         }
         let blockStart = isLive ? Double(writeIndex - Int64(written)) : 0
-        let minPos = isLive ? Double(writeIndex - Int64(capacity)) + 8 : 0
+        let minPos = isLive ? Double(writeIndex - Int64(ringSpan)) + 8 : 0
         let len = Double(length)
         let empty = !isLive && length < 16
         let looping = loop
@@ -263,6 +316,10 @@ final class Deck {
                 spinning = false
                 slipping = false
             }
+        }
+        if seekRequests != seenSeek {
+            seenSeek = seekRequests
+            if isLive && writeIndex > 0 { jump(to: max(minPos, min(blockStart - 2, seekTarget))) }
         }
         if motorEpoch != seenMotor {
             seenMotor = motorEpoch
@@ -326,8 +383,10 @@ final class Deck {
         // When the app pauses, a record that is playing from the buffer pauses with it. One that is locked to
         // live just passes the silence through, so it is back the instant the app resumes.
         var motor = motorOn && !halted && !(sourcePaused && !following)
+        let speed = max(0.5, 1 + pitch + bend)
         let pausedBySource = sourcePaused && !following && motorOn && !halted
-        if (!motor || rev) && following { following = false; playhead = blockStart }
+        // A deck that should run slower than live, or backward, or not at all, has to leave live
+        if (!motor || rev || speed < 0.9999) && following { following = false; playhead = blockStart }
         // Keep a looping sample's playhead bounded while nothing is anchored to it
         if !isLive && looping && !touch && len > 0 && (playhead >= len || playhead < 0) {
             playhead = wrapped(playhead)
@@ -348,7 +407,7 @@ final class Deck {
 
             if slipping {
                 if touch || spinning || rev {
-                    if !slipLive && shadowRuns { slipPos += 1 }
+                    if !slipLive && shadowRuns { slipPos += 1 + pitch }
                 } else {
                     // Whatever was being done to the record is over: drop back in where it would have been
                     slipping = false
@@ -403,9 +462,9 @@ final class Deck {
                     playhead += velocity
                 } else {
                     if motor && rev {
-                        velocity += (-1 - velocity) * kReverse
+                        velocity += (-speed - velocity) * kReverse
                     } else if motor {
-                        velocity += (1 - velocity) * kMotor
+                        velocity += (speed - velocity) * kMotor
                     } else if pausedBySource {
                         // The motor is on but the app is paused: settle to a stop quickly (~0.15 s), not a long brake
                         velocity -= velocity * kMotor
@@ -536,6 +595,14 @@ final class ScratchEngine {
     var grabRequests = 0          // Each +1 = copy the last `grabSeconds` of Deck A into Deck B
     var grabSeconds: Double = 2
     var drumMode = false          // Deck B's pads play the drums instead of choosing clips
+    var mixMode = false           // MIX: both decks play from Deck A's buffer, behind the player
+    var mixLagSeconds: Double = 60   // How far back Deck A goes when MIX starts
+
+    // Where the source came back after a silence, newest last: the gaps between songs (audio → UI)
+    static let gapSlots = 16
+    let gapEnd: UnsafeMutablePointer<Int64>      // Write index where the sound came back
+    let gapLength: UnsafeMutablePointer<Int>     // Frames of silence before it
+    private(set) var gapCount = 0
 
     // MARK: audio → UI
     private(set) var peak: Float = 0
@@ -569,6 +636,7 @@ final class ScratchEngine {
 
     // MARK: Audio-thread internal state
     private var seenGrab = 0
+    private var inMix = false
     private var silentFrames = 0
     private var gA: Float = 1
     private var gB: Float = 1
@@ -594,6 +662,8 @@ final class ScratchEngine {
         echoL = alloc(echoCap); echoR = alloc(echoCap)
         kGain = Float(1 - exp(-1 / (0.003 * sampleRate)))
         kCut = Float(1 - exp(-1 / (0.001 * sampleRate)))
+        gapEnd = .allocate(capacity: Self.gapSlots); gapEnd.initialize(repeating: 0, count: Self.gapSlots)
+        gapLength = .allocate(capacity: Self.gapSlots); gapLength.initialize(repeating: 0, count: Self.gapSlots)
         drumCap = Int(sampleRate * 0.7)
         drums = alloc(drumCap * Self.drumCount)
         drumMix = alloc(Self.maxBlock)
@@ -607,6 +677,7 @@ final class ScratchEngine {
     deinit {
         for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR, drums, drumMix] { p.deallocate() }
         drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate()
+        gapEnd.deallocate(); gapLength.deallocate()
     }
 
     // MARK: IOProc entry point (real-time thread: no allocation, no locks)
@@ -851,6 +922,11 @@ final class ScratchEngine {
             silentFrames = min(silentFrames + n, Int.max / 2)
         } else {
             let resuming = silentFrames > 0
+            if resuming && a.writeIndex > 0 {
+                gapEnd[gapCount % Self.gapSlots] = a.writeIndex
+                gapLength[gapCount % Self.gapSlots] = silentFrames
+                gapCount += 1
+            }
             silentFrames = 0
             var w = Int(a.writeIndex % Int64(cap))
             for i in 0..<n {
@@ -866,8 +942,28 @@ final class ScratchEngine {
         a.sourcePaused = silentFrames >= Int(0.2 * sampleRate)
         let written = silent ? 0 : n
 
-        // 2. Deck B's pads and Grab
-        for c in 0..<Deck.slotCount {
+        // 2. MIX on or off. On: Deck A drops back `mixLagSeconds` (or as far as the buffer goes) and Deck B
+        //    starts reading the same buffer. Off: Deck B goes back to its clips; Deck A stays where it is.
+        if mixMode != inMix {
+            inMix = mixMode
+            if inMix {
+                let held = Double(min(a.writeIndex, Int64(a.capacity))) - 16
+                let back = min(mixLagSeconds * sampleRate, max(0, held))
+                let target = Double(a.writeIndex) - back
+                let current = a.following ? Double(a.writeIndex) : a.playhead
+                if back > 0 && target < current { a.jump(to: target) }
+                b.enterRing(of: a, at: Double(a.writeIndex) - 8)
+            } else {
+                b.leaveRing()
+            }
+        }
+        if inMix {
+            b.writeIndex = a.writeIndex
+            b.sourcePaused = a.sourcePaused
+        }
+
+        // 3. Deck B's pads and Grab (in MIX its pads are hot cues, handled by the deck, and Grab does nothing)
+        for c in 0..<(inMix ? 0 : Deck.slotCount) {
             let slot = c + 1
             if b.cueClear[c] != b.seenClear[c] {
                 b.seenClear[c] = b.cueClear[c]
@@ -887,6 +983,9 @@ final class ScratchEngine {
                 }
             }
         }
+        if grabRequests != seenGrab && inMix {
+            seenGrab = grabRequests
+        }
         if grabRequests != seenGrab {
             seenGrab = grabRequests
             // The next empty slot; when all are full, the one on the platter is replaced
@@ -895,11 +994,11 @@ final class ScratchEngine {
             grab(into: target)
         }
 
-        // 3. Decks
+        // 4. Decks
         a.render(frames: n, written: written, inL: inL, inR: inR, outL: aL, outR: aR)
-        b.render(frames: n, written: 0, inL: inL, inR: inR, outL: bL, outR: bR)
+        b.render(frames: n, written: inMix ? written : 0, inL: inL, inR: inR, outL: bL, outR: bR)
 
-        // 4. Crossfader target gains
+        // 5. Crossfader target gains
         let override = crossfaderOverride
         if override != lastOverride {
             lastOverride = override
@@ -928,7 +1027,7 @@ final class ScratchEngine {
         var pk: Float = 0
         let drumsOn = renderDrums(n)
 
-        // 5. Mix, echo, soft clip
+        // 6. Mix, echo, soft clip
         for i in 0..<n {
             gA += (tA - gA) * k
             gB += (tB - gB) * k

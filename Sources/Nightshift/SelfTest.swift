@@ -335,6 +335,53 @@ enum SelfTest {
         p = run(0.3)
         check("Start replays a held sample from the top", !e.b.halted && p > 0.2, "peak \(p)")
 
+        // MIX: both decks play from Deck A's buffer, behind the player
+        e.a.liveRequests += 1
+        run(0.5)
+        e.mixLagSeconds = 2
+        let clipLength = e.b.length
+        e.mixMode = true
+        run(0.05)
+        check("MIX drops Deck A back by the delay", !e.a.following && abs(e.a.lagSeconds - 2) < 0.1, "lag \(e.a.lagSeconds)")
+        check("MIX puts Deck B on the shared buffer, parked", e.b.ringMode && e.b.halted)
+        e.b.seekTarget = Double(e.a.writeIndex) - sr * 1.5
+        e.b.seekRequests += 1
+        e.b.motorOn = true
+        e.b.motorEpoch += 1
+        e.crossfader = 1
+        p = run(0.5)
+        check("Deck B plays from the shared buffer", near(p, 0.5) && abs(e.b.lagSeconds - 1.5) < 0.1, "peak \(p), lag \(e.b.lagSeconds)")
+        var lagA = e.a.lagSeconds
+        run(1.0)
+        check("the delay holds while a deck plays at normal speed", abs(e.a.lagSeconds - lagA) < 0.02, "\(lagA) → \(e.a.lagSeconds)")
+        e.a.pitch = -0.05
+        run(2.0)
+        check("pitch down adds delay", e.a.lagSeconds - lagA > 0.07, "\(lagA) → \(e.a.lagSeconds)")
+        e.a.pitch = 0
+        run(0.3)
+        lagA = e.a.lagSeconds
+        e.a.bend = 0.04
+        run(1.0)
+        e.a.bend = 0
+        run(0.3)
+        check("holding bend + takes some delay away", lagA - e.a.lagSeconds > 0.025, "\(lagA) → \(e.a.lagSeconds)")
+        e.b.pitch = 0.08
+        run(22)
+        check("a faster deck catches up with live and stays there", e.b.following && e.b.lagSeconds == 0, "lag \(e.b.lagSeconds)")
+        e.mixMode = false
+        e.b.pitch = 0
+        run(0.05)
+        check("leaving MIX gives Deck B its clip back", !e.b.ringMode && e.b.length == clipLength)
+        e.a.liveRequests += 1
+        run(0.2)
+
+        // Gaps in the source are noted, for finding where songs change
+        let gaps = e.gapCount
+        run(0.5, amplitude: 0)
+        run(0.2)
+        check("a gap in the source is recorded", e.gapCount == gaps + 1
+              && e.gapLength[(e.gapCount - 1) % ScratchEngine.gapSlots] >= Int(0.45 * sr))
+
         // Both decks at once on the scratch curve must stay inside the clipper
         e.b.loop = true
         e.crossfader = 0.5
