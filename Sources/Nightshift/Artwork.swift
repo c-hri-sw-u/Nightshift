@@ -20,8 +20,8 @@ final class ArtworkProvider {
         }
     }
 
-    /// Called on the main thread whenever the artwork changes (nil = none)
-    var onChange: ((NSImage?) -> Void)?
+    /// Called on the main thread whenever the track changes, with its artwork and "Title — Artist" (nil = none)
+    var onChange: ((NSImage?, String?) -> Void)?
     /// Called on the main thread when the player moves to another track (not for the first one seen)
     var onTrackChange: (() -> Void)?
 
@@ -47,7 +47,7 @@ final class ArtworkProvider {
         generation += 1
         busy = false
         lastTrack = ""
-        onChange?(nil)
+        onChange?(nil, nil)
     }
 
     private func poll(_ player: Player, _ gen: Int) {
@@ -64,7 +64,7 @@ final class ArtworkProvider {
                     guard let result else { return }   // Same track as before, or the player didn't answer
                     let changed = !self.lastTrack.isEmpty
                     self.lastTrack = result.track
-                    self.onChange?(result.image)
+                    self.onChange?(result.image, result.title)
                     if changed { self.onTrackChange?() }
                 }
             }
@@ -73,6 +73,7 @@ final class ArtworkProvider {
 
     private struct Result {
         let track: String
+        let title: String?
         let image: NSImage?
     }
 
@@ -80,27 +81,29 @@ final class ArtworkProvider {
     private nonisolated static func query(_ player: Player, knownTrack: String) -> Result? {
         switch player {
         case .spotify:
-            // "<track id>|<artwork url>"
+            // Track id, title, artist and artwork URL, separated by the unit separator character
             let source = """
             with timeout of 3 seconds
                 tell application id "com.spotify.client"
                     if it is running then
                         try
-                            return (id of current track) & "|" & (artwork url of current track)
+                            set t to current track
+                            set s to character id 31
+                            return (id of t) & s & (name of t) & s & (artist of t) & s & (artwork url of t)
                         end try
                     end if
                 end tell
             end timeout
             return ""
             """
-            guard let text = run(source)?.stringValue, let bar = text.firstIndex(of: "|") else { return nil }
-            let track = String(text[..<bar])
-            guard !track.isEmpty, track != knownTrack else { return nil }
-            guard let url = URL(string: String(text[text.index(after: bar)...])), url.scheme == "https",
-                  let data = try? Data(contentsOf: url) else {
-                return Result(track: track, image: nil)
+            guard let text = run(source)?.stringValue else { return nil }
+            let parts = text.components(separatedBy: "\u{1F}")
+            guard parts.count == 4, !parts[0].isEmpty, parts[0] != knownTrack else { return nil }
+            let title = Self.title(parts[1], parts[2])
+            guard let url = URL(string: parts[3]), url.scheme == "https", let data = try? Data(contentsOf: url) else {
+                return Result(track: parts[0], title: title, image: nil)
             }
-            return Result(track: track, image: NSImage(data: data))
+            return Result(track: parts[0], title: title, image: NSImage(data: data))
 
         case .music:
             let idSource = """
@@ -108,14 +111,19 @@ final class ArtworkProvider {
                 tell application id "com.apple.Music"
                     if it is running then
                         try
-                            return persistent ID of current track
+                            set t to current track
+                            set s to character id 31
+                            return (persistent ID of t) & s & (name of t) & s & (artist of t)
                         end try
                     end if
                 end tell
             end timeout
             return ""
             """
-            guard let track = run(idSource)?.stringValue, !track.isEmpty, track != knownTrack else { return nil }
+            guard let text = run(idSource)?.stringValue else { return nil }
+            let parts = text.components(separatedBy: "\u{1F}")
+            guard parts.count == 3, !parts[0].isEmpty, parts[0] != knownTrack else { return nil }
+            let track = parts[0], title = Self.title(parts[1], parts[2])
             let artSource = """
             with timeout of 3 seconds
                 tell application id "com.apple.Music"
@@ -126,9 +134,14 @@ final class ArtworkProvider {
             end timeout
             return ""
             """
-            guard let data = run(artSource)?.data, data.count > 64 else { return Result(track: track, image: nil) }
-            return Result(track: track, image: NSImage(data: data))
+            guard let data = run(artSource)?.data, data.count > 64 else { return Result(track: track, title: title, image: nil) }
+            return Result(track: track, title: title, image: NSImage(data: data))
         }
+    }
+
+    private nonisolated static func title(_ name: String, _ artist: String) -> String? {
+        if name.isEmpty { return nil }
+        return artist.isEmpty ? name : "\(name) — \(artist)"
     }
 
     private nonisolated static func run(_ source: String) -> NSAppleEventDescriptor? {

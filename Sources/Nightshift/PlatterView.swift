@@ -102,11 +102,11 @@ struct RecordFace: View {
         let tint = Skin.tint(id)
         ZStack {
             if let artwork {
-                // The cover fills the record. Deck B's sample wears the cover it was grabbed from, in gray.
+                // The cover fills the record: the song on this deck, or the song Deck B's clip was grabbed from
                 Image(nsImage: artwork).resizable().interpolation(.high).scaledToFill()
                     .frame(width: diameter, height: diameter)
-                    .saturation(id == .a ? 0.95 : 0)
-                    .overlay(Color.black.opacity(id == .a ? 0.12 : 0.35))
+                    .saturation(0.95)
+                    .overlay(Color.black.opacity(0.12))
                     .clipShape(Circle())
                 // The hole in the middle
                 Circle().fill(Color(white: 0.055)).frame(width: diameter * 0.11, height: diameter * 0.11)

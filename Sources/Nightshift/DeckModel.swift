@@ -34,6 +34,11 @@ final class DeckModel: ObservableObject {
     @Published private(set) var artwork: NSImage?
     /// The artwork that was showing when Deck B's sample was grabbed
     @Published private(set) var sampleArtwork: NSImage?
+    /// "Title — Artist" of the player's current track, and of the track Deck B's clip came from
+    @Published private(set) var title: String?
+    @Published private(set) var sampleTitle: String?
+    /// A song as far as the player told us: its cover and "Title — Artist"
+    struct Song { var art: NSImage?; var title: String? }
     @Published var status = "Pick an app that is playing music"
     @Published private(set) var isRunning = false
 
@@ -84,11 +89,12 @@ final class DeckModel: ObservableObject {
     /// Where songs change in Deck A's buffer (absolute frames), oldest first
     private var markers: [Double] = []
     /// The cover of the song that starts at each marker, and of the song before the first one
-    private var markerArt: [Double: NSImage] = [:]
-    private var baseArt: NSImage?
-    private var previousArtwork: NSImage?
+    private var markerArt: [Double: Song] = [:]
+    private var baseArt: Song?
+    private var previousSong = Song()
     /// MIX: each deck wears the cover of the song at its own position, not the player's current one
     @Published private(set) var mixArtwork: [NSImage?] = [nil, nil]
+    @Published private(set) var mixTitles: [String?] = [nil, nil]
     private var seenGapCount = 0
 
     // Sample deck
@@ -128,13 +134,17 @@ final class DeckModel: ObservableObject {
     /// The artwork that was showing when each of Deck B's clips was grabbed
     private var slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 1)
     private var grabArtwork: NSImage?
+    private var slotTitle = [String?](repeating: nil, count: Deck.slotCount + 1)
+    private var grabTitle: String?
     private var seenGrabCount = 0
     private var outputWork: DispatchWorkItem?
     private lazy var artworkProvider: ArtworkProvider = {
         let p = ArtworkProvider()
-        p.onChange = { [weak self] image in
-            self?.previousArtwork = self?.artwork
-            self?.artwork = image
+        p.onChange = { [weak self] image, title in
+            guard let self else { return }
+            self.previousSong = Song(art: self.artwork, title: self.title)
+            self.artwork = image
+            self.title = title
         }
         p.onTrackChange = { [weak self] in self?.trackChanged() }
         return p
@@ -213,7 +223,10 @@ final class DeckModel: ObservableObject {
         artworkProvider.stop()
         artwork = nil
         sampleArtwork = nil
+        title = nil
+        sampleTitle = nil
         slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 1)
+        slotTitle = [String?](repeating: nil, count: Deck.slotCount + 1)
         seenGrabCount = 0
         touchingA = false
         touchingB = false
@@ -224,8 +237,9 @@ final class DeckModel: ObservableObject {
         markers = []
         markerArt = [:]
         baseArt = nil
-        previousArtwork = nil
+        previousSong = Song()
         mixArtwork = [nil, nil]
+        mixTitles = [nil, nil]
         seenGapCount = 0
         mix = MixInfo()
         crossfaderOverride = nil
@@ -298,11 +312,14 @@ final class DeckModel: ObservableObject {
         if e.grabCount != seenGrabCount {
             seenGrabCount = e.grabCount
             slotArtwork[nb.loadedSlot] = grabArtwork
+            slotTitle[nb.loadedSlot] = grabTitle
         }
         let cover = nb.loadedSlot > 0 && !mixMode ? slotArtwork[nb.loadedSlot] : nil
         followGaps(e)
         refreshMix(e)
         if cover !== sampleArtwork { sampleArtwork = cover }
+        let source = nb.loadedSlot > 0 ? slotTitle[nb.loadedSlot] : nil
+        if source != sampleTitle { sampleTitle = source }
         if e.peak != masterPeak { masterPeak = e.peak }
         let buf = e.a.bufferedSeconds.rounded()
         if buf != buffered { buffered = buf }
@@ -454,6 +471,7 @@ final class DeckModel: ObservableObject {
             // An empty pad grabs
             e.grabSeconds = grabSeconds
             grabArtwork = artwork
+            grabTitle = title
         }
         if clear { d.cueClear[index] += 1 } else { d.cueTrigger[index] += 1 }
     }
@@ -464,6 +482,7 @@ final class DeckModel: ObservableObject {
         e.grabSeconds = grabSeconds
         e.grabRequests += 1
         grabArtwork = artwork
+        grabTitle = title
     }
 
     // MARK: MIX
@@ -496,8 +515,8 @@ final class DeckModel: ObservableObject {
             let end = Double(e.gapEnd[k % ScratchEngine.gapSlots])
             if end <= now && end > now - 4 * e.sampleRate { at = end; break }
         }
-        if markers.isEmpty && baseArt == nil { baseArt = previousArtwork }
-        if addMarker(at, e), let art = artwork { markerArt[at] = art }
+        if markers.isEmpty && baseArt == nil { baseArt = previousSong }
+        if addMarker(at, e) { markerArt[at] = Song(art: artwork, title: title) }
     }
 
     /// Without word from the player (browsers), a second or more of silence counts as a song change
@@ -522,9 +541,12 @@ final class DeckModel: ObservableObject {
         return true
     }
 
-    /// The cover of the song playing at a position in the buffer
-    private func cover(at position: Double) -> NSImage? {
-        guard let start = markers.last(where: { $0 <= position }) else { return markers.isEmpty ? (baseArt ?? artwork) : baseArt }
+    /// The song playing at a position in the buffer, as far as it is known
+    private func song(at position: Double) -> Song? {
+        // A little tolerance: a parked deck waits just before the song's first sound
+        guard let start = markers.last(where: { $0 <= position + 0.1 * sampleRate }) else {
+            return markers.isEmpty ? (baseArt ?? Song(art: artwork, title: title)) : baseArt
+        }
         return markerArt[start]
     }
 
@@ -544,8 +566,10 @@ final class DeckModel: ObservableObject {
             if mix != MixInfo() { mix = MixInfo() }
             return
         }
-        let covers = [e.a, e.b].map { cover(at: $0.following ? Double($0.writeIndex) : $0.playhead) }
+        let songs = [e.a, e.b].map { song(at: $0.following ? Double($0.writeIndex) : $0.playhead) }
+        let covers = songs.map { $0?.art }, titles = songs.map { $0?.title }
         if covers[0] !== mixArtwork[0] || covers[1] !== mixArtwork[1] { mixArtwork = covers }
+        if titles != mixTitles { mixTitles = titles }
         var info = MixInfo()
         let sr = e.sampleRate
         let decks = [e.a, e.b]
@@ -685,6 +709,9 @@ final class DeckModel: ObservableObject {
             run(blocks: 4)
             e.a.cueTrigger[0] += 1
             run(blocks: 2)
+            // Made-up song names, as a player would report them
+            baseArt = Song(art: nil, title: "First Song — Some Artist")
+            if let first = markers.first { markerArt[first] = Song(art: nil, title: "Second Song — Another Artist") }
             poll()
             return
         }

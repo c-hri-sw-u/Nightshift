@@ -36,13 +36,37 @@ struct ConsoleView: View {
         .onAppear { model.refreshSources() }
     }
 
+    /// What each deck is playing, when the player has said; otherwise the status line
+    @ViewBuilder
+    private var songs: some View {
+        let a = model.mixMode ? model.mixTitles[0] : model.title
+        let b = model.mixMode ? model.mixTitles[1] : model.sampleTitle
+        if model.isRunning && (a != nil || b != nil) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let a { songLine("A", a, Skin.orange) }
+                if let b { songLine("B", b, Skin.ice) }
+            }
+            .help(model.status)
+        } else {
+            Text(model.status)
+                .font(.system(size: 9)).foregroundStyle(Color(white: 0.5))
+                .lineLimit(2)
+        }
+    }
+
+    private func songLine(_ deck: String, _ title: String, _ tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Text(deck).font(Skin.caption(8)).foregroundStyle(tint)
+            Text(title).font(.system(size: 9.5, weight: .medium)).foregroundStyle(Skin.offWhite.opacity(0.85))
+                .lineLimit(1).truncationMode(.tail)
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 SourceMenu()
-                Text(model.status)
-                    .font(.system(size: 9)).foregroundStyle(Color(white: 0.5))
-                    .lineLimit(2)
+                songs
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
