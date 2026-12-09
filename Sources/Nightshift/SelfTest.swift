@@ -720,6 +720,33 @@ enum SelfTest {
             m.stop()
         }
 
+        // The mixer's waveform has the audio around the playhead, with a long buffer as in the app
+        MainActor.assumeIsolated {
+            // A player turned right down (its volume comes before the tap) still draws a full-height waveform
+            for (seconds, level) in [(10.0, Float(1)), (240.0, 1), (240.0, 0.03)] {
+                let m = DeckModel()
+                m.loadPreview(seconds: seconds)
+                m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 20, sampleRate: 48_000).map { $0 * level })
+                var found: [Float] = []
+                if let lane = m.waveLane(.a), !m.wavePeaks.isEmpty {
+                    let bin = Double(m.waveBinFrames), reference = m.waveReference(lane)
+                    // The tallest line in each half second over the last two
+                    for part in 0..<4 {
+                        var top: Float = 0
+                        var f = lane.position - Double(part + 1) * 0.5 * m.sampleRate
+                        while f < lane.position - Double(part) * 0.5 * m.sampleRate {
+                            if f >= lane.oldest { top = max(top, m.wavePeaks[Int(f / bin) % m.wavePeaks.count]) }
+                            f += bin
+                        }
+                        found.append(top / reference)
+                    }
+                }
+                check("the waveform draws the audio behind the playhead (\(Int(seconds)) s buffer, level \(level))",
+                      (found.min() ?? 0) > 0.5, "heights \(found.map { String(format: "%.2f", $0) })")
+                m.stop()
+            }
+        }
+
         // Volume fader keys: W / S for Deck A, ↑ / ↓ for Deck B, like the crossfader keys
         MainActor.assumeIsolated {
             let m = DeckModel()

@@ -572,6 +572,7 @@ struct WaveformView: View {
         ctx.fill(Path(CGRect(x: rect.minX, y: mid - 0.25, width: rect.width, height: 0.5)), with: .color(tint.opacity(0.18)))
         let peaks = model.wavePeaks
         guard !peaks.isEmpty else { return }
+        let reference = Double(model.waveReference(lane))
         let sr = model.sampleRate
         let bin = Double(model.waveBinFrames)
         let pxPerSec = Double(rect.width) / span
@@ -598,7 +599,7 @@ struct WaveformView: View {
                 var peak: Float = 0
                 var b = b0
                 while b <= b1 { peak = max(peak, peaks[b % peaks.count]); b += 1 }
-                let h = min(half, Double(peak) * half * 0.9)
+                let h = min(half, Double(peak) / reference * half * 0.9)
                 if h > 0.3 {
                     let r = CGRect(x: px, y: Double(mid) - h, width: 0.6, height: h * 2)
                     if px < centre { played.addRect(r) } else { coming.addRect(r) }

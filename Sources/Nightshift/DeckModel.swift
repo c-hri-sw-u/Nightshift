@@ -598,6 +598,20 @@ final class DeckModel: ObservableObject {
     }
     var sampleRate: Double { engine?.sampleRate ?? 48_000 }
 
+    /// The loudest peak within 15 seconds either side of a lane's playhead: the waveform is drawn relative to it, so
+    /// a player turned down (its own volume comes before the tap) still draws a full-height waveform, as DJ software does
+    func waveReference(_ lane: WaveLane) -> Float {
+        guard !wavePeaks.isEmpty else { return 1 }
+        let bin = Double(waveBinFrames), reach = 15 * sampleRate
+        let lo = max(lane.oldest, lane.position - reach), hi = min(lane.newest, lane.position + reach)
+        guard hi > lo else { return 1 }
+        var top: Float = 0
+        var b = Int(lo / bin)
+        let last = Int(hi / bin)
+        while b <= last { top = max(top, wavePeaks[b % wavePeaks.count]); b += 1 }
+        return max(top, 0.01)   // Below this it is near silence: leave it small rather than blow up the noise
+    }
+
     // MARK: Gestures
     func setTouch(_ id: DeckID, _ on: Bool) {
         if id == .a {
