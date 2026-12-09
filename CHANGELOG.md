@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Nightshift has its own icon.
+- The DMG opens on a proper install window: drag Nightshift onto Applications.
+
 ## 0.2.0
 
 The first release: signed with a Developer ID and notarized, as a DMG and a zip.

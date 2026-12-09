@@ -46,11 +46,18 @@ fi
 zip_app   # Again, now with the ticket stapled to the app
 
 echo "▸ Making the DMG"
-STAGE=$(mktemp -d)
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
-hdiutil create -volname "Nightshift $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
-rm -rf "$STAGE"
+# The window (background, icon places, size) is laid out by dmgbuild (MIT, Python), kept in build/venv
+DMGBUILD="${DMGBUILD:-$(command -v dmgbuild || true)}"
+if [ -z "$DMGBUILD" ]; then
+  [ -x build/venv/bin/dmgbuild ] || { python3 -m venv build/venv && build/venv/bin/pip -q install dmgbuild; }
+  DMGBUILD=build/venv/bin/dmgbuild
+fi
+BG=$(mktemp -d)
+swift scripts/make-icon.swift dmg "$BG/bg.png" 1
+swift scripts/make-icon.swift dmg "$BG/bg@2x.png" 2
+tiffutil -cathidpicheck "$BG/bg.png" "$BG/bg@2x.png" -out "$BG/bg.tiff" >/dev/null
+"$DMGBUILD" -s scripts/dmg-settings.py -D app="$APP" -D background="$BG/bg.tiff" "Nightshift $VERSION" "$DMG" >/dev/null
+rm -rf "$BG"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 if [ "$NOTARIZE" = 1 ]; then
   echo "▸ Notarizing the DMG"
