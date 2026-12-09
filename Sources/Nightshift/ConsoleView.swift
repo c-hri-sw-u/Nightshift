@@ -150,7 +150,6 @@ struct DeckUnit: View {
         let st = model.status(id)
         let tint = Skin.tint(id)
         VStack(alignment: .leading, spacing: 6) {
-            songStrip
             HStack(alignment: .top, spacing: 8) {
                 VStack(spacing: 6) {
                     PlatterView(id: id)
@@ -159,6 +158,7 @@ struct DeckUnit: View {
                 }
                 if model.mixMode { mixColumn(st, tint: tint) } else { scratchColumn(st, tint: tint) }
             }
+            songStrip
         }
         .padding(10)
         .frame(width: Layout.deckWidth, height: Layout.bodyHeight)
@@ -407,9 +407,6 @@ struct MixerView: View {
 
     var body: some View {
         VStack(spacing: Grid.row) {
-            // Level with the decks' song strips
-            Text("MIXER").font(Skin.caption(Grid.labelSize)).tracking(3).foregroundStyle(Color(white: 0.36))
-                .frame(height: Layout.songStrip)
             HStack(alignment: .top, spacing: Grid.column) {
                 eq(low: $model.eqLowA, mid: $model.eqMidA, high: $model.eqHighA, kill: $model.killA, tint: Skin.orange)
                 VFader(label: "VOL", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange)
@@ -453,10 +450,10 @@ struct MixerView: View {
                 Text("B").font(Skin.caption(9)).foregroundStyle(Skin.ice).frame(width: 8)
             }
 
+            Spacer(minLength: 0)
+            // Level with the decks' song strips
             MiniSwitch(left: "SMOOTH", right: "CUT", isRight: $model.scratchCurve)
                 .help("Crossfader curve: smooth blend, or a hard cut for scratching")
-
-            Spacer(minLength: 0)
         }
         .padding(10)
         .frame(width: Layout.mixerWidth, height: Layout.bodyHeight)

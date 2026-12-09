@@ -20,7 +20,7 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 - **Slip**: with **SLIP** on, a shadow playhead keeps time underneath while you scratch, reverse or backspin, and the record drops back in where it would have been when you let go. On Deck A that usually means straight back to live. Slip plus Reverse is the classic **Censor**.
 - **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last four minutes and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
 - Per deck: a three-band EQ with a kill key on each band, a volume fader and a one-knob low-pass / high-pass filter. Master: echo.
-- **Album artwork** fills the record, and each deck names its song (title, then artist) in a strip above the record, when the source is Spotify or Apple Music. Deck B's clips keep the cover and name of the song they were grabbed from.
+- **Album artwork** fills the record, and each deck names its song (title, then artist) in a strip under the record, when the source is Spotify or Apple Music. Deck B's clips keep the cover and name of the song they were grabbed from.
 - A thin arc around each record shows position: on Deck A how far behind live you are within the buffer, on Deck B where you are in the sample.
 
 ## MIX: from one song into the next
@@ -33,7 +33,7 @@ Switch **SCRATCH / MIX** (top right) to **MIX** and both decks play from Deck A'
 
 Each overlap uses up as much delay as it lasts: mix for 16 seconds and the deck you end on is 16 seconds closer to the player. Quick changes (a backspin out, an echo out, a cut) use almost none; scratching back, a backspin and a slower pitch give some back. **LIVE** drops the delay altogether and jumps to what the player is doing now.
 
-In MIX each deck has hot cues, **PLAY**, **LIVE** (Deck A) or **NEXT** (Deck B, also the N key: jump to the start of the next song), **BACKSPIN**, **SLIP**, **REV**, and **PITCH** (±8%, vinyl-style: faster is also higher), with **−** / **+** either side to run 4% slower or faster while held, for nudging the beats into line. A deck can go faster than the player only until it catches up; then it plays along at normal speed. Each deck shows the cover of the song at its own position, and names it in the strip above the record.
+In MIX each deck has hot cues, **PLAY**, **LIVE** (Deck A) or **NEXT** (Deck B, also the N key: jump to the start of the next song), **BACKSPIN**, **SLIP**, **REV**, and **PITCH** (±8%, vinyl-style: faster is also higher), with **−** / **+** either side to run 4% slower or faster while held, for nudging the beats into line. A deck can go faster than the player only until it catches up; then it plays along at normal speed. Each deck shows the cover of the song at its own position, and names it in the strip under the record.
 
 Song changes come from Spotify and Apple Music themselves (snapped to the gap between songs when there is one). For other players a second or more of silence counts as a song change, so pausing a browser for a while also leaves a mark. Turn off the player's own crossfade, or the songs arrive already mixed.
 
