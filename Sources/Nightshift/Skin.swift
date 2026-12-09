@@ -280,21 +280,30 @@ struct Knob: View {
     var size: CGFloat = 17
     /// When set, the label under the knob is a kill key for this band
     var kill: Binding<Bool>?
+    /// Added for display only (a pitch bend while it is held): the pointer shows value + offset, and the part
+    /// between the two is drawn brighter. The value itself doesn't change.
+    var offset: Double = 0
 
     @Environment(\.isSnapshot) private var isSnapshot
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: false)
-        let f = min(1, max(0, math.fraction(value)))   // 0…1 across 270 degrees
+        let set = min(1, max(0, math.fraction(value)))   // 0…1 across 270 degrees
+        let f = min(1, max(0, math.fraction(value + offset)))
         let origin = bipolar ? 0.5 : 0.0
         VStack(spacing: Grid.labelGap) {
             ZStack {
                 Circle().trim(from: 0, to: 0.75)
                     .stroke(Color.white.opacity(0.09), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(135))
-                Circle().trim(from: min(f, origin) * 0.75, to: max(f, origin) * 0.75)
+                Circle().trim(from: min(set, origin) * 0.75, to: max(set, origin) * 0.75)
                     .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(135))
+                if offset != 0 {
+                    Circle().trim(from: min(f, set) * 0.75, to: max(f, set) * 0.75)
+                        .stroke(Skin.offWhite, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .rotationEffect(.degrees(135))
+                }
                 Circle().fill(Skin.key)
                     .overlay(Circle().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.12), .clear],
                                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1))
@@ -304,6 +313,7 @@ struct Knob: View {
                     .frame(width: 1.5, height: size * 0.24)
                     .offset(y: -size * 0.19)
                     .rotationEffect(.degrees(-135 + 270 * f))
+                    .animation(.easeOut(duration: 0.12), value: offset)
                 if !isSnapshot {
                     FaderInput(vertical: true, inset: 0,
                                onSet: { _ in },

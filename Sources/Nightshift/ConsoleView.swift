@@ -245,12 +245,13 @@ struct DeckUnit: View {
             }
             // Pitch with bend keys either side: hold one to nudge the deck slower or faster while you line up the beats
             HStack(alignment: .top, spacing: 4) {
-                ChipKey(title: "−", active: false, tint: tint) { model.setBend(id, $0 ? -1 : 0) }
+                ChipKey(title: "−", active: model.bendPercent[id.rawValue] < 0, tint: tint) { model.setBend(id, $0 ? -1 : 0) }
                     .frame(width: 19)
                     .padding(.top, 1)
                     .help("Hold to run 4% slower for a moment")
-                Knob(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint)
-                ChipKey(title: "+", active: false, tint: tint) { model.setBend(id, $0 ? 1 : 0) }
+                Knob(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint,
+                     offset: model.bendPercent[id.rawValue])
+                ChipKey(title: "+", active: model.bendPercent[id.rawValue] > 0, tint: tint) { model.setBend(id, $0 ? 1 : 0) }
                     .frame(width: 19)
                     .padding(.top, 1)
                     .help("Hold to run 4% faster for a moment")
@@ -262,7 +263,7 @@ struct DeckUnit: View {
 
     @ViewBuilder
     private var mixReadout: some View {
-        let pitch = id == .a ? model.pitchA : model.pitchB
+        let pitch = (id == .a ? model.pitchA : model.pitchB) + model.bendPercent[id.rawValue]   // With a held bend
         let st = model.status(id)
         HStack(spacing: 6) {
             if id == .a, let building = model.mix.building, !st.motorRunning {

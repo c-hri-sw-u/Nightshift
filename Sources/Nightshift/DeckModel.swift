@@ -131,6 +131,8 @@ final class DeckModel: ObservableObject {
     @Published private(set) var buffered: Double = 0
     /// The same, not rounded, for drawing the position arc smoothly against a deck's exact lag
     @Published private(set) var heldSeconds: Double = 0
+    /// MIX: the bend held on each deck with − or +, in percent (0 when neither is held)
+    @Published private(set) var bendPercent: [Double] = [0, 0]
     @Published private(set) var touchingA = false
     @Published private(set) var touchingB = false
     /// Deck B's pads that were just hit in drum mode, for a short flash
@@ -326,6 +328,7 @@ final class DeckModel: ObservableObject {
         e.b.pitch = mixMode ? pitchB / 100 : 0
         if !mixMode {
             e.a.bend = 0; e.b.bend = 0
+            bendPercent = [0, 0]
             e.a.stopAt = .infinity; e.b.stopAt = .infinity
             e.a.handoff = false; e.b.handoff = false
         }
@@ -541,6 +544,7 @@ final class DeckModel: ObservableObject {
     /// Hold − or + to run a deck a little slower or faster for a moment (0 = let go)
     func setBend(_ id: DeckID, _ direction: Int) {
         deck(id)?.bend = Double(direction) * 0.04
+        if bendPercent[id.rawValue] != Double(direction) * 4 { bendPercent[id.rawValue] = Double(direction) * 4 }
     }
 
     private func position(_ d: Deck) -> Double { d.following ? Double(d.writeIndex) : d.playhead }
