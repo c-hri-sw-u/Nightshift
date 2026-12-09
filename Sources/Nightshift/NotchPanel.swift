@@ -348,8 +348,11 @@ struct NotchRootView: View {
     }
 }
 
-/// What the collapsed island shows. While capturing: a tiny spinning record on the left and a level meter on the
-/// right, on either side of the notch. Idle, a drawn island shows a dim record so it reads as Nightshift.
+/// What the collapsed island shows, split around the notch like the menu bar icon (a record, and a scratch
+/// arc beside it). Left: the record you hear, with its song's cover on the label, turning exactly as the deck
+/// turns. Right: the arc, three deep: a level meter while it plays (white on live, orange behind it), a
+/// countdown filling up while MIX waits for the delay, ❚❚ while the player is paused. Idle, a drawn island shows
+/// a dim record so it reads as Nightshift.
 struct CollapsedIsland: View {
     @EnvironmentObject var model: DeckModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -358,41 +361,107 @@ struct CollapsedIsland: View {
 
     var body: some View {
         if model.isRunning {
+            // The deck you hear: in MIX, Deck B while it plays alone
+            let k = model.mixMode && model.b.motorRunning && !model.a.motorRunning ? 1 : 0
+            let id: DeckID = k == 0 ? .a : .b
+            let cover = model.mixMode ? model.mixArtwork[k] : model.artwork
             HStack(spacing: 0) {
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.5 : 1.0 / 30)) { _ in
-                    let turns = model.rotationFrames(.a) / (model.sampleRate * 1.8)
-                    MiniRecord(tint: Skin.orange)
+                    let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)
+                    MiniRecord(tint: Skin.tint(id), cover: cover)
                         .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
                 }
                 .frame(width: NotchController.earWidth)
                 Spacer(minLength: notchWidth)
-                HStack(alignment: .center, spacing: 2) {
-                    ForEach(0..<3, id: \.self) { i in
-                        let level = min(1, Double(model.masterPeak) * [1.0, 1.4, 0.8][i])
-                        Capsule()
-                            .fill(model.a.following ? Skin.offWhite : Skin.orange)
-                            .frame(width: 2, height: 3 + 10 * level)
-                    }
-                }
-                .frame(width: NotchController.earWidth)
+                ScratchArcs(state: arcState)
+                    .frame(width: NotchController.earWidth)
             }
         } else if isVirtual {
             MiniRecord(tint: Color(white: 0.4)).opacity(0.8)
         }
     }
+
+    private var arcState: ScratchArcs.State {
+        if model.a.sourcePaused { return .paused }
+        if model.mixMode, let building = model.mix.building, !model.a.motorRunning {
+            return .building(max(0, min(1, 1 - building / DeckModel.mixLagSeconds)))
+        }
+        return .level(Double(model.masterPeak), live: model.a.following)
+    }
 }
 
+/// The menu bar icon's record: a disc with a groove ring and a label, its proportions taken from the icon
+/// (radii 6.8, 4.9, 4.2 and a 1.4 spindle hole). The label shows the song's cover when there is one.
 struct MiniRecord: View {
     let tint: Color
+    var cover: NSImage?
 
     var body: some View {
+        let d: CGFloat = 16, unit = d / 13.6
         ZStack {
             Circle().fill(Color(white: 0.14))
             Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
-            Capsule().fill(Color.white.opacity(0.35)).frame(width: 1, height: 14)
-            Circle().fill(Color(white: 0.14)).frame(width: 7, height: 7)
-            Circle().fill(tint).frame(width: 3.5, height: 3.5)
+            Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.6).frame(width: 4.9 * 2 * unit, height: 4.9 * 2 * unit)
+            if cover == nil {
+                Capsule().fill(Color.white.opacity(0.3)).frame(width: 0.8, height: d - 2)   // A glint, so it shows turning
+            }
+            Group {
+                if let cover {
+                    Image(nsImage: cover).resizable().scaledToFill()
+                } else {
+                    Circle().fill(tint)
+                }
+            }
+            .frame(width: 4.2 * 2 * unit, height: 4.2 * 2 * unit)
+            .clipShape(Circle())
+            Circle().fill(Color.black).frame(width: 1.4 * 2 * unit, height: 1.4 * 2 * unit)
         }
-        .frame(width: 16, height: 16)
+        .frame(width: d, height: d)
+    }
+}
+
+/// The menu bar icon's scratch arc, three deep, on the island's right
+struct ScratchArcs: View {
+    enum State: Equatable {
+        case level(Double, live: Bool)   // Master peak 0…1; white on live, orange behind it
+        case building(Double)            // MIX waiting: how much of the delay is there, 0…1
+        case paused
+    }
+    let state: State
+
+    var body: some View {
+        Canvas { ctx, size in
+            let c = CGPoint(x: size.width / 2 - 7, y: size.height / 2)
+            switch state {
+            case .paused:
+                for x in [-2.6, 1.0] {
+                    ctx.fill(Path(roundedRect: CGRect(x: c.x + 6 + x, y: c.y - 4.5, width: 1.8, height: 9), cornerRadius: 0.9),
+                             with: .color(Skin.offWhite.opacity(0.8)))
+                }
+            case .level(let peak, let live):
+                let color = live ? Skin.offWhite : Skin.orange
+                for i in 0..<3 {
+                    let lit = peak > [0.02, 0.25, 0.55][i]
+                    arc(ctx, c, i, trim: 1, color: color.opacity(lit ? 1 : 0.22))
+                }
+            case .building(let progress):
+                // Inner arc first; each fills from top to bottom in turn, so all three full = Deck A comes in
+                for i in 0..<3 {
+                    arc(ctx, c, i, trim: 1, color: Skin.orange.opacity(0.22))
+                    let part = min(1, max(0, progress * 3 - Double(i)))
+                    if part > 0 { arc(ctx, c, i, trim: part, color: Skin.orange) }
+                }
+            }
+        }
+        .frame(height: 22)
+    }
+
+    /// Arc `i` (0 = innermost) of the motif: like the icon's bracket, a curve bowing right, about 70° each way
+    private func arc(_ ctx: GraphicsContext, _ c: CGPoint, _ i: Int, trim: Double, color: Color) {
+        let r = 4.5 + Double(i) * 3.2
+        let span = 62.0
+        var path = Path()
+        path.addArc(center: c, radius: r, startAngle: .degrees(-span), endAngle: .degrees(-span + 2 * span * trim), clockwise: false)
+        ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
     }
 }

@@ -200,6 +200,19 @@ enum Snapshot {
             caption("MIX mode")
             fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(mix))
                 .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
+            caption("Collapsed island, right side: live · behind live · MIX waiting, 40% · player paused")
+            HStack(spacing: 18) {
+                ForEach(Array([ScratchArcs.State.level(0.6, live: true), .level(0.3, live: false), .building(0.4), .paused].enumerated()), id: \.offset) { _, st in
+                    HStack(spacing: 0) {
+                        MiniRecord(tint: Skin.orange).frame(width: NotchController.earWidth)
+                        Spacer(minLength: 60)
+                        ScratchArcs(state: st).frame(width: NotchController.earWidth)
+                    }
+                    .frame(width: 60 + NotchController.earWidth * 2, height: 30)
+                    .background(Capsule().fill(Color.black))
+                }
+            }
+            .frame(width: rowWidth, height: 40)
             caption("No notch — idle island, and the island while capturing")
             HStack(spacing: 0) {
                 NotchRootView(state: state(island, virtual: true, expanded: false)).environmentObject(idle)
