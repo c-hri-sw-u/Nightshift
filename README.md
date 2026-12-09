@@ -68,7 +68,13 @@ Switching back to SCRATCH puts Deck B's clip back.
 
 ## Installing
 
-Download `Nightshift-<version>.dmg` (or the `.zip`) from the repository's **Releases**, open it and drag Nightshift into Applications. Releases are signed with a Developer ID and notarized by Apple, so they open without warnings.
+With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask c-hri-sw-u/nightshift/nightshift
+```
+
+Or download `Nightshift-<version>.dmg` (or the `.zip`) from the repository's **Releases**, open it and drag Nightshift into Applications. Releases are signed with a Developer ID and notarized by Apple, so they open without warnings.
 
 ## Running
 
@@ -203,6 +209,8 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 ```bash
 xcrun notarytool store-credentials nightshift-notary --apple-id <your Apple ID> --team-id <your team ID>
 ```
+
+Once the release is published on GitHub with its zip and DMG, `scripts/bump-cask.sh` points the Homebrew cask in [c-hri-sw-u/homebrew-nightshift](https://github.com/c-hri-sw-u/homebrew-nightshift) at it (version and SHA-256) and pushes the tap.
 
 ## Code layout
 
