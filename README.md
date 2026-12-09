@@ -79,8 +79,8 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | 5 6 7 8 | Deck B pads: put the clip on the deck, or grab into an empty pad. With DRUM on: kick, snare, hi-hat, clap |
 | Shift + number | Clear that hot cue or clip (or Shift-click / Option-click the pad) |
 | Hold Space | Cut the deck under the pointer (transformer) |
-| Hold → or X | Throw the crossfader to the side of the deck under the pointer, so only that deck is heard |
-| Hold ← or Z | Throw the crossfader to the other side, so that deck is cut |
+| Hold ← or Z | Throw the crossfader to the left end: only Deck A is heard |
+| Hold → or X | Throw the crossfader to the right end: only Deck B is heard |
 | B | Backspin the deck under the pointer |
 | Hold R | Play the deck under the pointer backward (Censor when Slip is on) |
 | S | Slip on / off for the deck under the pointer |
@@ -94,8 +94,10 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 
 The cut keys are the fader hand: one hand scratches on the trackpad, the other works the keys. While a key is held the crossfader jumps to one end (the cap on screen jumps with it); let go and it is back where the slider was. If two are held, the latest one wins.
 
-- **Stab / chirp**: leave the crossfader on the other deck's side, scratch, and hold **→** or **X** only for the part you want heard.
-- **Flare**: leave the crossfader open on the deck you are scratching and tap **←** or **Z** to click the sound off for an instant.
+The keys follow the slider's own direction: **←** / **Z** is the left end (Deck A), **→** / **X** is the right end (Deck B), whichever deck the pointer is on. The examples are for scratching Deck B; swap the keys for Deck A.
+
+- **Stab / chirp**: leave the crossfader on the A side, scratch Deck B, and hold **→** or **X** only for the part you want heard.
+- **Flare**: leave the crossfader on the B side, scratch Deck B, and tap **←** or **Z** to click the sound off for an instant.
 - **Fast cuts**: alternate **Z** and **X** with two fingers.
 
 Mixer:

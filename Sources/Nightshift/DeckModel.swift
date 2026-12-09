@@ -418,13 +418,12 @@ final class DeckModel: ObservableObject {
     /// Cut keys that are down, oldest first, each with the crossfader position it asks for
     private var cutKeys: [(code: UInt16, position: Double)] = []
 
-    /// → or X: throw the crossfader to the side of the deck under the pointer. ← or Z: to the other side.
+    /// ← or Z: throw the crossfader to the left end (Deck A). → or X: to the right end (Deck B).
     /// It stays there while the key is held; the most recent key wins.
     private func cutKey(code: UInt16, down: Bool, isRepeat: Bool) {
         if down {
             guard !isRepeat else { return }
-            let towardDeck = code == 124 || code == 7
-            let side: Double = (hoverDeck == .a) == towardDeck ? 0 : 1
+            let side: Double = code == 124 || code == 7 ? 1 : 0
             cutKeys.removeAll { $0.code == code }
             cutKeys.append((code, side))
         } else {
