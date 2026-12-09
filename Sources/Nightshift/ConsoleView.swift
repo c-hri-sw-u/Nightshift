@@ -4,7 +4,9 @@ import SwiftUI
 enum Layout {
     static let deckWidth: CGFloat = 274
     static let mixerWidth: CGFloat = 190
-    static let bodyHeight: CGFloat = 220
+    static let bodyHeight: CGFloat = 240
+    /// The song name strip at the top of each deck (part of `bodyHeight`)
+    static let songStrip: CGFloat = 14
     static let gap: CGFloat = 8
     static let margin: CGFloat = 12
     static let minHeaderHeight: CGFloat = 32
@@ -36,37 +38,13 @@ struct ConsoleView: View {
         .onAppear { model.refreshSources() }
     }
 
-    /// What each deck is playing, when the player has said; otherwise the status line
-    @ViewBuilder
-    private var songs: some View {
-        let a = model.mixMode ? model.mixTitles[0] : model.title
-        let b = model.mixMode ? model.mixTitles[1] : model.sampleTitle
-        if model.isRunning && (a != nil || b != nil) {
-            VStack(alignment: .leading, spacing: 2) {
-                if let a { songLine("A", a, Skin.orange) }
-                if let b { songLine("B", b, Skin.ice) }
-            }
-            .help(model.status)
-        } else {
-            Text(model.status)
-                .font(.system(size: 9)).foregroundStyle(Color(white: 0.5))
-                .lineLimit(2)
-        }
-    }
-
-    private func songLine(_ deck: String, _ title: String, _ tint: Color) -> some View {
-        HStack(spacing: 5) {
-            Text(deck).font(Skin.caption(8)).foregroundStyle(tint)
-            Text(title).font(.system(size: 9.5, weight: .medium)).foregroundStyle(Skin.offWhite.opacity(0.85))
-                .lineLimit(1).truncationMode(.tail)
-        }
-    }
-
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 SourceMenu()
-                songs
+                Text(model.status)
+                    .font(.system(size: 9)).foregroundStyle(Color(white: 0.5))
+                    .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,19 +149,54 @@ struct DeckUnit: View {
     var body: some View {
         let st = model.status(id)
         let tint = Skin.tint(id)
-        HStack(alignment: .top, spacing: 8) {
-            VStack(spacing: 6) {
-                PlatterView(id: id)
-                    .frame(width: 176, height: 176)
-                if model.mixMode { mixReadout } else { readout(st) }
+        VStack(alignment: .leading, spacing: 6) {
+            songStrip
+            HStack(alignment: .top, spacing: 8) {
+                VStack(spacing: 6) {
+                    PlatterView(id: id)
+                        .frame(width: 176, height: 176)
+                    if model.mixMode { mixReadout } else { readout(st) }
+                }
+                if model.mixMode { mixColumn(st, tint: tint) } else { scratchColumn(st, tint: tint) }
             }
-            if model.mixMode { mixColumn(st, tint: tint) } else { scratchColumn(st, tint: tint) }
         }
         .padding(10)
         .frame(width: Layout.deckWidth, height: Layout.bodyHeight)
         .background(Plate())
         .onHover { inside in if inside { model.hoverDeck = id } }
         .disabled(!model.isRunning)
+    }
+
+    /// The song on this deck: in MIX the song at the deck's own position, in SCRATCH the player's song (Deck A)
+    /// or the song the clip came from (Deck B). Title first, artist after it in gray.
+    private var songStrip: some View {
+        let name = model.mixMode ? model.mixTitles[id.rawValue] : (id == .a ? model.title : model.sampleTitle)
+        let parts = name?.components(separatedBy: " — ") ?? []
+        return HStack(spacing: 6) {
+            if let title = parts.first, !title.isEmpty {
+                Text(title).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(Skin.offWhite.opacity(0.9))
+                    .lineLimit(1).layoutPriority(1)
+                if parts.count > 1 {
+                    Text(parts.dropFirst().joined(separator: " — "))
+                        .font(.system(size: 10)).foregroundStyle(Skin.label)
+                        .lineLimit(1)
+                }
+            } else {
+                Text(placeholder).font(.system(size: 10)).foregroundStyle(Color(white: 0.36)).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .truncationMode(.tail)
+        .frame(height: Layout.songStrip)
+        .help(name ?? "")
+    }
+
+    /// Shown in the song strip when the player hasn't named a song
+    private var placeholder: String {
+        if !model.isRunning { return "No source" }
+        if id == .a { return model.activeName }
+        if model.mixMode { return model.mix.nextReady ? "Next song" : "Waiting for the next song" }
+        return model.b.loadedSlot == 0 ? "Built-in sample" : "Clip from \(model.activeName)"
     }
 
     private func title(_ tint: Color) -> some View {
@@ -394,6 +407,9 @@ struct MixerView: View {
 
     var body: some View {
         VStack(spacing: Grid.row) {
+            // Level with the decks' song strips
+            Text("MIXER").font(Skin.caption(Grid.labelSize)).tracking(3).foregroundStyle(Color(white: 0.36))
+                .frame(height: Layout.songStrip)
             HStack(alignment: .top, spacing: Grid.column) {
                 eq(low: $model.eqLowA, mid: $model.eqMidA, high: $model.eqHighA, kill: $model.killA, tint: Skin.orange)
                 VFader(label: "VOL", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange)
