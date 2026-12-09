@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2
+
+- The record in the collapsed island is drawn exactly like the menu bar icon, scratch mark included.
+- The song's cover fills the whole record there, as a picture disc, so it can be seen.
+- Nightshift is open source, under the GPL, version 3.
+
 ## 0.2.1
 
 - Nightshift has its own icon.
