@@ -22,6 +22,7 @@ Nightshift has two modes, picked from the menu at the top right: **MIX** (where 
 - **Slip**: with **SLIP** on, a shadow playhead keeps time underneath while you scratch, reverse or backspin, and the record drops back in where it would have been when you let go. On Deck A that usually means straight back to live. Slip plus Reverse is the classic **Censor**.
 - **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last four minutes and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.
 - Per deck: a three-band EQ with a kill key on each band, a volume fader and a one-knob low-pass / high-pass filter. Master: echo.
+- The EQ and filter knobs catch at their centre, like a mixer's centre click: turning through 0 holds them there until you turn a little further (hold Shift to turn finely straight through), with a tick on a Force Touch trackpad. PITCH only ticks as it passes 0. Faders and the crossfader stay smooth.
 - **Album artwork** fills the record, and each deck names its song (title, then artist) in a strip under the record, when the source is Spotify or Apple Music. Deck B's clips keep the cover and name of the song they were grabbed from.
 - A thin arc around each record shows position: on Deck A how far behind live you are within the buffer, on Deck B where you are in the sample.
 

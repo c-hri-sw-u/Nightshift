@@ -250,7 +250,7 @@ struct DeckUnit: View {
                     .padding(.top, 1)
                     .help("Hold to run 4% slower for a moment")
                 Knob(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint,
-                     offset: model.bendPercent[id.rawValue])
+                     offset: model.bendPercent[id.rawValue], centre: .tick)
                 ChipKey(title: "+", active: model.bendPercent[id.rawValue] > 0, tint: tint) { model.setBend(id, $0 ? 1 : 0) }
                     .frame(width: 19)
                     .padding(.top, 1)

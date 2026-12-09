@@ -283,8 +283,51 @@ struct Knob: View {
     /// Added for display only (a pitch bend while it is held): the pointer shows value + offset, and the part
     /// between the two is drawn brighter. The value itself doesn't change.
     var offset: Double = 0
+    /// The centre (the reset value) of a bipolar knob, as on a mixer: `.snap` catches the knob there and holds it
+    /// until it is turned a little further, `.tick` only gives a tick on the trackpad as it passes
+    var centre: Centre?
+
+    enum Centre { case snap, tick }
 
     @Environment(\.isSnapshot) private var isSnapshot
+    /// Turning done while the knob is held at its centre, not yet enough to leave it
+    @State private var pull: Double = 0
+
+    /// How far past the centre a knob is held there (a fraction of its whole turn)
+    private static let hold = 0.06
+
+    private func turn(_ delta: Double, _ math: FaderMath) {
+        let next = math.nudged(value, by: delta)
+        let mode = centre ?? (bipolar && reset == 0 ? Centre.snap : nil)
+        guard let mode, next != value else { value = next; return }
+        let fine = NSEvent.modifierFlags.contains(.shift)
+        let c = reset
+        if mode == .snap && !fine {
+            if value == c {
+                // Held at the centre: it takes a little more turning to come out
+                pull += delta
+                if abs(pull) >= Self.hold {
+                    value = math.nudged(c, by: pull - (pull > 0 ? Self.hold : -Self.hold))
+                    pull = 0
+                }
+                return
+            }
+            // Coming into the centre, or across it: caught there
+            if (value - c) * (next - c) <= 0 || abs(next - c) < (math.range.upperBound - math.range.lowerBound) * 0.01 {
+                value = c
+                pull = 0
+                tick()
+                return
+            }
+        } else if (value - c) * (next - c) <= 0 && value != c {
+            tick()
+        }
+        value = next
+    }
+
+    private func tick() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: false)
@@ -317,8 +360,8 @@ struct Knob: View {
                 if !isSnapshot {
                     FaderInput(vertical: true, inset: 0,
                                onSet: { _ in },
-                               onNudge: { value = math.nudged(value, by: $0) },
-                               onReset: { value = reset },
+                               onNudge: { turn($0, math) },
+                               onReset: { value = reset; pull = 0 },
                                relative: true)
                 }
             }
