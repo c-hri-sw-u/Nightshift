@@ -495,9 +495,13 @@ struct DeckUnit: View {
             Spacer(minLength: 0)
             if id == .a && model.isRunning {
                 bpmReadout(pitch: model.scratchPitch[0] + model.bendPercent[0])
-            } else {
-                Text(model.isTouching(id) ? "TOUCH" : "")
-                    .font(Skin.caption(7)).foregroundStyle(Skin.tint(id))
+            } else if model.isTouching(id) {
+                Text("TOUCH").font(Skin.caption(7)).foregroundStyle(Skin.tint(id))
+            } else if model.drumMode && model.isRunning {
+                // The drum machine's tempo: Deck A's, or 120 until that is known
+                let bpm = model.mix.bpm[0]
+                Readout(text: String(format: "%.1f BPM", bpm ?? 120) + (bpm == nil ? "?" : ""), color: bpm == nil ? Skin.label : Skin.offWhite)
+                    .help(bpm == nil ? "The drum machine's tempo: 120 until Deck A's is known" : "The drum machine's tempo: Deck A's")
             }
         }
         .frame(width: 176)
