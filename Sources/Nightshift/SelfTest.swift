@@ -289,7 +289,7 @@ enum SelfTest {
         run(1.5, amplitude: 0)
         e.b.cueTrigger[3] += 1
         p = run(0.001, amplitude: 0)
-        check("a pad plays its drum within one block", p > 0.05 && e.activeDrums == 1 && e.b.loadedSlot == 1, "peak \(p)")
+        check("a pad plays its drum within one block", p > 0.05 && e.activeDrums == 1, "peak \(p)")
         e.b.cueTrigger[2] += 1
         e.b.cueTrigger[3] += 1
         run(0.001, amplitude: 0)
@@ -322,9 +322,10 @@ enum SelfTest {
         e.b.cueTrigger[1] += 1
         e.b.cueClear[0] += 1
         run(0.3)
-        check("drum mode leaves the stored clips alone",
-              e.b.loadedSlot == 1 && e.b.slotLength[1] == Int(sr) && e.b.slotLength[2] == Int(sr / 2))
         e.drumMode = false
+        run(0.1)
+        check("drum mode leaves the stored clips alone",
+              e.b.loadedSlot == 1 && e.b.slotLength[1] == Int(sr) && e.b.slotLength[2] == Int(sr / 2), "slot \(e.b.loadedSlot)")
 
         e.grabSeconds = 0.5
         e.grabRequests += 1
@@ -840,6 +841,145 @@ enum SelfTest {
             let slips = (m.slipA, m.slipB)
             key(14, true); key(14, false)
             check("E toggles slip", (m.slipA, m.slipB) != slips)
+            m.stop()
+        }
+
+        // The drum machine (DRUM, outside MIX). Deck A isn't moving (no sound comes in), so it runs on its own
+        // clock from frame 0 at 120 BPM: a beat is 24000 frames, a sixteenth 6000, a bar 96000.
+        do {
+            let f = ScratchEngine(sampleRate: sr, seconds: 10)
+            f.drumMode = true
+            var inL = [Float](repeating: 0, count: 512)
+            var oL = inL, oR = inL
+            var clock = 0
+            func blocks(until frame: Int) {
+                while clock + 512 <= frame {
+                    f.renderOffline(input: &inL, frames: 512, outputL: &oL, outputR: &oR)
+                    clock += 512
+                }
+            }
+            func hits() -> [Int] { (0..<4).map { f.padHits[$0] } }
+            func since(_ before: [Int]) -> [Int] { zip(hits(), before).map { $0 - $1 } }
+            func pad(_ k: Int) { f.b.cueTrigger[k] += 1 }
+
+            // BEAT: kick on the beats, hats between, claps on 2 and 4
+            blocks(until: 96_000)
+            var before = hits()
+            f.beatOn = true
+            blocks(until: 2 * 96_000)
+            check("BEAT: a bar of four kicks, four hi-hats and two claps", since(before) == [4, 0, 4, 2], "\(since(before))")
+            // It follows the tempo: 150 BPM, a beat of 19200 frames, four kicks in 76800
+            f.drumBeat = 0.4 * sr
+            f.drumOrigin = Double(clock)
+            before = hits()
+            blocks(until: clock + 76_800)
+            check("BEAT follows the tempo", since(before)[0] == 4, "\(since(before)[0]) kicks in a bar at 150 BPM")
+            f.beatOn = false
+            f.drumBeat = 0
+            f.drumOrigin = 0
+            blocks(until: 4 * 96_000)
+
+            // A pad hit goes onto Deck B's platter, to scratch; DRUM off gives back the clip
+            let clip = f.b.loadedSlot
+            pad(0)
+            blocks(until: clock + 1024)
+            check("a drum pad puts its drum on Deck B's platter, standing still", f.b.loadedSlot == Deck.drumSlot && !f.b.motorRunning)
+
+            // LOOP: armed, it records from the next bar; hits go in on the nearest sixteenth
+            f.loopRequests += 1
+            blocks(until: clock + 1024)
+            let armed = f.loopState
+            blocks(until: 5 * 96_000 + 1024)
+            let recording = f.loopState
+            blocks(until: 5 * 96_000 + 4 * 6000 + 1500)    // Just after the 5th sixteenth
+            pad(1)
+            blocks(until: 5 * 96_000 + 9 * 6000 - 2000)    // Just before the 10th
+            pad(0)
+            blocks(until: 5 * 96_000 + 9 * 6000 + 3000)
+            let early = since(before)
+            _ = early
+            check("LOOP: armed, then recording from the next bar", armed == 1 && recording == 2, "\(armed), \(recording)")
+            check("LOOP: hits land on the nearest sixteenth", f.loopPattern[4] == 2 && f.loopPattern[9] == 1,
+                  "step 5: \(f.loopPattern[4]), step 10: \(f.loopPattern[9])")
+            blocks(until: 6 * 96_000 + 1024)
+            check("LOOP: after a bar it plays", f.loopState == 3)
+            before = hits()
+            blocks(until: 7 * 96_000)
+            check("LOOP: the bar plays back what was hit", since(before) == [1, 1, 0, 0], "\(since(before))")
+            // Overdub: a hat on the 13th sixteenth, heard in the next bar too
+            blocks(until: 7 * 96_000 + 12 * 6000 + 500)
+            pad(2)
+            blocks(until: 8 * 96_000)
+            before = hits()
+            blocks(until: 9 * 96_000)
+            check("LOOP: hits while it plays are added", since(before) == [1, 1, 1, 0], "\(since(before))")
+            // Stop, play again, clear
+            f.loopRequests += 1
+            before = hits()
+            blocks(until: 10 * 96_000)
+            let stopped = since(before)
+            f.loopRequests += 1
+            before = hits()
+            blocks(until: 11 * 96_000)
+            let again = since(before)
+            check("LOOP: press to stop, again to play the same bar", stopped == [0, 0, 0, 0] && again == [1, 1, 1, 0], "\(stopped) \(again)")
+            f.loopClears += 1
+            before = hits()
+            blocks(until: 12 * 96_000)
+            check("LOOP: Shift-click clears it", since(before) == [0, 0, 0, 0] && f.loopState == 0 && (0..<16).allSatisfy { f.loopPattern[$0] == 0 })
+
+            // ROLL: the last pad, every eighth while held
+            pad(3)
+            blocks(until: 12 * 96_000 + 1024)
+            before = hits()
+            f.rollHeld = true
+            f.rollDivision = 2
+            blocks(until: 13 * 96_000)
+            f.rollHeld = false
+            check("ROLL repeats the last pad every eighth", since(before) == [0, 0, 0, 7], "\(since(before))")   // Eighths 2…8 of the bar (it started just after the 1st)
+
+            // TUNE: an octave up plays the kick twice as fast, so it is over sooner
+            blocks(until: 14 * 96_000)
+            f.drumTune = 12
+            pad(0)
+            blocks(until: clock + Int(0.4 * sr))
+            let shortKick = f.activeDrums
+            f.drumTune = 0
+            blocks(until: 15 * 96_000)
+            pad(0)
+            blocks(until: clock + Int(0.4 * sr))
+            check("TUNE: an octave up, the kick is over in half the time", shortKick == 0 && f.activeDrums == 1, "\(shortKick) / \(f.activeDrums)")
+
+            f.drumMode = false
+            blocks(until: clock + 4096)
+            check("DRUM off: Deck B gets its clip back", f.b.loadedSlot == clip, "slot \(f.b.loadedSlot)")
+        }
+
+        // SCRATCH: Deck A's tempo is worked out too, and PITCH up catches up with live, then goes back to 0
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            m.loadPreview(seconds: 40)
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 14, sampleRate: 48_000))
+            let deadline = Date().addingTimeInterval(3)
+            while m.mix.bpm[0] == nil && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 0.05, sampleRate: 48_000))
+            }
+            check("SCRATCH: Deck A's BPM is worked out", !m.mixMode && abs((m.mix.bpm[0] ?? 0) - 124) < 0.5,
+                  String(format: "%.2f", m.mix.bpm[0] ?? -1))
+            check("SCRATCH: the drum machine follows Deck A's beat", abs((m.engine?.drumBeat ?? 0) - 48_000 * 60 / 124) < 30,
+                  String(format: "%.0f frames a beat", m.engine?.drumBeat ?? -1))
+            if let a = m.engine?.a {   // Half a second behind live
+                a.seekTarget = Double(a.writeIndex) - 0.5 * 48_000
+                a.seekRequests += 1
+            }
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 0.2, sampleRate: 48_000))
+            let behind = m.status(.a).following == false
+            m.scratchPitch[0] = 8
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 10, sampleRate: 48_000))
+            check("SCRATCH: PITCH up catches up with live, then goes back to 0",
+                  behind && m.status(.a).following && m.scratchPitch[0] == 0,
+                  "following \(m.status(.a).following), pitch \(m.scratchPitch[0])")
             m.stop()
         }
 

@@ -16,8 +16,15 @@ Nightshift has two modes, picked from the menu at the top right: **MIX** (where 
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
 - **Hot cues**: four on Deck A. Press an empty pad to mark the spot, press it again to jump back.
 - **Clips**: Deck B's four pads. Each Grab goes into the next empty pad and onto the deck; once all four are full it replaces the clip that is on the deck. Press a filled pad to put its clip on the deck (press the one already on it to restart it), press an empty pad to grab into that pad. The pad on the deck glows brightly, the other filled ones dimly.
-- **Drums**: switch **DRUM** on (next to "DECK B") and the same four pads are a kick, a snare, a closed hi-hat and a clap, all synthesized. A hit sounds at once, over everything else, without touching the record, and hits layer. Your clips stay where they are and are back when you switch DRUM off; Grab still works while it is on.
-- **Backspin**: the record whips backward and dies out, then waits for you to press Start (or Live).
+- **The keys beside each record** are in the same rows as in MIX, so a row does the same thing in both modes: the pads; **PLAY** and **LIVE** (Deck B: **PLAY** and **GRAB**); **SPIN**; **SLIP** and **REV**; Deck B's clip length (where MIX has the loop); **PITCH**.
+- **Drum machine**: switch **DRUM** on (next to "DECK B") and the same four pads are a kick, a snare, a closed hi-hat and a clap, all synthesized. A hit sounds at once, layers with the others, and goes onto Deck B's record, standing still, so you can scratch the drum you just hit. The keys below become a drum machine on Deck A's beat (its tempo is worked out in SCRATCH too; until it is known, 120 BPM):
+  - **LOOP** records one bar: press it, and from the next bar the pads you hit go in on the nearest sixteenth (**ARMED**, then **REC**); after a bar it plays round, and what you hit while it plays is added. Press to stop, again to play the same bar; Shift-click (or Option-click) clears it.
+  - **ROLL**: hold it and the last pad you hit repeats every quarter, eighth or sixteenth note (the row below picks which).
+  - **BEAT**: a basic beat to play over, kick on the beats, hi-hats between, claps on 2 and 4. BEAT and LOOP run together.
+  - **TUNE**: the drums' pitch, a semitone at a time with − and +.
+  The drum machine follows Deck A while it plays forward (its pitch included); while A is stopped or being scratched it keeps time by itself. Your clips stay where they are and are back when you switch DRUM off.
+- **Pitch**: on Deck A, turn it up while you are behind live and the deck catches up; once it is back on live, PITCH goes back to 0 by itself. Turned down, the deck drops behind. On Deck B it is the clip's speed.
+- **Backspin** (**SPIN**): the record whips backward and dies out, then waits for you to press PLAY (or LIVE).
 - **Reverse**: hold **REV** and the record plays backward; let go and it carries on forward from there.
 - **Slip**: with **SLIP** on, a shadow playhead keeps time underneath while you scratch, reverse or backspin, and the record drops back in where it would have been when you let go. On Deck A that usually means straight back to live. Slip plus Reverse is the classic **Censor**.
 - **Follows the player**: pause the app and Deck A pauses with it. The buffer stops filling, so the last four minutes and your hot cues are still there, and you can scratch them while it is paused. Press play and the deck carries on.

@@ -210,6 +210,10 @@ struct DeckUnit: View {
                 .foregroundStyle(Skin.offWhite.opacity(0.85))
                 .lineLimit(1).fixedSize()
             Spacer(minLength: 0)
+            if id == .b && !model.mixMode {
+                TitleKey(title: "DRUM", on: model.drumMode, tint: tint) { model.drumMode.toggle() }
+                    .help("Drum machine: the four pads play kick, snare, hi-hat and clap, and the keys below become LOOP, ROLL, BEAT and TUNE (K)")
+            }
         }
         .frame(height: 11)
     }
@@ -345,61 +349,122 @@ struct DeckUnit: View {
         .frame(width: 176)
     }
 
-    /// SCRATCH: the column as it has been
+    /// SCRATCH: the same rows as MIX, so each row means the same thing in both modes: the pads, PLAY and
+    /// LIVE (or GRAB), SPIN, SLIP and REV, the clip length (where MIX has the loop), PITCH. With DRUM on,
+    /// Deck B's column is a drum machine: LOOP and ROLL, BEAT, the roll rate, TUNE.
     private func scratchColumn(_ st: DeckStatus, tint: Color) -> some View {
-            VStack(spacing: 5) {
-                HStack(spacing: 4) {
-                    LED(color: tint, on: model.isRunning, size: 5)
-                    Text(id == .a ? "DECK A" : "DECK B")
-                        .font(Skin.caption(8)).tracking(0.2)
-                        .foregroundStyle(Skin.offWhite.opacity(0.85))
-                        .lineLimit(1).fixedSize()
-                    Spacer(minLength: 0)
-                    if id == .b {
-                        TitleKey(title: "DRUM", on: model.drumMode, tint: tint) { model.drumMode.toggle() }
-                            .help("Drum pads: the four pads play kick, snare, hi-hat and clap instead of choosing clips (K)")
+        let drum = id == .b && model.drumMode
+        let k = id.rawValue
+        return VStack(spacing: 4) {
+            title(tint)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 4) {
+                ForEach(0..<Deck.cueCount, id: \.self) { i in
+                    CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i] && !drum, color: Skin.cueColors[i],
+                           bright: id == .a || drum || st.loadedSlot == i + 1,
+                           hint: id == .a ? "" : drum
+                               ? "\(DeckModel.drumNames[i]): click to hit it"
+                               : "Clip \(i + 5): click to put it on the deck, or to grab into an empty pad. Shift-click to clear.",
+                           title: drum ? DeckModel.drumNames[i] : nil,
+                           flash: drum && model.drumFlash[i]) { clear in
+                        model.cue(id, i, clear: clear)
                     }
+                    .frame(height: 22)
                 }
-                .frame(height: 11)
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
-                    ForEach(0..<Deck.cueCount, id: \.self) { i in
-                        let drum = id == .b && model.drumMode
-                        CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i] && !drum, color: Skin.cueColors[i],
-                               bright: id == .a || st.loadedSlot == i + 1,
-                               hint: id == .a ? "" : drum
-                                   ? "\(DeckModel.drumNames[i]): click to hit it"
-                                   : "Clip \(i + 5): click to put it on the deck, or to grab into an empty pad. Shift-click to clear.",
-                               title: drum ? DeckModel.drumNames[i] : nil,
-                               flash: drum && model.drumFlash[i]) { clear in
-                            model.cue(id, i, clear: clear)
-                        }
-                        .frame(height: 25)
-                    }
-                }
-                DeckButton(title: st.motorRunning ? "STOP" : "START", led: Skin.green, active: st.motorRunning) {
-                    model.toggleMotor(id)
-                }
-                .help("Start or brake the turntable motor (M)")
-                DeckButton(title: "BACKSPIN", led: Skin.orange, active: st.spinning) { model.backspin(id) }
-                    .help("Spin the record back fast and let it die out (B)")
-                HStack(spacing: 5) {
-                    ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { down in
-                        if down { model.toggleSlip(id) }
-                    }
-                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (E)")
-                    ChipKey(title: "REV", active: model.isReversing(id), tint: tint) { model.setReverse(id, $0) }
-                        .help("Hold to play backward (R). With Slip on this is Censor: let go and the track is back in time.")
-                }
-                if id == .a {
-                    DeckButton(title: "LIVE", led: Skin.green, active: st.following) { model.backToLive() }
-                        .help("Jump back to what the app is playing right now (L)")
-                } else {
-                    DeckButton(title: "GRAB", led: Skin.ice, active: false) { model.grab() }
-                        .help("Copy the last few seconds heard on Deck A into the next empty pad and onto this deck (G)")
-                    grabOptions
-                }
-                Spacer(minLength: 0)
             }
+            HStack(spacing: 5) {
+                if drum {
+                    let state = model.drumLoopState
+                    ChipKey(title: ["LOOP", "ARMED", "REC", "LOOP"][state], active: state != 0,
+                            tint: state == 3 ? tint : Skin.orange) { down in
+                        guard down else { return }
+                        let m = NSEvent.modifierFlags
+                        model.drumLoop(clear: m.contains(.shift) || m.contains(.option))
+                    }
+                    .help(model.drumLoopFilled
+                          ? "Play or stop the one-bar drum loop; hits while it plays are added. Shift-click to clear it."
+                          : "Record a one-bar drum loop: it starts on the next bar, the pads you hit go in on the nearest sixteenth, then it plays round")
+                    ChipKey(title: "ROLL", active: model.rollHeld, tint: tint) { model.setRoll($0) }
+                        .help("Hold to repeat the last pad on the beat, at the rate below")
+                } else {
+                    ChipKey(title: "PLAY", active: st.motorRunning, tint: Skin.green) { if $0 { model.toggleMotor(id) } }
+                        .help("Start or brake the turntable motor (M)")
+                    if id == .a {
+                        ChipKey(title: "LIVE", active: st.following, tint: Skin.green) { if $0 { model.backToLive() } }
+                            .help("Jump back to what the app is playing right now (L)")
+                    } else {
+                        ChipKey(title: "GRAB", active: false, tint: tint) { if $0 { model.grab() } }
+                            .help("Copy the last few seconds heard on Deck A into the next empty pad and onto this deck (G)")
+                    }
+                }
+            }
+            HStack(spacing: 5) {
+                ChipKey(title: "SPIN", active: st.spinning, tint: Skin.orange) { if $0 { model.backspin(id) } }
+                    .help("Backspin: spin the record back fast and let it die out (B)")
+                if drum {
+                    ChipKey(title: "BEAT", active: model.beatOn, tint: tint) { if $0 { model.beatOn.toggle() } }
+                        .help("A basic beat on Deck A's tempo: kick, off-beat hi-hats, claps on 2 and 4")
+                } else {
+                    Color.clear.frame(maxWidth: .infinity, maxHeight: 19)
+                }
+            }
+            HStack(spacing: 5) {
+                ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { if $0 { model.toggleSlip(id) } }
+                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (E)")
+                ChipKey(title: "REV", active: model.isReversing(id), tint: tint) { model.setReverse(id, $0) }
+                    .help("Hold to play backward (R). With Slip on this is Censor: let go and the track is back in time.")
+            }
+            Group {
+                if drum { rollRates(tint) } else if id == .b { grabOptions } else { Color.clear }
+            }
+            .frame(height: 19)
+            HStack(alignment: .top, spacing: 4) {
+                if drum {
+                    ChipKey(title: "−", active: false, tint: tint) { if $0 { model.drumTune = max(-12, (model.drumTune - 1).rounded()) } }
+                        .frame(width: 19)
+                        .padding(.top, 1)
+                        .help("A semitone lower")
+                    Knob(label: "TUNE", value: $model.drumTune, range: -12...12, reset: 0, tint: tint, centre: .snap)
+                        .help("The drums' pitch, a semitone at a time with − and +")
+                    ChipKey(title: "+", active: false, tint: tint) { if $0 { model.drumTune = min(12, (model.drumTune + 1).rounded()) } }
+                        .frame(width: 19)
+                        .padding(.top, 1)
+                        .help("A semitone higher")
+                } else {
+                    ChipKey(title: "−", active: model.bendPercent[k] < 0, tint: tint) { model.setBend(id, $0 ? -1 : 0) }
+                        .frame(width: 19)
+                        .padding(.top, 1)
+                        .help("Hold to run 4% slower for a moment")
+                    Knob(label: "PITCH", value: $model.scratchPitch[k], range: -8...8, reset: 0, tint: tint,
+                         offset: model.bendPercent[k], centre: .tick)
+                        .help(id == .a
+                              ? "Speed. Behind live, turn it up to catch up: back on live it returns to 0 by itself."
+                              : "The clip's speed (and pitch)")
+                    ChipKey(title: "+", active: model.bendPercent[k] > 0, tint: tint) { model.setBend(id, $0 ? 1 : 0) }
+                        .frame(width: 19)
+                        .padding(.top, 1)
+                        .help("Hold to run 4% faster for a moment")
+                }
+            }
+            .padding(.top, 2)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func rollRates(_ tint: Color) -> some View {
+        HStack(spacing: 3) {
+            ForEach(DeckModel.rollDivisions, id: \.sixteenths) { r in
+                let on = model.rollDivision == r.sixteenths
+                Text(r.label)
+                    .font(Skin.caption(7))
+                    .foregroundStyle(on ? Color.black.opacity(0.8) : Skin.label)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 13)
+                    .background(Capsule().fill(on ? Skin.offWhite : Skin.recess))
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.rollDivision = r.sixteenths }
+            }
+        }
+        .help("How often ROLL repeats: quarter, eighth or sixteenth notes")
     }
 
     @ViewBuilder

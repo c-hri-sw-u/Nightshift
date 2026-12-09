@@ -49,6 +49,7 @@ enum Shortcuts {
         Group(title: "SCRATCH", rows: [
             Row(keys: "G", effect: "Grab into Deck B's next empty pad", codes: [5]),
             Row(keys: "K", effect: "DRUM on / off", codes: [40]),
+            Row(keys: "⇧-click LOOP", effect: "Clear the drum loop"),
         ]),
         Group(title: "KNOBS AND FADERS", rows: [
             Row(keys: "Drag · two fingers", effect: "Turn or slide (⇧ for fine steps)"),

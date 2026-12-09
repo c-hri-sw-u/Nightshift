@@ -201,7 +201,22 @@ final class DeckModel: ObservableObject {
     @Published var grabSeconds: Double = 2
     @Published var loopB = true { didSet { engine?.b.loop = loopB } }
     /// Deck B's pads play the built-in drums instead of choosing clips
-    @Published var drumMode = false { didSet { engine?.drumMode = drumMode } }
+    @Published var drumMode = false { didSet { engine?.drumMode = drumMode; if !drumMode { setRoll(false) } } }
+    /// DRUM: the pads' pitch in semitones (TUNE)
+    @Published var drumTune: Double = 0 { didSet { engine?.drumTune = Float(drumTune) } }
+    /// DRUM: BEAT plays kick, off-beat hats and claps on 2 and 4, on Deck A's beat
+    @Published var beatOn = false { didSet { engine?.beatOn = beatOn } }
+    /// DRUM: ROLL held, and how often it repeats the last pad, in sixteenths (4 = 1/4, 2 = 1/8, 1 = 1/16)
+    @Published private(set) var rollHeld = false
+    @Published var rollDivision = 2 { didSet { engine?.rollDivision = rollDivision } }
+    static let rollDivisions: [(label: String, sixteenths: Int)] = [("1/4", 4), ("1/8", 2), ("1/16", 1)]
+    /// DRUM: the one-bar LOOP: 0 off, 1 armed, 2 recording its first bar, 3 playing; and whether it has a pattern
+    @Published private(set) var drumLoopState = 0
+    @Published private(set) var drumLoopFilled = false
+    /// SCRATCH: each deck's pitch in percent. Deck A only goes faster than live while behind it, to catch up:
+    /// once it is back on live the pitch goes back to 0.
+    @Published var scratchPitch: [Double] = [0, 0] { didSet { pushMix(); for k in 0..<2 where scratchPitch[k] != oldValue[k] { flashPitch(k) } } }
+    private var seenPadHits = [Int](repeating: 0, count: Deck.cueCount)
 
     // Gesture feel
     /// Milliseconds of audio per point of finger travel on the trackpad
@@ -236,9 +251,9 @@ final class DeckModel: ObservableObject {
     private let watcher = SystemAudioWatcher()
     private var followWork: DispatchWorkItem?
     /// The artwork that was showing when each of Deck B's clips was grabbed
-    private var slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 1)
+    private var slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 2)
     private var grabArtwork: NSImage?
-    private var slotTitle = [String?](repeating: nil, count: Deck.slotCount + 1)
+    private var slotTitle = [String?](repeating: nil, count: Deck.slotCount + 2)
     private var grabTitle: String?
     private var seenGrabCount = 0
     private var outputWork: DispatchWorkItem?
@@ -329,8 +344,8 @@ final class DeckModel: ObservableObject {
         sampleArtwork = nil
         title = nil
         sampleTitle = nil
-        slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 1)
-        slotTitle = [String?](repeating: nil, count: Deck.slotCount + 1)
+        slotArtwork = [NSImage?](repeating: nil, count: Deck.slotCount + 2)
+        slotTitle = [String?](repeating: nil, count: Deck.slotCount + 2)
         seenGrabCount = 0
         touchingA = false
         touchingB = false
@@ -373,8 +388,11 @@ final class DeckModel: ObservableObject {
         e.drumMode = drumMode
         e.mixLagSeconds = Self.mixLagSeconds
         e.mixMode = mixMode
-        e.a.pitch = mixMode ? pitchA / 100 : 0
-        e.b.pitch = mixMode ? pitchB / 100 : 0
+        e.a.pitch = (mixMode ? pitchA : scratchPitch[0]) / 100
+        e.b.pitch = (mixMode ? pitchB : scratchPitch[1]) / 100
+        e.drumTune = Float(drumTune)
+        e.beatOn = beatOn
+        e.rollDivision = rollDivision
         resetMix(e)
         waveDone = 0
         wavePeaks = []
@@ -412,12 +430,15 @@ final class DeckModel: ObservableObject {
     private func pushMix() {
         if mixMode != (engine?.mixMode ?? false) || engine == nil { resetMix(engine) }
         guard let e = engine else { return }
+        let switched = e.mixMode != mixMode
         e.mixMode = mixMode
-        e.a.pitch = mixMode ? pitchA / 100 : 0
-        e.b.pitch = mixMode ? pitchB / 100 : 0
-        if !mixMode {
+        e.a.pitch = (mixMode ? pitchA : scratchPitch[0]) / 100
+        e.b.pitch = (mixMode ? pitchB : scratchPitch[1]) / 100
+        if switched {
             e.a.bend = 0; e.b.bend = 0
-            bendPercent = [0, 0]
+            if bendPercent != [0, 0] { bendPercent = [0, 0] }
+        }
+        if !mixMode {
             e.a.stopAt = .infinity; e.b.stopAt = .infinity
             e.a.handoff = false; e.b.handoff = false
             e.a.loopOn = false; e.b.loopOn = false
@@ -457,13 +478,20 @@ final class DeckModel: ObservableObject {
             slotArtwork[nb.loadedSlot] = grabArtwork
             slotTitle[nb.loadedSlot] = grabTitle
         }
-        let cover = nb.loadedSlot > 0 && !mixMode ? slotArtwork[nb.loadedSlot] : nil
+        let cover = nb.loadedSlot > 0 && nb.loadedSlot <= Deck.slotCount && !mixMode ? slotArtwork[nb.loadedSlot] : nil
         followGaps(e)
         refreshMix(e)
         if cover !== sampleArtwork { sampleArtwork = cover }
-        let source = nb.loadedSlot > 0 ? slotTitle[nb.loadedSlot] : nil
+        let source = nb.loadedSlot == Deck.drumSlot ? "Drum" : (nb.loadedSlot > 0 ? slotTitle[nb.loadedSlot] : nil)
         if source != sampleTitle { sampleTitle = source }
         if e.peak != masterPeak { masterPeak = e.peak }
+        for k in 0..<Deck.cueCount where e.padHits[k] != seenPadHits[k] {
+            seenPadHits[k] = e.padHits[k]
+            if drumMode && !mixMode { flashDrum(k) }
+        }
+        if e.loopState != drumLoopState { drumLoopState = e.loopState }
+        let filled = (0..<16).contains { e.loopPattern[$0] != 0 }
+        if filled != drumLoopFilled { drumLoopFilled = filled }
         if e.a.bufferedSeconds != heldSeconds { heldSeconds = e.a.bufferedSeconds }
         let buf = e.a.bufferedSeconds.rounded()
         if buf != buffered { buffered = buf }
@@ -599,7 +627,7 @@ final class DeckModel: ObservableObject {
                             hasSong: true, grid: nil, loop: nil, history: true)
         }
         let k = id.rawValue
-        let pitch = mixMode ? (k == 0 ? pitchA : pitchB) + bendPercent[k] : 0
+        let pitch = (mixMode ? (k == 0 ? pitchA : pitchB) : scratchPitch[k]) + bendPercent[k]
         let written = Double(e.a.writeIndex)
         return WaveLane(position: position(d), speed: 1 + pitch / 100,
                         oldest: max(0, written - Double(e.a.capacity) + Double(waveBinFrames)), newest: written,
@@ -692,10 +720,6 @@ final class DeckModel: ObservableObject {
             // In MIX Deck B's pads are hot cues, as on Deck A
         } else if id == .b && drumMode {
             if clear { return }   // Nothing to clear on a drum
-            drumFlash[index] = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
-                MainActor.assumeIsolated { self?.drumFlash[index] = false }
-            }
         } else if id == .b && !clear {
             // An empty pad grabs
             e.grabSeconds = grabSeconds
@@ -703,6 +727,25 @@ final class DeckModel: ObservableObject {
             grabTitle = title
         }
         if clear { d.cueClear[index] += 1 } else { d.cueTrigger[index] += 1 }
+    }
+
+    private func flashDrum(_ k: Int) {
+        drumFlash[k] = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { [weak self] in
+            MainActor.assumeIsolated { self?.drumFlash[k] = false }
+        }
+    }
+
+    /// DRUM, LOOP: arm (recording starts at the next bar), stop, or play the pattern again; `clear` forgets it
+    func drumLoop(clear: Bool) {
+        guard let e = engine else { return }
+        if clear { e.loopClears += 1 } else { e.loopRequests += 1 }
+    }
+
+    /// DRUM, ROLL: while held, the last pad repeats on the beat
+    func setRoll(_ on: Bool) {
+        if rollHeld != on { rollHeld = on }
+        engine?.rollHeld = on
     }
 
     /// Copy the last `grabSeconds` heard on Deck A onto Deck B
@@ -772,7 +815,7 @@ final class DeckModel: ObservableObject {
 
     /// The beat grid of a deck's song, when it is known well enough to loop on: a beat's frame and frames per beat
     private func beatGrid(_ k: Int) -> (origin: Double, period: Double)? {
-        guard mixMode, let e = engine, hasSong[k], let start = songStart[k], let t = tempos[start], t.estimate.confident else { return nil }
+        guard mixMode || k == 0, let e = engine, hasSong[k], let start = songStart[k], let t = tempos[start], t.estimate.confident else { return nil }
         return (t.beatFrame, e.sampleRate * 60 / (t.estimate.bpm * t.factor))
     }
 
@@ -1033,8 +1076,7 @@ final class DeckModel: ObservableObject {
             markerArt[first] = nil
         }
         guard mixMode else {
-            if mix != MixInfo() { mix = MixInfo() }
-            if echoBPM != nil { echoBPM = nil; pushEchoTime() }
+            refreshScratch(e)
             return
         }
         let sr = e.sampleRate
@@ -1156,6 +1198,31 @@ final class DeckModel: ObservableObject {
         let playing = decks.filter { $0.motorRunning && $0.readsRing }
         info.delay = ((playing.map(\.lagSeconds).min() ?? e.a.lagSeconds) * 10).rounded() / 10
         if e.mixBuilding > 0 { info.building = e.mixBuilding }   // Not rounded: the arc fills smoothly
+        if info != mix { mix = info }
+    }
+
+    /// SCRATCH: Deck A's song is the one at its position, and its tempo is worked out as in MIX, for the BPM
+    /// readout, the beat ticks and the drum machine. A deck pitched up to catch up drops back to 0 once on live.
+    private func refreshScratch(_ e: ScratchEngine) {
+        hasSong = [true, false]
+        songStart = [songStartAt(position(e.a)), nil]
+        if e.a.following && scratchPitch[0] > 0 && bendPercent[0] == 0 { scratchPitch[0] = 0 }
+        var info = MixInfo()
+        info.empty = [false, true]
+        if let start = songStart[0], let t = tempos[start] {
+            info.bpm[0] = t.estimate.bpm * t.factor * (1 + (scratchPitch[0] + bendPercent[0]) / 100)
+            info.bpmSure[0] = t.estimate.confident
+        }
+        for k in 0..<2 { info.showPitch[k] = bendPercent[k] != 0 || Date() < pitchShownUntil[k] }
+        for key in tempos.keys where key.isFinite && !markers.contains(key) && !songStart.contains(key) { tempos[key] = nil }
+        if pollCount % 40 == 0 { analyseTempos(e) }
+        if let grid = beatGrid(0) {
+            if e.drumBeat != grid.period { e.drumBeat = grid.period }
+            if e.drumOrigin != grid.origin { e.drumOrigin = grid.origin }
+        } else if e.drumBeat != 0 {
+            e.drumBeat = 0
+        }
+        if echoBPM != nil { echoBPM = nil; pushEchoTime() }
         if info != mix { mix = info }
     }
 
