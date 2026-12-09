@@ -44,6 +44,7 @@ final class Deck {
     var seekTarget: Double = 0    // Where the next seek request goes (absolute frame in the shared buffer)
     var seekRequests = 0          // Each +1 = jump to `seekTarget`
     var stopAt: Double = .infinity  // MIX: stop when playing forward reaches this frame (the end of the deck's song)
+    var handoff = false           // MIX: start by itself the moment the other deck stops at the end of its song
     // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
     // Sample deck: each +1 = load that slot's clip, or grab into the slot if it is empty; clear empties the slot.
     // While the engine's `drumMode` is on, each +1 hits that pad's drum instead.
@@ -67,12 +68,15 @@ final class Deck {
     /// MIX: the sample deck plays from the live deck's buffer instead of its clips
     fileprivate(set) var ringMode = false
     fileprivate(set) var songEnds = 0              // +1 each time the deck stops at `stopAt`
+    fileprivate(set) var handoffs = 0              // +1 each time the deck started by itself (`handoff`)
+    /// Running because of a hand-off rather than PLAY; the next PLAY/stop press takes over again
+    fileprivate(set) var autoMotor = false
     private var ringSpan: Int                      // Frames in the buffer being read as a ring
     private var seenSeek = 0
     /// Reads a ring buffer that the engine writes (Deck A always, Deck B in MIX)
     var readsRing: Bool { kind == .live || ringMode }
 
-    var motorRunning: Bool { motorOn && !halted }
+    var motorRunning: Bool { (motorOn || autoMotor) && !halted }
     /// Seconds behind live
     var lagSeconds: Double {
         readsRing && !following ? max(0, (Double(writeIndex) - playhead) / sampleRate) : 0
@@ -216,7 +220,7 @@ final class Deck {
 
     /// Slip: remember where the record would be if nothing were done to it. Only a running record has such a place.
     private func beginSlip(_ blockStart: Double) {
-        guard slip, !slipping, motorOn, !halted else { return }
+        guard slip, !slipping, motorOn || autoMotor, !halted else { return }
         slipping = true
         slipLive = following
         slipPos = following ? blockStart : playhead
@@ -264,9 +268,17 @@ final class Deck {
         for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
     }
 
+    /// MIX: the other deck's song is over; carry on with this one, from where it is parked (audio thread)
+    fileprivate func takeOver() {
+        autoMotor = true
+        halted = false
+        handoffs += 1
+    }
+
     /// Back to the clips, with the one that was on the deck
     fileprivate func leaveRing() {
         ringMode = false
+        autoMotor = false
         ringSpan = capacity
         following = false
         for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
@@ -330,6 +342,7 @@ final class Deck {
         }
         if motorEpoch != seenMotor {
             seenMotor = motorEpoch
+            autoMotor = false
             halted = false
             spinning = false
             // Pressing start at the end of a held sample plays it again from the top
@@ -389,9 +402,10 @@ final class Deck {
         wasReversing = rev
         // When the app pauses, a record that is playing from the buffer pauses with it. One that is locked to
         // live just passes the silence through, so it is back the instant the app resumes.
-        var motor = motorOn && !halted && !(sourcePaused && !following)
+        let running = motorOn || autoMotor
+        var motor = running && !halted && !(sourcePaused && !following)
         let speed = max(0.5, 1 + pitch + bend)
-        let pausedBySource = sourcePaused && !following && motorOn && !halted
+        let pausedBySource = sourcePaused && !following && running && !halted
         // A deck that should run slower than live, or backward, or not at all, has to leave live
         if (!motor || rev || speed < 0.9999) && following { following = false; playhead = blockStart }
         // Keep a looping sample's playhead bounded while nothing is anchored to it
@@ -404,7 +418,7 @@ final class Deck {
         mid.eq.update(eqMid, sampleRate: sampleRate)
         high.eq.update(eqHigh, sampleRate: sampleRate)
         let kLow: Float = killLow ? 1 : 0, kMid: Float = killMid ? 1 : 0, kHigh: Float = killHigh ? 1 : 0
-        let shadowRuns = motorOn && !(isLive && sourcePaused)
+        let shadowRuns = running && !(isLive && sourcePaused)
         var pk: Float = 0
 
         // 3. Per frame
@@ -655,6 +669,7 @@ final class ScratchEngine {
     private var mixPending = false
     /// MIX: seconds still to be heard before the full delay is there (0 = there)
     private(set) var mixBuilding: Double = 0
+    private var seenEnds = (0, 0)
     private var silentFrames = 0
     private var gA: Float = 1
     private var gB: Float = 1
@@ -1026,7 +1041,15 @@ final class ScratchEngine {
 
         // 4. Decks
         a.render(frames: n, written: written, inL: inL, inR: inR, outL: aL, outR: aR)
+        if a.songEnds != seenEnds.0 {
+            seenEnds.0 = a.songEnds
+            if inMix && b.handoff && !b.motorRunning { b.takeOver() }   // B starts in this very block
+        }
         b.render(frames: n, written: inMix ? written : 0, inL: inL, inR: inR, outL: bL, outR: bR)
+        if b.songEnds != seenEnds.1 {
+            seenEnds.1 = b.songEnds
+            if inMix && a.handoff && !a.motorRunning { a.takeOver() }   // A starts with the next block
+        }
 
         // 5. Crossfader target gains
         let override = crossfaderOverride

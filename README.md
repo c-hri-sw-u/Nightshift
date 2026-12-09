@@ -31,9 +31,9 @@ In **MIX** (the mode Nightshift starts in) both decks play from Deck A's buffer,
 
 1. Deck A drops back 60 seconds. Right after you start capturing there isn't that much yet: the top shows **BUILDING 0:42** while Deck A plays live, and once a minute has been heard Deck A drops back by itself, with a short crossfade. From then on **DELAY** shows how far behind the player you are; it turns orange under 15 seconds.
 2. When the player moves on to the next song, Nightshift marks where it starts. The deck that is not playing waits there (**NEXT READY**), and the playing deck counts down the time left of its song (**0:24 LEFT**). Until then the waiting deck is empty (**WAITING**) and won't start.
-3. Press **PLAY** on the waiting deck and bring it in with the crossfader, the EQ and the filter. The deck you mixed out of stops at the end of its own song (it doesn't run on into the song the other deck is playing) and then waits for the song after. So the decks take turns, A, B, A, B.
+3. Press **PLAY** on the waiting deck and bring it in with the crossfader, the EQ and the filter. The deck you mixed out of stops at the end of its own song (it never runs on into the next one) and then waits for the song after. So the decks take turns: songs 1, 3, 5 on Deck A, 2, 4, 6 on Deck B.
 
-If you let the playing deck run on into the next song without mixing, that song is simply playing: the other deck moves on to wait for the one after it.
+If you don't mix, **Auto hand-off** keeps the music going: the moment the playing deck reaches the end of its song, the deck waiting at the next one starts by itself, and if the crossfader is on the old deck's side it glides over in under half a second. Turn it off in the mode menu (it's a check mark under MIX and SCRATCH, and it is remembered) and a deck at the end of its song just stops, like a real turntable, until you press PLAY on the other one.
 
 Each overlap uses up as much delay as it lasts: mix for 16 seconds and the deck you end on is 16 seconds closer to the player. Quick changes (a backspin out, an echo out, a cut) use almost none; scratching back, a backspin and a slower pitch give some back. **LIVE** drops the delay altogether and jumps to what the player is doing now.
 

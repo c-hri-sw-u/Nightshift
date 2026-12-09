@@ -74,6 +74,11 @@ final class DeckModel: ObservableObject {
     // MIX: both decks play from the buffer, behind the player, so one song can be mixed into the next
     /// MIX is where the app starts: the decks take turns playing songs from the buffer
     @Published var mixMode = true { didSet { pushMix() } }
+    /// MIX: when a song ends without a mix, the deck waiting at the next one starts by itself. Off, a deck at
+    /// the end of its song just stops, like a real turntable. Kept between launches.
+    @Published var autoHandoff = UserDefaults.standard.object(forKey: "autoHandoff") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(autoHandoff, forKey: "autoHandoff") }
+    }
     /// Pitch in percent, -8 … +8 (applies in MIX)
     @Published var pitchA: Double = 0 { didSet { pushMix() } }
     @Published var pitchB: Double = 0 { didSet { pushMix() } }
@@ -105,6 +110,8 @@ final class DeckModel: ObservableObject {
     private var parkedAt: [Double?] = [nil, nil]
     private var seenSongEnds = [0, 0]
     private var leader = 0
+    private var seenHandoffs = [0, 0]
+    private var glideTimer: Timer?
 
     // Sample deck
     @Published var grabSeconds: Double = 2
@@ -291,6 +298,21 @@ final class DeckModel: ObservableObject {
         parkedAt = [nil, nil]
         leader = 0
         seenSongEnds = [e?.a.songEnds ?? 0, e?.b.songEnds ?? 0]
+        seenHandoffs = [e?.a.handoffs ?? 0, e?.b.handoffs ?? 0]
+    }
+
+    /// Move the crossfader over to `target` in about 0.4 s, for a hand-off that happens with it on the old deck's side
+    private func glideCrossfader(to target: Double) {
+        glideTimer?.invalidate()
+        let start = crossfader, began = Date()
+        glideTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self else { timer.invalidate(); return }
+                let t = min(1, Date().timeIntervalSince(began) / 0.4)
+                self.crossfader = start + (target - start) * t
+                if t >= 1 { timer.invalidate(); self.glideTimer = nil }
+            }
+        }
     }
 
     private func pushMix() {
@@ -302,6 +324,7 @@ final class DeckModel: ObservableObject {
         if !mixMode {
             e.a.bend = 0; e.b.bend = 0
             e.a.stopAt = .infinity; e.b.stopAt = .infinity
+            e.a.handoff = false; e.b.handoff = false
         }
     }
 
@@ -605,30 +628,45 @@ final class DeckModel: ObservableObject {
             }
             if decks[k].motorRunning { hasSong[k] = true; parkedAt[k] = nil }
         }
+        // A deck that started by itself at the other's song end: it is PLAYing now, and the crossfader follows it
+        for k in 0..<2 where decks[k].handoffs != seenHandoffs[k] {
+            seenHandoffs[k] = decks[k].handoffs
+            decks[k].motorOn = true
+            let old = crossfader
+            if k == 1 ? old < 0.5 : old > 0.5 { glideCrossfader(to: 1 - old) }
+            if let title = song(at: position(decks[k]))?.title { status = "Deck \(k == 0 ? "A" : "B") took over: \(title)" }
+        }
         // The deck ahead: the one playing, or the further on of two playing (A when neither plays)
         let playingIdx = (0..<2).filter { decks[$0].motorRunning && hasSong[$0] }
         if playingIdx.count == 1 { leader = playingIdx[0] }
         if playingIdx.count == 2 { leader = position(decks[0]) >= position(decks[1]) ? 0 : 1 }
         let idle = 1 - leader
         let lead = position(decks[leader])
-        // The other deck waits at the start of the first song after the one ahead. If the one ahead has played
-        // on into the song it was parked at, that song is no longer next: it waits for the one after.
+        let leadSongStart = markers.last(where: { $0 <= lead + 0.05 * sr }) ?? -.infinity
+        // The decks take turns, one song each: the other deck waits at the start of the song after the one ahead
         if !decks[idle].motorRunning {
-            if let at = parkedAt[idle], at <= lead + 0.25 * sr {
+            // Parked at a song the one ahead has gone into anyway (LIVE, or moved there): not next any more.
+            // The one ahead stopping right at that song's start (its own end) doesn't count.
+            if let at = parkedAt[idle], at + 0.1 * sr < lead {
                 hasSong[idle] = false
                 parkedAt[idle] = nil
+            }
+            // Stopped partway through a song before the one ahead (stopped by hand after a mix): done with it
+            if hasSong[idle], parkedAt[idle] == nil, position(decks[idle]) < leadSongStart - 0.05 * sr {
+                hasSong[idle] = false
             }
             if !hasSong[idle], let next = markers.first(where: { $0 > lead + 0.25 * sr }) {
                 park(decks[idle], idle, at: next)
             }
         }
-        // While both decks have a song and one plays, the other stops at the end of its own song, so the
-        // mixed-out song doesn't run on into the one the other deck is already playing
+        // Each deck stops at the end of its own song, so a song never plays on into the next one; if the other
+        // deck is waiting at the next song, it starts that same moment (the hand-off)
         for k in 0..<2 {
-            let other = decks[1 - k]
-            let stop = other.motorRunning && hasSong[1 - k]
-                ? markers.first(where: { $0 > position(decks[k]) + 0.05 * sr }) ?? .infinity : .infinity
-            if decks[k].stopAt != stop { decks[k].stopAt = stop }
+            let d = decks[k]
+            let stop = hasSong[k] ? markers.first(where: { $0 > position(d) + 0.05 * sr }) ?? .infinity : .infinity
+            if d.stopAt != stop { d.stopAt = stop }
+            let ready = !d.motorRunning && parkedAt[k].map { abs(position(d) - $0) < 0.5 * sr } == true
+            if d.handoff != (ready && autoHandoff) { d.handoff = ready && autoHandoff }
         }
 
         var songs = decks.map { song(at: position($0)) }
