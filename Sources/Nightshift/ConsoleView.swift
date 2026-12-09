@@ -288,19 +288,35 @@ struct DeckUnit: View {
             }
             Spacer(minLength: 0)
             let k = id.rawValue
-            if model.mix.showPitch[k] {
-                Readout(text: String(format: "%+.1f%%", pitch), color: pitch == 0 ? Skin.label : Skin.offWhite)
-            } else if let bpm = model.mix.bpm[k] {
-                let sure = model.mix.bpmSure[k]
-                Readout(text: String(format: "%.1f BPM", bpm) + (sure ? "" : "?"), color: sure ? Skin.offWhite : Skin.label)
-                    .contentShape(Rectangle())
-                    .onTapGesture { model.cycleTempoFactor(id) }
-                    .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: ×2, then ÷2, then back."
-                               : "Not sure of this tempo: the beat doesn't stand out clearly. Click for ×2, then ÷2, then back.")
-            } else {
-                Readout(text: "--.- BPM", color: Skin.label)
-                    .help("The tempo is worked out once about 10 seconds of the song are in")
+            Group {
+                if let bpm = model.mix.bpm[k] {
+                    let sure = model.mix.bpmSure[k]
+                    Readout(text: String(format: "%.1f BPM", bpm) + (sure ? "" : "?"), color: sure ? Skin.offWhite : Skin.label)
+                        .contentShape(Rectangle())
+                        .onTapGesture { model.cycleTempoFactor(id) }
+                        .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: ×2, then ÷2, then back."
+                                   : "Not sure of this tempo: the beat doesn't stand out clearly. Click for ×2, then ÷2, then back.")
+                } else {
+                    Readout(text: "--.- BPM", color: Skin.label)
+                        .help("The tempo is worked out once about 10 seconds of the song are in")
+                }
             }
+            // While the pitch is turned or bent, a tag above the BPM shows it, so both can be read at once
+            .overlay(alignment: .top) {
+                if model.mix.showPitch[k] {
+                    Text(String(format: "%+.1f%%", pitch))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color.black)
+                        .padding(.horizontal, 5)
+                        .frame(height: 14)
+                        .background(Capsule().fill(Skin.tint(id)))
+                        .fixedSize()
+                        .offset(y: -17)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeOut(duration: 0.25), value: model.mix.showPitch[k])
         }
         .frame(width: 176)
     }
