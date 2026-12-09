@@ -172,7 +172,7 @@ struct DeckUnit: View {
         .frame(height: 11)
     }
 
-    /// MIX: hot cues on both decks, transport, and a pitch fader along the outer edge like a CDJ
+    /// MIX: hot cues on both decks, transport, and a pitch knob (±8%, snaps to 0)
     private func mixColumn(_ st: DeckStatus, tint: Color) -> some View {
         VStack(spacing: 5) {
             title(tint)
@@ -183,23 +183,18 @@ struct DeckUnit: View {
                         .frame(height: 25)
                 }
             }
-            HStack(alignment: .top, spacing: 6) {
-                VStack(spacing: 5) {
-                    DeckButton(title: "PLAY", led: Skin.green, active: id == .a) {}
-                        .help("Start or stop this deck")
-                    if id == .a {
-                        DeckButton(title: "LIVE", led: Skin.green, active: false) {}
-                            .help("Drop the delay and jump to what the player is playing right now")
-                    } else {
-                        DeckButton(title: "NEXT", led: tint, active: model.mix.nextReady) {}
-                            .help("Jump to the start of the next song in the buffer")
-                    }
-                    DeckButton(title: "SLIP", led: tint, active: false) {}
-                }
-                VFader(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint, fromMark: true)
-                    .frame(width: 18)
+            DeckButton(title: "PLAY", led: Skin.green, active: id == .a) {}
+                .help("Start or stop this deck")
+            if id == .a {
+                DeckButton(title: "LIVE", led: Skin.green, active: false) {}
+                    .help("Drop the delay and jump to what the player is playing right now")
+            } else {
+                DeckButton(title: "NEXT", led: tint, active: model.mix.nextReady) {}
+                    .help("Jump to the start of the next song in the buffer")
             }
-            .frame(height: 84)
+            DeckButton(title: "SLIP", led: tint, active: false) {}
+            Knob(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint)
+                .padding(.top, 2)
             Spacer(minLength: 0)
         }
     }
