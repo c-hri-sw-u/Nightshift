@@ -390,6 +390,24 @@ enum SelfTest {
         check("output is always finite", allFinite)
         check("output never exceeds full scale", maxAbs <= 1.0, "max \(maxAbs)")
 
+        // MIX in the model: Deck B stays empty until a next song arrives ahead of Deck A
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            m.loadPreview()
+            m.mixMode = true
+            m.renderPreview(blocks: 10)
+            check("MIX: with no next song, Deck B is empty", m.mix.bEmpty && !m.mix.nextReady && m.mixTitles[1] == nil && m.mixArtwork[1] == nil)
+            m.toggleMotor(.b)
+            m.renderPreview(blocks: 5)
+            check("MIX: an empty Deck B does not start", !m.b.motorRunning)
+            m.renderPreview(blocks: 120, silent: true)
+            m.renderPreview(blocks: 20)
+            m.renderPreview(blocks: 2)   // The deck takes the seek on its next block
+            check("MIX: when the next song arrives, Deck B waits at its start", !m.mix.bEmpty && m.mix.nextReady,
+                  "empty \(m.mix.bEmpty), ready \(m.mix.nextReady), A at \(Int(m.a.playhead)), B at \(Int(m.b.playhead)), gaps \(m.engine?.gapCount ?? -1)")
+            m.stop()
+        }
+
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
         return failures == 0
     }

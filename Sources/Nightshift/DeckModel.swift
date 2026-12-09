@@ -72,7 +72,15 @@ final class DeckModel: ObservableObject {
     @Published private(set) var reverseB = false
 
     // MIX: both decks play from the buffer, behind the player, so one song can be mixed into the next
-    @Published var mixMode = false { didSet { pushMix() } }
+    @Published var mixMode = false {
+        didSet {
+            pushMix()
+            // The delay can only be as long as what has been heard so far
+            if mixMode && !oldValue, let e = engine, e.a.bufferedSeconds < Self.mixLagSeconds - 1 {
+                status = String(format: "MIX: only %.0f s heard so far, so that is all the delay there is. Let the player run a minute before switching to MIX for the full 60 s.", e.a.bufferedSeconds)
+            }
+        }
+    }
     /// Pitch in percent, -8 … +8 (applies in MIX)
     @Published var pitchA: Double = 0 { didSet { pushMix() } }
     @Published var pitchB: Double = 0 { didSet { pushMix() } }
@@ -84,6 +92,7 @@ final class DeckModel: ObservableObject {
         var remaining: [Double?] = [nil, nil]    // Per deck: seconds to the next song change ahead of it
         var progress: [Double?] = [nil, nil]     // Per deck: how far through its song, 0…1, when both ends are known
         var nextReady = false                    // Deck B is parked at the start of the next song
+        var bEmpty = true                        // Deck B has no song yet: no next song has arrived, and it hasn't played
     }
     @Published private(set) var mix = MixInfo()
     /// Where songs change in Deck A's buffer (absolute frames), oldest first
@@ -96,6 +105,8 @@ final class DeckModel: ObservableObject {
     @Published private(set) var mixArtwork: [NSImage?] = [nil, nil]
     @Published private(set) var mixTitles: [String?] = [nil, nil]
     private var seenGapCount = 0
+    /// MIX: Deck B has been given a song (parked at one, or played) since MIX started
+    private var bHasSong = false
 
     // Sample deck
     @Published var grabSeconds: Double = 2
@@ -276,6 +287,7 @@ final class DeckModel: ObservableObject {
     }
 
     private func pushMix() {
+        if !mixMode { bHasSong = false }
         guard let e = engine else { return }
         e.mixMode = mixMode
         e.a.pitch = mixMode ? pitchA / 100 : 0
@@ -425,6 +437,8 @@ final class DeckModel: ObservableObject {
     // MARK: Transport
     func toggleMotor(_ id: DeckID) {
         guard let d = deck(id) else { return }
+        // In MIX, Deck B has nothing to play until the next song has arrived
+        if id == .b && mixMode && mix.bEmpty && !d.motorRunning { return }
         d.motorOn = !d.motorRunning
         d.motorEpoch += 1
     }
@@ -501,6 +515,7 @@ final class DeckModel: ObservableObject {
     }
 
     private func park(_ e: ScratchEngine, at marker: Double) {
+        bHasSong = true
         e.b.seekTarget = marker - 0.02 * e.sampleRate
         e.b.seekRequests += 1
     }
@@ -537,7 +552,9 @@ final class DeckModel: ObservableObject {
         markers.append(at)
         markers.sort()
         // A new song has arrived: if Deck B is idle, have it wait at the start
-        if mixMode && !e.b.motorRunning { park(e, at: at) }
+        // A new song has arrived ahead of Deck A: if Deck B is idle, have it wait at the start
+        let aAt = e.a.following ? Double(e.a.writeIndex) : e.a.playhead
+        if mixMode && !e.b.motorRunning && at > aAt + 0.25 * e.sampleRate { park(e, at: at) }
         return true
     }
 
@@ -566,7 +583,9 @@ final class DeckModel: ObservableObject {
             if mix != MixInfo() { mix = MixInfo() }
             return
         }
-        let songs = [e.a, e.b].map { song(at: $0.following ? Double($0.writeIndex) : $0.playhead) }
+        if e.b.motorRunning { bHasSong = true }
+        var songs = [e.a, e.b].map { song(at: $0.following ? Double($0.writeIndex) : $0.playhead) }
+        if !bHasSong { songs[1] = nil }   // Deck B shows nothing until it has a song of its own
         let covers = songs.map { $0?.art }, titles = songs.map { $0?.title }
         if covers[0] !== mixArtwork[0] || covers[1] !== mixArtwork[1] { mixArtwork = covers }
         if titles != mixTitles { mixTitles = titles }
@@ -583,7 +602,11 @@ final class DeckModel: ObservableObject {
         // The delay that counts is that of the deck you are hearing: the playing one closest to live
         let playing = decks.filter { $0.motorRunning && $0.readsRing }
         info.delay = ((playing.map(\.lagSeconds).min() ?? e.a.lagSeconds) * 10).rounded() / 10
-        info.nextReady = !e.b.motorRunning && markers.contains { abs($0 - e.b.playhead) < 0.5 * sr }
+        let aAt = e.a.following ? Double(e.a.writeIndex) : e.a.playhead
+        info.nextReady = bHasSong && !e.b.motorRunning
+            && markers.contains { abs($0 - e.b.playhead) < 0.5 * sr && $0 > aAt + 0.25 * sr }
+        info.bEmpty = !bHasSong
+        if info.bEmpty { info.remaining[1] = nil; info.progress[1] = nil }
         if info != mix { mix = info }
     }
 
@@ -677,6 +700,20 @@ final class DeckModel: ObservableObject {
 
     // MARK: Previews
     /// An engine with no capture session behind it, fed a second of synthetic audio, for UI snapshots
+    private var previewPhase = 0.0
+    /// Feed the preview engine `blocks` of a tone (or silence), then refresh as the timer would. For the self-test.
+    func renderPreview(blocks: Int, silent: Bool = false) {
+        guard let e = engine else { return }
+        let n = 512
+        var input = [Float](repeating: 0, count: n)
+        var outL = [Float](repeating: 0, count: n), outR = outL
+        for _ in 0..<blocks {
+            for i in 0..<n { input[i] = silent ? 0 : Float(sin(previewPhase) * 0.5); previewPhase += 2 * .pi * 220 / 48_000 }
+            e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
+        }
+        poll()
+    }
+
     func loadPreview(mix: Bool = false) {
         let e = ScratchEngine(sampleRate: 48_000, seconds: 10)
         apply(to: e)

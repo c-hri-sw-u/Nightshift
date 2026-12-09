@@ -264,7 +264,10 @@ struct DeckUnit: View {
         let pitch = id == .a ? model.pitchA : model.pitchB
         let st = model.status(id)
         HStack(spacing: 6) {
-            if id == .b && model.mix.nextReady {
+            if id == .b && model.mix.bEmpty {
+                Readout(text: "WAITING", color: Skin.label)
+                    .help("Deck B gets the next song as soon as the player starts it")
+            } else if id == .b && model.mix.nextReady {
                 Readout(text: "NEXT READY", color: Skin.green)
                     .help("This deck is waiting at the start of the next song. Press PLAY to bring it in.")
             } else if let left = model.mix.remaining[id.rawValue] {
