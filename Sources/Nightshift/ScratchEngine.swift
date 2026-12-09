@@ -43,6 +43,7 @@ final class Deck {
     var bend: Double = 0          // Extra offset while a bend key is held
     var seekTarget: Double = 0    // Where the next seek request goes (absolute frame in the shared buffer)
     var seekRequests = 0          // Each +1 = jump to `seekTarget`
+    var stopAt: Double = .infinity  // MIX: stop when playing forward reaches this frame (the end of the deck's song)
     // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
     // Sample deck: each +1 = load that slot's clip, or grab into the slot if it is empty; clear empties the slot.
     // While the engine's `drumMode` is on, each +1 hits that pad's drum instead.
@@ -65,6 +66,7 @@ final class Deck {
     fileprivate(set) var loadedSlot = 0            // Sample deck: the slot on the platter
     /// MIX: the sample deck plays from the live deck's buffer instead of its clips
     fileprivate(set) var ringMode = false
+    fileprivate(set) var songEnds = 0              // +1 each time the deck stops at `stopAt`
     private var ringSpan: Int                      // Frames in the buffer being read as a ring
     private var seenSeek = 0
     /// Reads a ring buffer that the engine writes (Deck A always, Deck B in MIX)
@@ -319,7 +321,12 @@ final class Deck {
         }
         if seekRequests != seenSeek {
             seenSeek = seekRequests
-            if isLive && writeIndex > 0 { jump(to: max(minPos, min(blockStart - 2, seekTarget))) }
+            if isLive && writeIndex > 0 {
+                // A stopped deck stays stopped where it is moved to (a deck stopped at its song's end, then parked)
+                let wasHalted = halted
+                jump(to: max(minPos, min(blockStart - 2, seekTarget)))
+                halted = wasHalted
+            }
         }
         if motorEpoch != seenMotor {
             seenMotor = motorEpoch
@@ -475,6 +482,14 @@ final class Deck {
                         velocity = min(0, velocity + kBrake)
                     }
                     playhead += velocity
+                }
+                // MIX: the end of this deck's song, while the other deck carries on
+                if isLive && motor && !touch && !spinning && velocity > 0 && playhead >= stopAt {
+                    playhead = stopAt
+                    velocity = 0
+                    halted = true
+                    motor = false
+                    songEnds += 1
                 }
                 if playhead > hi {
                     playhead = hi
@@ -637,6 +652,9 @@ final class ScratchEngine {
     // MARK: Audio-thread internal state
     private var seenGrab = 0
     private var inMix = false
+    private var mixPending = false
+    /// MIX: seconds still to be heard before the full delay is there (0 = there)
+    private(set) var mixBuilding: Double = 0
     private var silentFrames = 0
     private var gA: Float = 1
     private var gB: Float = 1
@@ -947,14 +965,26 @@ final class ScratchEngine {
         if mixMode != inMix {
             inMix = mixMode
             if inMix {
-                let held = Double(min(a.writeIndex, Int64(a.capacity))) - 16
-                let back = min(mixLagSeconds * sampleRate, max(0, held))
-                let target = Double(a.writeIndex) - back
-                let current = a.following ? Double(a.writeIndex) : a.playhead
-                if back > 0 && target < current { a.jump(to: target) }
+                mixPending = true
                 b.enterRing(of: a, at: Double(a.writeIndex) - 8)
             } else {
+                mixPending = false
+                mixBuilding = 0
                 b.leaveRing()
+            }
+        }
+        // Deck A keeps playing as it is until enough has been heard for the whole delay, then drops back
+        if inMix && mixPending {
+            let want = mixLagSeconds * sampleRate
+            let held = Double(min(a.writeIndex, Int64(a.capacity))) - 16
+            if held >= want {
+                let target = Double(a.writeIndex) - want
+                let current = a.following ? Double(a.writeIndex) : a.playhead
+                if target < current { a.jump(to: target) }
+                mixPending = false
+                mixBuilding = 0
+            } else {
+                mixBuilding = (want - held) / sampleRate
             }
         }
         if inMix {

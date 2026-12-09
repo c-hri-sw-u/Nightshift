@@ -9,6 +9,8 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 
 ## What it does
 
+Nightshift has two modes, picked from the menu at the top right: **MIX** (where it starts), for going from one song into the next, and **SCRATCH**, with Deck A live and Deck B a sample deck. SCRATCH first:
+
 - **Deck A** is the app you capture. Left alone it plays live with no delay. Touch the record and you are scratching the last four minutes of what it played.
 - **Deck B** is a sample deck. **Grab** copies the last 1, 2 or 4 seconds you heard on Deck A onto it, so you can scratch a phrase over the track while the track keeps playing. Its four pads keep the clips you grab, so you can switch between them; with **DRUM** on they play four built-in drums. It starts with a built-in synthesized "ahh" so there is something to scratch right away.
 - **Crossfader** between A and B, with a hard-cut curve for scratching or a smooth blend.
@@ -25,15 +27,17 @@ No switching players and no virtual sound card: Nightshift uses a macOS Core Aud
 
 ## MIX: from one song into the next
 
-Switch **SCRATCH / MIX** (top right) to **MIX** and both decks play from Deck A's buffer, a little behind the player, so the end of one song and the start of the next are in your hands at the same time:
+In **MIX** (the mode Nightshift starts in) both decks play from Deck A's buffer, a little behind the player, so the end of one song and the start of the next are in your hands at the same time:
 
-1. Deck A drops back 60 seconds (or as far as the buffer goes). **DELAY** at the top shows how far behind the player you are; it turns orange under 15 seconds.
-2. When the player moves on to the next song, Nightshift marks where it starts. Deck B waits there (**NEXT READY**), and Deck A counts down the time left of its song (**0:24 LEFT**).
-3. Press **PLAY** on Deck B and bring it in with the crossfader, the EQ and the filter. When Deck A's song is over, Deck B carries on; for the next song the decks swap roles.
+1. Deck A drops back 60 seconds. Right after you start capturing there isn't that much yet: the top shows **BUILDING 0:42** while Deck A plays live, and once a minute has been heard Deck A drops back by itself, with a short crossfade. From then on **DELAY** shows how far behind the player you are; it turns orange under 15 seconds.
+2. When the player moves on to the next song, Nightshift marks where it starts. The deck that is not playing waits there (**NEXT READY**), and the playing deck counts down the time left of its song (**0:24 LEFT**). Until then the waiting deck is empty (**WAITING**) and won't start.
+3. Press **PLAY** on the waiting deck and bring it in with the crossfader, the EQ and the filter. The deck you mixed out of stops at the end of its own song (it doesn't run on into the song the other deck is playing) and then waits for the song after. So the decks take turns, A, B, A, B.
+
+If you let the playing deck run on into the next song without mixing, that song is simply playing: the other deck moves on to wait for the one after it.
 
 Each overlap uses up as much delay as it lasts: mix for 16 seconds and the deck you end on is 16 seconds closer to the player. Quick changes (a backspin out, an echo out, a cut) use almost none; scratching back, a backspin and a slower pitch give some back. **LIVE** drops the delay altogether and jumps to what the player is doing now.
 
-In MIX each deck has hot cues, **PLAY**, **LIVE** (Deck A) or **NEXT** (Deck B, also the N key: jump to the start of the next song), **BACKSPIN**, **SLIP**, **REV**, and **PITCH** (±8%, vinyl-style: faster is also higher), with **−** / **+** either side to run 4% slower or faster while held, for nudging the beats into line. A deck can go faster than the player only until it catches up; then it plays along at normal speed. Each deck shows the cover of the song at its own position, and names it in the strip under the record.
+In MIX each deck has hot cues, **PLAY**, **LIVE** (Deck A) or **NEXT** (Deck B; the N key puts whichever deck is not playing at the start of the next song), **BACKSPIN**, **SLIP**, **REV**, and **PITCH** (±8%, vinyl-style: faster is also higher), with **−** / **+** either side to run 4% slower or faster while held, for nudging the beats into line. A deck can go faster than the player only until it catches up; then it plays along at normal speed. Each deck shows the cover of the song at its own position, and names it in the strip under the record.
 
 Song changes come from Spotify and Apple Music themselves (snapped to the gap between songs when there is one). For other players a second or more of silence counts as a song change, so pausing a browser for a while also leaves a mark. Turn off the player's own crossfade, or the songs arrive already mixed.
 

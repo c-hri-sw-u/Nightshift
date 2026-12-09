@@ -390,21 +390,68 @@ enum SelfTest {
         check("output is always finite", allFinite)
         check("output never exceeds full scale", maxAbs <= 1.0, "max \(maxAbs)")
 
-        // MIX in the model: Deck B stays empty until a next song arrives ahead of Deck A
+        // MIX with less heard than the delay: Deck A waits at live, then drops back once enough is there
+        do {
+            let f = ScratchEngine(sampleRate: sr, seconds: 10)
+            var inL = [Float](repeating: 0, count: 512)
+            var oL = inL, oR = inL
+            var ph = 0.0
+            func feed(_ seconds: Double) {
+                for _ in 0..<Int(seconds * sr / 512) {
+                    for i in 0..<512 { inL[i] = Float(sin(ph) * 0.5); ph += 2 * .pi * 220 / sr }
+                    f.renderOffline(input: &inL, frames: 512, outputL: &oL, outputR: &oR)
+                }
+            }
+            feed(0.5)
+            f.mixLagSeconds = 2
+            f.mixMode = true
+            feed(0.5)
+            check("MIX with a short buffer builds first", f.a.following && f.mixBuilding > 0.8 && f.mixBuilding < 1.2, "building \(f.mixBuilding)")
+            feed(1.2)
+            check("once built, Deck A drops back by the whole delay", !f.a.following && f.mixBuilding == 0
+                  && abs(f.a.lagSeconds - 2) < 0.1, "lag \(f.a.lagSeconds)")
+        }
+
+        // MIX in the model: the decks take turns
         MainActor.assumeIsolated {
             let m = DeckModel()
             m.loadPreview()
+            m.engine?.mixLagSeconds = 3
             m.mixMode = true
-            m.renderPreview(blocks: 10)
-            check("MIX: with no next song, Deck B is empty", m.mix.bEmpty && !m.mix.nextReady && m.mixTitles[1] == nil && m.mixArtwork[1] == nil)
+            m.renderPreview(blocks: 220)   // Builds up the 3 s delay
+            check("MIX: with no next song, Deck B is empty", m.mix.empty[1] && !m.mix.nextReady[1] && m.mixTitles[1] == nil && m.mixArtwork[1] == nil)
+            check("MIX: Deck A plays the delay behind", m.a.motorRunning && !m.mix.empty[0] && m.mix.building == nil,
+                  "running \(m.a.motorRunning), building \(String(describing: m.mix.building))")
             m.toggleMotor(.b)
             m.renderPreview(blocks: 5)
             check("MIX: an empty Deck B does not start", !m.b.motorRunning)
             m.renderPreview(blocks: 120, silent: true)
             m.renderPreview(blocks: 20)
             m.renderPreview(blocks: 2)   // The deck takes the seek on its next block
-            check("MIX: when the next song arrives, Deck B waits at its start", !m.mix.bEmpty && m.mix.nextReady,
-                  "empty \(m.mix.bEmpty), ready \(m.mix.nextReady), A at \(Int(m.a.playhead)), B at \(Int(m.b.playhead)), gaps \(m.engine?.gapCount ?? -1)")
+            check("MIX: when the next song arrives, Deck B waits at its start", !m.mix.empty[1] && m.mix.nextReady[1],
+                  "empty \(m.mix.empty), ready \(m.mix.nextReady), gaps \(m.engine?.gapCount ?? -1)")
+            // Deck A plays on into that song without B: B waits for the one after
+            m.renderPreview(blocks: 400)
+            m.renderPreview(blocks: 2)
+            check("MIX: Deck A playing into the next song empties Deck B", m.mix.empty[1] && m.a.motorRunning,
+                  "empty \(m.mix.empty), A running \(m.a.motorRunning)")
+            m.renderPreview(blocks: 120, silent: true)
+            m.renderPreview(blocks: 20)
+            m.renderPreview(blocks: 2)
+            check("MIX: Deck B takes the song after", m.mix.nextReady[1])
+            // Mix in Deck B: A stops at the end of its song, then takes the next one
+            m.renderPreview(blocks: 150)   // B waits a while, so it plays well behind live
+            m.toggleMotor(.b)
+            m.renderPreview(blocks: 2)   // The app looks ~30 times a second; here, once B is running
+            m.renderPreview(blocks: 300)
+            m.renderPreview(blocks: 2)
+            check("MIX: the mixed-out deck stops at the end of its song", m.b.motorRunning && !m.a.motorRunning && m.mix.empty[0],
+                  "B running \(m.b.motorRunning), A running \(m.a.motorRunning), empty \(m.mix.empty)")
+            m.renderPreview(blocks: 120, silent: true)
+            m.renderPreview(blocks: 20)
+            m.renderPreview(blocks: 2)
+            check("MIX: Deck A then waits at the next song", m.mix.nextReady[0] && !m.mix.empty[0],
+                  "empty \(m.mix.empty), ready \(m.mix.nextReady), A at \(Int(m.a.playhead)) following \(m.a.following) running \(m.a.motorRunning), B at \(Int(m.b.playhead)), write \(m.engine?.a.writeIndex ?? 0), A seek \(Int(m.engine?.a.seekTarget ?? 0)), lagA \(m.engine?.a.lagSeconds ?? 0), lagB \(m.engine?.b.lagSeconds ?? 0)")
             m.stop()
         }
 

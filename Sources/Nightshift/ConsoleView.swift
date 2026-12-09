@@ -60,12 +60,12 @@ struct ConsoleView: View {
 
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                MiniSwitch(left: "SCRATCH", right: "MIX", isRight: $model.mixMode)
+                ModeMenu(options: ["MIX", "SCRATCH"], selection: Binding(get: { model.mixMode ? 0 : 1 }, set: { model.mixMode = $0 == 0 }))
                     .help("SCRATCH: Deck A plays live, Deck B is a sample deck. MIX: both decks play songs from the buffer, a little behind the player, so you can mix from one song into the next.")
                 if model.isRunning {
-                    Readout(text: model.mixMode ? String(format: "DELAY %.0fs", model.mix.delay)
+                    Readout(text: model.mixMode ? (model.mix.building.map { String(format: "BUILDING %d:%02d", Int($0) / 60, Int($0) % 60) } ?? String(format: "DELAY %.0fs", model.mix.delay))
                                                 : String(format: "BUF %.0fs", model.buffered),
-                            color: model.mixMode && model.mix.delay < 15 ? Skin.orange : Skin.label)
+                            color: model.mixMode && model.mix.building == nil && model.mix.delay < 15 ? Skin.orange : Skin.label)
                         .help(model.mixMode ? "How far the deck you hear is behind the player: how long a mix can overlap before you catch up" : "Seconds of audio held for scratching")
                     Button("Stop") { model.stop() }
                         .buttonStyle(.plain)
@@ -194,8 +194,8 @@ struct DeckUnit: View {
     /// Shown in the song strip when the player hasn't named a song
     private var placeholder: String {
         if !model.isRunning { return "No source" }
-        if id == .a { return model.activeName }
-        if model.mixMode { return model.mix.nextReady ? "Next song" : "Waiting for the next song" }
+        if id == .a && !(model.mixMode && model.mix.empty[0]) { return model.activeName }
+        if model.mixMode { return model.mix.nextReady[id.rawValue] ? "Next song" : "Waiting for the next song" }
         return model.b.loadedSlot == 0 ? "Built-in sample" : "Clip from \(model.activeName)"
     }
 
@@ -230,7 +230,7 @@ struct DeckUnit: View {
                     ChipKey(title: "LIVE", active: st.following, tint: Skin.green) { if $0 { model.backToLive() } }
                         .help("Drop the delay and jump to what the player is playing right now (L)")
                 } else {
-                    ChipKey(title: "NEXT", active: model.mix.nextReady, tint: tint) { if $0 { model.nextSong() } }
+                    ChipKey(title: "NEXT", active: model.mix.nextReady[1] || model.mix.nextReady[0], tint: tint) { if $0 { model.nextSong() } }
                         .help("Put this deck at the start of the next song in the buffer (N)")
                 }
             }
@@ -264,10 +264,10 @@ struct DeckUnit: View {
         let pitch = id == .a ? model.pitchA : model.pitchB
         let st = model.status(id)
         HStack(spacing: 6) {
-            if id == .b && model.mix.bEmpty {
+            if model.mix.empty[id.rawValue] {
                 Readout(text: "WAITING", color: Skin.label)
-                    .help("Deck B gets the next song as soon as the player starts it")
-            } else if id == .b && model.mix.nextReady {
+                    .help("This deck gets the next song as soon as the player starts it")
+            } else if model.mix.nextReady[id.rawValue] {
                 Readout(text: "NEXT READY", color: Skin.green)
                     .help("This deck is waiting at the start of the next song. Press PLAY to bring it in.")
             } else if let left = model.mix.remaining[id.rawValue] {

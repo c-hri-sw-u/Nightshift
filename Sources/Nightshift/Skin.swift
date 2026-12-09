@@ -590,6 +590,46 @@ struct MiniSwitch: View {
     }
 }
 
+/// A compact dropdown in a recessed window: the current choice and a small arrow; a click opens a menu of the choices
+struct ModeMenu: View {
+    let options: [String]
+    @Binding var selection: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(options[selection]).foregroundStyle(Skin.offWhite)
+            Image(systemName: "chevron.down").font(.system(size: 6, weight: .bold)).foregroundStyle(Skin.label)
+        }
+        .font(Skin.caption(7.5)).tracking(0.6)
+        .padding(.horizontal, 7)
+        .frame(height: 17)
+        .background(Well(corner: 5))
+        .contentShape(Rectangle())
+        .onTapGesture { MenuPopper.show(options, selected: selection) { selection = $0 } }
+    }
+}
+
+/// Pops a plain menu up under the mouse and reports the item picked
+private final class MenuPopper: NSObject {
+    private let pick: (Int) -> Void
+    private init(_ pick: @escaping (Int) -> Void) { self.pick = pick }
+
+    @objc private func chosen(_ item: NSMenuItem) { pick(item.tag) }
+
+    static func show(_ options: [String], selected: Int, pick: @escaping (Int) -> Void) {
+        let popper = MenuPopper(pick)
+        let menu = NSMenu()
+        for (i, title) in options.enumerated() {
+            let item = NSMenuItem(title: title, action: #selector(chosen(_:)), keyEquivalent: "")
+            item.target = popper
+            item.tag = i
+            item.state = i == selected ? .on : .off
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: menu.item(at: selected), at: NSEvent.mouseLocation, in: nil)   // Blocks until closed
+    }
+}
+
 /// A readout in a recessed display window
 struct Readout: View {
     let text: String
