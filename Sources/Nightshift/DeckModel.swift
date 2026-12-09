@@ -914,7 +914,8 @@ final class DeckModel: ObservableObject {
     }
 
     /// Set the warm-up beat's level from the song's opening (the first 8 bars Deck A will play, as much of them
-    /// as has been heard): about 6 dB under it, so the song comes in louder than what led up to it. If the
+    /// as has been heard): about 4 dB under how loud it sounds, so the song comes in as a lift, whether it opens
+    /// quietly or partway into a loud stretch. If the
     /// opening has a strong low end (its own kick or bass), the beat's kick leaves at the drop instead of
     /// carrying on under it. Measured again as more of the opening comes in, at most twice a second.
     private func matchWarmUp(_ e: ScratchEngine, start: Double, beat: Double) {
@@ -924,9 +925,9 @@ final class DeckModel: ObservableObject {
         if let m = grooveMatched, abs(m.start - start) < 2, m.frames >= frames || pollCount % 10 != 0 { return }
         grooveMatched = (start, frames)
         guard let opening = Self.openingLoudness(e.heardMono(from: Int64(start), count: Int(frames)), sampleRate: e.sampleRate) else { return }
-        let drums = e.grooveBarRMS(beat: beat)
+        let drums = e.grooveBarLoudness(beat: beat)
         guard drums > 0 else { return }
-        e.grooveLevel = min(1.5, max(0.03, 0.5 * opening.rms / drums))
+        e.grooveLevel = min(Self.grooveMax, max(0.03, Self.grooveUnder * opening.loudness / drums))
         e.grooveKickTail = opening.lowShare < Self.ownLowEnd
     }
 
@@ -934,7 +935,12 @@ final class DeckModel: ObservableObject {
     nonisolated static let ownLowEnd: Float = 0.4
 
     /// The RMS of some audio, and how much of it is below ~120 Hz (0…1)
-    nonisolated static func openingLoudness(_ x: [Float], sampleRate: Double) -> (rms: Float, lowShare: Float)? {
+    /// The warm-up beat sounds this much quieter than the song's opening (−4 dB), and plays at most this loud
+    nonisolated static let grooveUnder: Float = 0.63
+    nonisolated static let grooveMax: Float = 2
+
+    /// How loud some audio sounds (see `Loudness`), and how much of its plain RMS is below ~120 Hz (0…1)
+    nonisolated static func openingLoudness(_ x: [Float], sampleRate: Double) -> (loudness: Float, lowShare: Float)? {
         guard !x.isEmpty else { return nil }
         let k = Float(1 - exp(-2 * Double.pi * 120 / sampleRate))
         var all: Float = 0, low: Float = 0, y1: Float = 0, y2: Float = 0
@@ -943,7 +949,7 @@ final class DeckModel: ObservableObject {
             all += v * v; low += y2 * y2
         }
         guard all > 0 else { return nil }
-        return (sqrt(all / Float(x.count)), sqrt(low / all))
+        return (Loudness.rms(x, sampleRate: sampleRate), sqrt(low / all))
     }
 
     /// The beat grid of a deck's song (for the self-tests)

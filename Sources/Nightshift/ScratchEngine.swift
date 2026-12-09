@@ -1019,13 +1019,15 @@ final class ScratchEngine {
     /// Sixteenth notes the warm-up beat carries on for under the song: two bars
     static let grooveTailSteps = 32
 
-    /// The loudness (RMS) of one bar of the full warm-up beat at level 1, `beat` frames to a beat: kicks on the
-    /// beats, off-beat hats, claps on 2 and 4. The drum sounds are made once, at start, so this can run anywhere.
-    func grooveBarRMS(beat: Double) -> Float {
+    /// How loud one bar of the full warm-up beat sounds at level 1 (see `Loudness`), `beat` frames to a beat:
+    /// kicks on the beats, off-beat hats, claps on 2 and 4. The drum sounds are made once, at start, so this can
+    /// run anywhere.
+    func grooveBarLoudness(beat: Double) -> Float {
         func energy(_ d: Int) -> Float {
-            var e: Float = 0
-            vDSP_svesq(drums + d * drumCap, 1, &e, vDSP_Length(drumLength[d]))
-            return e
+            let n = drumLength[d]
+            let x = Array(UnsafeBufferPointer(start: drums + d * drumCap, count: n))
+            let r = Loudness.rms(x, sampleRate: sampleRate)
+            return r * r * Float(n)
         }
         let g = Self.drumGain
         let sum = 4 * (0.7 * g) * (0.7 * g) * energy(0) + 4 * (0.5 * g) * (0.5 * g) * energy(2) + 2 * (0.55 * g) * (0.55 * g) * energy(3)

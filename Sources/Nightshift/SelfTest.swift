@@ -773,8 +773,9 @@ enum SelfTest {
                 let start = e.a.playhead
                 let opening = DeckModel.openingLoudness(e.heardMono(from: Int64(start), count: Int(min(32 * grid.period, Double(e.a.writeIndex) - start))),
                                                         sampleRate: e.sampleRate)
-                let ratio = e.grooveLevel * e.grooveBarRMS(beat: grid.period) / (opening?.rms ?? 1)
-                check("warm-up beat: about 6 dB under the song's opening", abs(ratio - 0.5) < 0.05, String(format: "%.2f of the song", ratio))
+                let ratio = e.grooveLevel * e.grooveBarLoudness(beat: grid.period) / (opening?.loudness ?? 1)
+                check("warm-up beat: about 4 dB under how loud the song's opening sounds", abs(ratio - 0.63) < 0.05,
+                      String(format: "%.2f of the song (level %.2f)", ratio, e.grooveLevel))
             }
             m.toggleMotor(.a)
             m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 1, sampleRate: 48_000))
