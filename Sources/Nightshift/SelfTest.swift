@@ -720,6 +720,40 @@ enum SelfTest {
             m.stop()
         }
 
+        // Volume fader keys: W / S for Deck A, ↑ / ↓ for Deck B, like the crossfader keys
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            m.loadPreview(mix: true)
+            @MainActor func key(_ code: UInt16, _ down: Bool, shift: Bool = false) { _ = m.handleKey(code: code, down: down, shift: shift, isRepeat: false) }
+            key(1, true)
+            let held = m.gainOverride[0], heldEngine = m.engine?.a.gain
+            key(1, false)
+            check("holding S takes Deck A's fader a step down, and back on release",
+                  held == 0.75 && heldEngine == 0.75 && m.gainOverride[0] == nil && m.engine?.a.gain == 1 && m.gainA == 1,
+                  "held \(String(describing: held)), after \(String(describing: m.gainOverride[0]))")
+            key(1, true); key(1, false); key(1, true)
+            let silent = m.gainOverride[0]
+            key(1, false)
+            key(13, true); key(13, false); key(13, true)
+            let top = m.gainOverride[0]
+            key(13, false)
+            check("S twice quickly silences Deck A; W twice, the top", silent == 0 && top == 1.5,
+                  "\(String(describing: silent)) / \(String(describing: top))")
+            key(126, true); key(125, true)
+            let both = m.gainOverride[1]
+            key(126, false); key(125, false)
+            check("↑ and ↓ held together: Deck B at unity, Deck A untouched",
+                  both == 1 && m.gainOverride[0] == nil && m.gainOverride[1] == nil)
+            key(125, true, shift: true); key(125, false, shift: true)
+            key(13, true, shift: true); key(13, false, shift: true)
+            check("Shift moves the fader itself a step", m.gainB == 0.75 && m.gainA == 1.25 && m.engine?.b.gain == 0.75,
+                  "A \(m.gainA), B \(m.gainB)")
+            let slips = (m.slipA, m.slipB)
+            key(14, true); key(14, false)
+            check("E toggles slip", (m.slipA, m.slipB) != slips)
+            m.stop()
+        }
+
         // Every key the panel answers to is on the shortcuts card
         MainActor.assumeIsolated {
             let m = DeckModel()

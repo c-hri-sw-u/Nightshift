@@ -24,7 +24,7 @@ enum Shortcuts {
             Row(keys: "M", effect: "Start / stop", codes: [46]),
             Row(keys: "B", effect: "Backspin", codes: [11]),
             Row(keys: "Hold R", effect: "Play backward (Censor with Slip)", codes: [15]),
-            Row(keys: "S", effect: "Slip on / off", codes: [1]),
+            Row(keys: "E", effect: "Slip on / off", codes: [14]),
             Row(keys: "L · Return", effect: "Deck A back to live", codes: [37, 36]),
         ]),
         Group(title: "CROSSFADER", rows: [
@@ -33,6 +33,12 @@ enum Shortcuts {
             Row(keys: "Hold both", effect: "The middle: both decks open"),
             Row(keys: "⇧ + ← → A D", effect: "Move the slider itself a step"),
             Row(keys: "Hold Space", effect: "Cut the deck under the pointer", codes: [49]),
+        ]),
+        Group(title: "VOLUME FADERS · W S for A, ↑ ↓ for B", rows: [
+            Row(keys: "Hold W or ↑", effect: "A step up while held; twice: the top", codes: [13, 126]),
+            Row(keys: "Hold S or ↓", effect: "A step down while held; twice: silent", codes: [1, 125]),
+            Row(keys: "Hold both", effect: "Unity"),
+            Row(keys: "⇧ + W S ↑ ↓", effect: "Move the fader itself a step"),
         ]),
         Group(title: "MIX", rows: [
             Row(keys: "N", effect: "The waiting deck to the next song", codes: [45]),

@@ -56,8 +56,51 @@ final class DeckModel: ObservableObject {
     @Published private(set) var echoBeatLabel: String?
     /// The tempo the echo follows: that of the playing deck's song, at its pitch
     private var echoBPM: Double?
-    @Published var gainA: Double = 1 { didSet { engine?.a.gain = Float(gainA) } }
-    @Published var gainB: Double = 1 { didSet { engine?.b.gain = Float(gainB) } }
+    @Published var gainA: Double = 1 { didSet { pushGain(0) } }
+    @Published var gainB: Double = 1 { didSet { pushGain(1) } }
+    /// Where a held volume key (W / S for A, ↑ / ↓ for B) has put a deck's fader; the slider stays where it is
+    @Published private(set) var gainOverride: [Double?] = [nil, nil]
+    private var gainKeys: [[(code: UInt16, direction: Int, level: Double)]] = [[], []]
+    private var lastGainPress: [(direction: Int, time: Double)?] = [nil, nil]
+    /// The volume keys' steps: unity is 1, the top 1.5
+    static let gainLevels: [Double] = [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5]
+
+    private func pushGain(_ k: Int) {
+        let g = gainOverride[k] ?? (k == 0 ? gainA : gainB)
+        if k == 0 { engine?.a.gain = Float(g) } else { engine?.b.gain = Float(g) }
+    }
+
+    static func gainStep(from rest: Double, direction: Int) -> Double {
+        direction > 0 ? gainLevels.first { $0 > rest + 0.01 } ?? 1.5 : gainLevels.last { $0 < rest - 0.01 } ?? 0
+    }
+
+    /// W / S (Deck A) and ↑ / ↓ (Deck B), like the crossfader keys: held, the fader takes one step that way and
+    /// comes back on release; pressed again quickly, all the way (silent, or the top); both held, unity.
+    /// With Shift: move the fader itself one step.
+    private func gainKey(code: UInt16, down: Bool, shift: Bool, isRepeat: Bool) {
+        let k = code == 13 || code == 1 ? 0 : 1
+        let direction = code == 13 || code == 126 ? 1 : -1
+        if down {
+            guard !isRepeat else { return }
+            if shift {
+                let next = Self.gainStep(from: k == 0 ? gainA : gainB, direction: direction)
+                if k == 0 { gainA = next } else { gainB = next }
+                return
+            }
+            let now = ProcessInfo.processInfo.systemUptime
+            let again = lastGainPress[k].map { $0.direction == direction && now - $0.time < 0.25 } ?? false
+            lastGainPress[k] = (direction, now)
+            let rest = k == 0 ? gainA : gainB
+            let level = again ? (direction > 0 ? 1.5 : 0) : Self.gainStep(from: rest, direction: direction)
+            gainKeys[k].removeAll { $0.code == code }
+            gainKeys[k].append((code, direction, level))
+        } else {
+            gainKeys[k].removeAll { $0.code == code }
+        }
+        let both = gainKeys[k].contains { $0.direction < 0 } && gainKeys[k].contains { $0.direction > 0 }
+        gainOverride[k] = both ? 1 : gainKeys[k].last?.level
+        pushGain(k)
+    }
     @Published var filterA: Double = 0 { didSet { engine?.a.filter = Float(filterA) } }
     @Published var filterB: Double = 0 { didSet { engine?.b.filter = Float(filterB) } }
     // Three-band EQ per deck: -1 (cut) … 0 (flat) … +1 (+6 dB)
@@ -318,8 +361,8 @@ final class DeckModel: ObservableObject {
         e.echoFeedback = Float(echoFeedback)
         e.echoTime = echoTimeMs / 1000
         echoBPM = nil
-        e.a.gain = Float(gainA)
-        e.b.gain = Float(gainB)
+        e.a.gain = Float(gainOverride[0] ?? gainA)
+        e.b.gain = Float(gainOverride[1] ?? gainB)
         e.a.filter = Float(filterA)
         e.b.filter = Float(filterB)
         e.a.eqLow = Float(eqLowA); e.a.eqMid = Float(eqMidA); e.a.eqHigh = Float(eqHighA)
@@ -1104,6 +1147,10 @@ final class DeckModel: ObservableObject {
             }
             return true
         }
+        if [13, 1, 126, 125].contains(code) {   // W S ↑ ↓: the decks' volume faders
+            gainKey(code: code, down: down, shift: shift, isRepeat: isRepeat)
+            return true
+        }
         if [123, 124, 0, 2].contains(code) {   // ← → A D: cut keys
             cutKey(code: code, down: down, shift: shift, isRepeat: isRepeat)
             return true
@@ -1131,7 +1178,7 @@ final class DeckModel: ObservableObject {
         case 46: if !isRepeat { toggleMotor(hoverDeck) }   // M
         case 37, 36: if !isRepeat { backToLive() }         // L, Return
         case 5: if !isRepeat { grab() }                    // G
-        case 1: if !isRepeat { toggleSlip(hoverDeck) }     // S
+        case 14: if !isRepeat { toggleSlip(hoverDeck) }    // E
         case 40: if !isRepeat && !mixMode { drumMode.toggle() }   // K
         case 45: if !isRepeat && mixMode { nextSong() }          // N
         case 31: if !isRepeat && mixMode { toggleLoop(hoverDeck) }   // O

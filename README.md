@@ -112,13 +112,15 @@ They work once the panel has the keyboard, which happens when you click it or to
 | 5 6 7 8 | Deck B pads: put the clip on the deck, or grab into an empty pad. With DRUM on: kick, snare, hi-hat, clap |
 | Shift + number | Clear that hot cue or clip (or Shift-click / Option-click the pad) |
 | Hold Space | Cut the deck under the pointer (transformer) |
+| Hold W / S | Deck A's volume fader one step up / down while held; twice quickly: the top / silent; both: unity; with Shift, move the fader itself |
+| Hold ↑ / ↓ | The same for Deck B |
 | Hold ← or A | Crossfader one step left while held (see below); press twice quickly for the left end |
 | Hold → or D | Crossfader one step right while held; press twice quickly for the right end |
 | Hold both | Crossfader in the middle: both decks open |
 | Shift + ← / A, Shift + → / D | Move the crossfader itself one step (left end, middle, right end) |
 | B | Backspin the deck under the pointer |
 | Hold R | Play the deck under the pointer backward (Censor when Slip is on) |
-| S | Slip on / off for the deck under the pointer |
+| E | Slip on / off for the deck under the pointer |
 | M | Start / stop the motor of the deck under the pointer |
 | L or Return | Deck A back to live |
 | G | Grab into Deck B's next empty pad |

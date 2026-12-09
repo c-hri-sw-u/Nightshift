@@ -225,13 +225,15 @@ struct VFader: View {
     var tint: Color = Skin.offWhite
     /// Fill from the default mark rather than from the bottom (a pitch fader)
     var fromMark = false
+    /// Where a held key has put the fader, if one is held: the cap shows it, the value stays
+    var held: Double?
 
     @Environment(\.isSnapshot) private var isSnapshot
     private let capH: CGFloat = 9
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: false)
-        let f = math.fraction(value)
+        let f = math.fraction(held ?? value)
         let unity = math.fraction(reset)
         VStack(spacing: Grid.labelGap) {
             GeometryReader { geo in

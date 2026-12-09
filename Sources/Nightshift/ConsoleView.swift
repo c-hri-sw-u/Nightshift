@@ -246,7 +246,7 @@ struct DeckUnit: View {
             }
             HStack(spacing: 5) {
                 ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { if $0 { model.toggleSlip(id) } }
-                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (S)")
+                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (E)")
                 ChipKey(title: "REV", active: model.isReversing(id), tint: tint) { model.setReverse(id, $0) }
                     .help("Hold to play backward (R)")
             }
@@ -386,7 +386,7 @@ struct DeckUnit: View {
                     ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { down in
                         if down { model.toggleSlip(id) }
                     }
-                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (S)")
+                    .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (E)")
                     ChipKey(title: "REV", active: model.isReversing(id), tint: tint) { model.setReverse(id, $0) }
                         .help("Hold to play backward (R). With Slip on this is Censor: let go and the track is back in time.")
                 }
@@ -471,7 +471,7 @@ struct MixerView: View {
         VStack(spacing: 4) {
             HStack(alignment: .top, spacing: Grid.column) {
                 eq(low: $model.eqLowA, mid: $model.eqMidA, high: $model.eqHighA, kill: $model.killA, tint: Skin.orange)
-                VFader(label: "VOL", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange)
+                VFader(label: "VOL", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange, held: model.gainOverride[0])
                     .frame(width: faderColumn)
                 VStack(spacing: Grid.labelGap) {
                     HStack(spacing: 5) {
@@ -485,7 +485,7 @@ struct MixerView: View {
                     Text("A M B").font(Skin.caption(Grid.labelSize)).tracking(3).foregroundStyle(Skin.label).fixedSize()
                 }
                 .frame(width: meterColumn)
-                VFader(label: "VOL", value: $model.gainB, range: 0...1.5, reset: 1, tint: Skin.ice)
+                VFader(label: "VOL", value: $model.gainB, range: 0...1.5, reset: 1, tint: Skin.ice, held: model.gainOverride[1])
                     .frame(width: faderColumn)
                 eq(low: $model.eqLowB, mid: $model.eqMidB, high: $model.eqHighB, kill: $model.killB, tint: Skin.ice)
             }
@@ -635,9 +635,9 @@ struct ShortcutsCard: View {
             RoundedRectangle(cornerRadius: 18).fill(Color(white: 0.085))
                 .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
             HStack(alignment: .top, spacing: 18) {
-                column(groups[0...1])
-                column(groups[2...4])
-                column(groups[5...6])
+                column([groups[0], groups[1], groups[7]])   // Record, decks, panel
+                column([groups[2], groups[3]])              // Crossfader, volume faders
+                column([groups[4], groups[5], groups[6]])   // MIX, SCRATCH, knobs and faders
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 14)
@@ -647,7 +647,7 @@ struct ShortcutsCard: View {
         .help("Click, ? or Esc to close")
     }
 
-    private func column(_ part: ArraySlice<Shortcuts.Group>) -> some View {
+    private func column(_ part: [Shortcuts.Group]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(part.enumerated()), id: \.offset) { _, group in
                 VStack(alignment: .leading, spacing: 3) {
