@@ -61,7 +61,7 @@ struct ConsoleView: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 ModeMenu(options: ["MIX", "SCRATCH"], selection: Binding(get: { model.mixMode ? 0 : 1 }, set: { model.mixMode = $0 == 0 }),
-                         toggle: ("Auto hand-off", $model.autoHandoff, [0]))
+                         toggles: [("Auto hand-off", $model.autoHandoff, [0]), ("Warm-up beat", $model.warmUpBeat, [0])])
                     .help("MIX: both decks play songs from the buffer, a little behind the player, taking turns, so you can mix from one song into the next. SCRATCH: Deck A plays live, Deck B is a sample deck. Auto hand-off: when a song ends without a mix, the other deck starts the next one by itself.")
                 if model.isRunning {
                     Readout(text: model.mixMode ? (model.mix.building.map { String(format: "BUILDING %d:%02d", Int($0.rounded(.up)) / 60, Int($0.rounded(.up)) % 60) } ?? String(format: "DELAY %.0fs", model.mix.delay))

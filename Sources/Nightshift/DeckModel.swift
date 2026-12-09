@@ -85,6 +85,12 @@ final class DeckModel: ObservableObject {
     @Published var autoHandoff = UserDefaults.standard.object(forKey: "autoHandoff") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoHandoff, forKey: "autoHandoff") }
     }
+    /// MIX: while Deck A waits for the delay, a drum beat at the song's tempo builds up to the moment it starts.
+    /// Kept between launches.
+    @Published var warmUpBeat = UserDefaults.standard.object(forKey: "warmUpBeat") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(warmUpBeat, forKey: "warmUpBeat") }
+    }
+    private var grooveArmed = false
     /// Pitch in percent, -8 … +8 (applies in MIX)
     @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0); if !syncing { syncLock[0] = false } } }
     @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1); if !syncing { syncLock[1] = false } } }
@@ -765,6 +771,27 @@ final class DeckModel: ObservableObject {
         } else if let e = engine { refreshMix(e) }
     }
 
+    /// While Deck A waits for the delay and its song's beat is known: move its waiting spot onto a beat, and have
+    /// the engine play the warm-up beat up to the moment it starts there
+    private func armWarmUp(_ e: ScratchEngine) {
+        let waiting = e.mixBuilding > 0 && !e.a.motorRunning
+        guard waiting, warmUpBeat, let grid = beatGrid(0) else {
+            if e.grooveOn { e.grooveOn = false }
+            if !waiting { grooveArmed = false }
+            return
+        }
+        let at = e.a.playhead
+        let beat = grid.origin + ((at - grid.origin) / grid.period - 0.001).rounded(.up) * grid.period
+        if abs(beat - at) > 2 {
+            e.a.seekTarget = beat
+            e.a.seekRequests += 1
+        }
+        e.grooveBeat = grid.period
+        e.grooveDrop = beat + e.mixLagSeconds * e.sampleRate
+        if !grooveArmed { e.grooveFrom = Double(e.a.writeIndex); grooveArmed = true }
+        e.grooveOn = true
+    }
+
     /// Where in its beat a deck is, 0…1 (for the self-tests)
     func beatPhase(_ id: DeckID) -> Double? {
         guard let g = beatGrid(id.rawValue), let d = deck(id) else { return nil }
@@ -1000,6 +1027,7 @@ final class DeckModel: ObservableObject {
             follow = t.estimate.bpm * t.factor * (1 + ((lead == 0 ? pitchA : pitchB) + bendPercent[lead]) / 100)
         }
         if follow != echoBPM { echoBPM = follow; pushEchoTime() }
+        armWarmUp(e)
         // A locked deck follows the other deck's tempo; it lets go when either tempo is no longer known
         for k in 0..<2 where syncLock[k] {
             let o = 1 - k

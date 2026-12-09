@@ -642,6 +642,84 @@ enum SelfTest {
             m.stop()
         }
 
+        // The warm-up beat: hits placed on their frames, Deck A starting exactly on the drop, silence after LIVE
+        do {
+            let f = ScratchEngine(sampleRate: sr, seconds: 10)
+            var inL = [Float](repeating: 0, count: 512)
+            var oL = inL, oR = inL
+            var ph = 0.0
+            var out: [Float] = []
+            func feed(_ seconds: Double, keep: Bool = false) {
+                for _ in 0..<Int(seconds * sr / 512) {
+                    for i in 0..<512 { inL[i] = Float(sin(ph) * 0.01); ph += 2 * .pi * 220 / sr }
+                    f.renderOffline(input: &inL, frames: 512, outputL: &oL, outputR: &oR)
+                    if keep { out += oL }
+                }
+            }
+            f.mixLagSeconds = 3
+            f.mixMode = true
+            feed(0.05)
+            let spot = f.a.playhead
+            let start = Double(f.a.writeIndex)
+            f.grooveBeat = 0.5 * sr
+            f.grooveDrop = spot + 3 * sr
+            f.grooveFrom = start
+            f.grooveOn = true
+            feed(3.5, keep: true)
+            // Off-beat hats at the start: quiet just before each, a hit right on it
+            var placed = true
+            let firstStep = Int(((start - f.grooveDrop) / (f.grooveBeat / 4)).rounded(.up))
+            var checked = 0
+            // (hats alone, before the kick joins a third of the way in)
+            for step in firstStep..<(firstStep * 2 / 3) where ((step % 16) + 16) % 16 % 4 == 2 {
+                let at = Int(f.grooveDrop + Double(step) * f.grooveBeat / 4 - start)
+                guard at > 30, at + 30 < out.count else { continue }
+                let before = out[(at - 24)..<at].map(abs).max() ?? 1
+                let after = out[at..<(at + 24)].map(abs).max() ?? 0
+                if !(before < 0.02 && after > 0.05) { placed = false }
+                checked += 1
+            }
+            check("warm-up beat: each hit lands on its frame", placed && checked >= 2, "\(checked) hats checked")
+            check("Deck A starts on the drop, the whole delay behind", f.a.motorRunning && abs(f.a.lagSeconds * sr - 3 * sr) < 2,
+                  String(format: "%.1f frames off", f.a.lagSeconds * sr - 3 * sr))
+            // LIVE while it waits: the beat stops
+            f.mixMode = false
+            feed(0.1)
+            f.mixMode = true
+            feed(0.05)
+            f.grooveDrop = f.a.playhead + 3 * sr
+            f.grooveFrom = Double(f.a.writeIndex)
+            feed(0.6)
+            f.a.liveRequests += 1
+            feed(1.0)
+            check("warm-up beat stops when LIVE is pressed", f.activeDrums == 0 && f.a.following)
+        }
+
+        // The warm-up beat in the model: once the beat is known, Deck A waits on a beat and the groove plays; PLAY stops it
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            let saved = m.warmUpBeat
+            m.warmUpBeat = true
+            m.loadPreview(seconds: 40)
+            m.engine?.mixLagSeconds = 25
+            m.mixMode = true
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 14, sampleRate: 48_000))
+            let deadline = Date().addingTimeInterval(3)
+            while m.mix.bpm[0] == nil && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 0.05, sampleRate: 48_000))
+            }
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 0.2, sampleRate: 48_000))
+            let phase = m.beatPhase(.a) ?? 0.5
+            check("warm-up beat: Deck A waits on a beat and the groove is on", m.engine?.grooveOn == true && min(phase, 1 - phase) < 0.01,
+                  String(format: "phase %.3f", phase))
+            m.toggleMotor(.a)
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 1, sampleRate: 48_000))
+            check("warm-up beat stops when PLAY is pressed", m.engine?.grooveOn == false && m.engine?.activeDrums == 0 && m.a.motorRunning)
+            m.warmUpBeat = saved
+            m.stop()
+        }
+
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")

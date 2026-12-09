@@ -649,6 +649,13 @@ final class ScratchEngine {
     var drumMode = false          // Deck B's pads play the drums instead of choosing clips
     var mixMode = false           // MIX: both decks play from Deck A's buffer, behind the player
     var mixLagSeconds: Double = 60   // How far back Deck A goes when MIX starts
+    /// MIX, while Deck A waits for the delay to build: a warm-up beat on the drums, at the song's tempo, building up
+    /// to the moment Deck A starts. `grooveDrop` is that moment on the write-index clock (a beat of the song),
+    /// `grooveBeat` frames per beat, `grooveFrom` the write index it was set up at.
+    var grooveOn = false
+    var grooveDrop: Double = 0
+    var grooveBeat: Double = 0
+    var grooveFrom: Double = 0
 
     // Where the source came back after a silence, newest last: the gaps between songs (audio → UI)
     static let gapSlots = 16
@@ -683,7 +690,8 @@ final class ScratchEngine {
     private let drumCap: Int
     private let drumLength: UnsafeMutablePointer<Int>
     private let voiceDrum: UnsafeMutablePointer<Int>        // Per voice: which drum, -1 = free
-    private let voicePos: UnsafeMutablePointer<Int>
+    private let voicePos: UnsafeMutablePointer<Int>         // Frames played; negative = starts that far into the block
+    private let voiceGain: UnsafeMutablePointer<Float>
     private let drumMix: UnsafeMutablePointer<Float>
 
     // MARK: Audio-thread internal state
@@ -727,13 +735,14 @@ final class ScratchEngine {
         drumLength = .allocate(capacity: Self.drumCount); drumLength.initialize(repeating: 0, count: Self.drumCount)
         voiceDrum = .allocate(capacity: Self.drumVoices); voiceDrum.initialize(repeating: -1, count: Self.drumVoices)
         voicePos = .allocate(capacity: Self.drumVoices); voicePos.initialize(repeating: 0, count: Self.drumVoices)
+        voiceGain = .allocate(capacity: Self.drumVoices); voiceGain.initialize(repeating: 1, count: Self.drumVoices)
         b.loadBuiltInSample()
         synthesizeDrums()
     }
 
     deinit {
         for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR, drums, drumMix] { p.deallocate() }
-        drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate()
+        drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate(); voiceGain.deallocate()
         gapEnd.deallocate(); gapLength.deallocate()
     }
 
@@ -831,14 +840,33 @@ final class ScratchEngine {
     }
 
     /// Start a drum on a free voice, or on the one that is furthest along if all are busy
-    private func hit(drum: Int) {
-        var voice = 0, furthest = -1
+    /// `offset`: how many frames into the coming block it starts, for hits placed on the sample
+    private func hit(drum: Int, offset: Int = 0, gain: Float = 1) {
+        var voice = 0, furthest = Int.min
         for v in 0..<Self.drumVoices {
             if voiceDrum[v] < 0 { voice = v; break }
             if voicePos[v] > furthest { furthest = voicePos[v]; voice = v }
         }
         voiceDrum[voice] = drum
-        voicePos[voice] = 0
+        voicePos[voice] = -offset
+        voiceGain[voice] = gain
+    }
+
+    /// The warm-up beat's 16th note `step` (0 = the step Deck A starts on; negative before it), of a groove that
+    /// began at step `first`: hi-hats, then the kick joins, then claps, and a snare roll in the last bar
+    private func grooveStep(_ step: Int, first: Int, offset: Int) {
+        guard step < 0 else { return }
+        let inBar = ((step % 16) + 16) % 16
+        let progress = Double(step - first) / Double(max(1, -first))   // 0 at the start of the wait, 1 at the drop
+        if step >= -16 {
+            // The last bar: kick on the beats, a snare roll that doubles for the last two beats
+            if inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7) }
+            if step >= -8 || inBar % 2 == 0 { hit(drum: 1, offset: offset, gain: Float(0.25 + 0.45 * Double(16 + step) / 16)) }
+            return
+        }
+        if inBar % 4 == 2 { hit(drum: 2, offset: offset, gain: 0.5) }                           // Off-beat hats
+        if progress > 0.33 && inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7) }        // Four on the floor
+        if progress > 0.66 && (inBar == 4 || inBar == 12) { hit(drum: 3, offset: offset, gain: 0.55) }   // Claps on 2 and 4
     }
 
     /// Sum the sounding drums into `drumMix`. Returns false when there are none.
@@ -850,8 +878,10 @@ final class ScratchEngine {
             let d = voiceDrum[v]
             let src = drums + d * drumCap
             let pos = voicePos[v]
-            let count = min(n, drumLength[d] - pos)
-            for i in 0..<max(0, count) { drumMix[i] += src[pos + i] * Self.drumGain }
+            let g = Self.drumGain * voiceGain[v]
+            let start = max(0, -pos)
+            let end = min(n, drumLength[d] - pos)
+            if start < end { for i in start..<end { drumMix[i] += src[pos + i] * g } }
             voicePos[v] = pos + n
             if pos + n >= drumLength[d] { voiceDrum[v] = -1 }
         }
@@ -1034,10 +1064,18 @@ final class ScratchEngine {
         if inMix && mixPending {
             let want = mixLagSeconds * sampleRate
             let held = Double(min(a.writeIndex, Int64(a.capacity))) - 16
+            // Waiting, the delay is how far Deck A's spot (moved onto a beat, perhaps) is behind the player
+            let behind = mixWaiting ? Double(a.writeIndex) - a.playhead : held
             if mixWaiting && !a.halted {
                 mixPending = false; mixWaiting = false; mixBuilding = 0      // Started by hand
-            } else if held >= want {
+            } else if behind >= want {
                 if mixWaiting {
+                    // Start on the very frame the delay is reached (within this block), so a warm-up beat
+                    // timed to it drops straight into the song
+                    let blockStart = Double(a.writeIndex - Int64(written))
+                    let reached = a.playhead + want
+                    a.playhead -= max(0, reached - blockStart)
+                    a.velocity = 1
                     a.halted = false
                 } else {
                     let target = Double(a.writeIndex) - want
@@ -1052,7 +1090,20 @@ final class ScratchEngine {
                     a.velocity = 0
                     a.halted = true
                 }
-                mixBuilding = (want - held) / sampleRate
+                mixBuilding = (want - behind) / sampleRate
+            }
+        }
+        // The warm-up beat: each 16th note that falls in this block, placed on its frame
+        if inMix && mixWaiting && grooveOn && grooveBeat > 0 && written > 0 {
+            let step = grooveBeat / 4
+            let blockStart = Double(a.writeIndex - Int64(written))
+            let first = Int(((grooveFrom - grooveDrop) / step).rounded(.up))
+            var s = Int(((blockStart - grooveDrop) / step).rounded(.up))
+            while true {
+                let at = grooveDrop + Double(s) * step
+                if at >= blockStart + Double(written) || s >= 0 { break }
+                if s >= first { grooveStep(s, first: first, offset: Int(at - blockStart)) }
+                s += 1
             }
         }
         if inMix {
