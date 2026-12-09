@@ -193,8 +193,19 @@ struct DeckUnit: View {
                     .help("Jump to the start of the next song in the buffer")
             }
             DeckButton(title: "SLIP", led: tint, active: false) {}
-            Knob(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint)
-                .padding(.top, 2)
+            // Pitch with bend keys either side: hold one to nudge the deck slower or faster while you line up the beats
+            HStack(alignment: .top, spacing: 4) {
+                ChipKey(title: "−", active: false, tint: tint) { _ in }
+                    .frame(width: 19)
+                    .padding(.top, 1)
+                    .help("Hold to slow down for a moment")
+                Knob(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint)
+                ChipKey(title: "+", active: false, tint: tint) { _ in }
+                    .frame(width: 19)
+                    .padding(.top, 1)
+                    .help("Hold to speed up for a moment")
+            }
+            .padding(.top, 2)
             Spacer(minLength: 0)
         }
     }
