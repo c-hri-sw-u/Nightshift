@@ -1,0 +1,52 @@
+{
+  "fill" : "system-dark",
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "image-name" : "7-spindle.svg",
+          "name" : "7-spindle"
+        },
+        {
+          "fill" : "none",
+          "image-name" : "6-light.svg",
+          "name" : "6-light"
+        },
+        {
+          "blend-mode" : "normal",
+          "fill" : "automatic",
+          "glass" : false,
+          "hidden" : false,
+          "image-name" : "5-rim-arc.svg",
+          "name" : "5-rim-arc"
+        },
+        {
+          "image-name" : "4-label.svg",
+          "name" : "4-label"
+        },
+        {
+          "image-name" : "3-record.svg",
+          "name" : "3-record"
+        },
+        {
+          "image-name" : "2-well.svg",
+          "name" : "2-well"
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

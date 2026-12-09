@@ -14,5 +14,12 @@ if [ -d "$BUNDLE" ]; then
   mkdir -p "$APP/Contents/Resources"
   cp -R "$BUNDLE" "$APP/Contents/Resources/"
 fi
+# The app icon: Icon Composer's .icon file, compiled by actool into Assets.car (with an .icns for older macOS)
+mkdir -p "$APP/Contents/Resources"
+ICONS="$(mktemp -d)"
+xcrun actool Resources/AppIcon.icon --compile "$ICONS" --app-icon AppIcon --platform macosx \
+  --minimum-deployment-target 14.2 --target-device mac --output-partial-info-plist "$ICONS/partial.plist" >/dev/null
+cp "$ICONS/Assets.car" "$ICONS/AppIcon.icns" "$APP/Contents/Resources/"
+rm -rf "$ICONS"
 codesign --force --sign - "$APP"
 echo "✅ Built $APP — run: open $APP"
