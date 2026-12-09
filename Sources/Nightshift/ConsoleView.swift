@@ -315,38 +315,44 @@ struct DeckUnit: View {
                     .help("How far this deck is behind the player")
             }
             Spacer(minLength: 0)
-            let k = id.rawValue
-            Group {
-                if let bpm = model.mix.bpm[k] {
-                    let sure = model.mix.bpmSure[k]
-                    Readout(text: String(format: "%.1f BPM", bpm) + (sure ? "" : "?"), color: sure ? Skin.offWhite : Skin.label)
-                        .contentShape(Rectangle())
-                        .onTapGesture { model.cycleTempoFactor(id) }
-                        .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: ×2, then ÷2, then back."
-                                   : "Not sure of this tempo: the beat doesn't stand out clearly. Click for ×2, then ÷2, then back.")
-                } else {
-                    Readout(text: "--.- BPM", color: Skin.label)
-                        .help("The tempo is worked out once about 10 seconds of the song are in")
-                }
-            }
-            // While the pitch is turned or bent, a tag above the BPM shows it, so both can be read at once
-            .overlay(alignment: .top) {
-                if model.mix.showPitch[k] {
-                    Text(String(format: "%+.1f%%", pitch))
-                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(Color.black)
-                        .padding(.horizontal, 5)
-                        .frame(height: 14)
-                        .background(Capsule().fill(Skin.tint(id)))
-                        .fixedSize()
-                        .offset(y: -17)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
-            }
-            .animation(.easeOut(duration: 0.25), value: model.mix.showPitch[k])
+            bpmReadout(pitch: pitch)
         }
         .frame(width: 176)
+    }
+
+    /// The song's tempo at the deck's pitch (click for ×2, ÷2, back), with a tag above it showing the pitch while
+    /// it is being turned or bent
+    private func bpmReadout(pitch: Double) -> some View {
+        let k = id.rawValue
+        return Group {
+            if let bpm = model.mix.bpm[k] {
+                let sure = model.mix.bpmSure[k]
+                Readout(text: String(format: "%.1f BPM", bpm) + (sure ? "" : "?"), color: sure ? Skin.offWhite : Skin.label)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.cycleTempoFactor(id) }
+                    .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: ×2, then ÷2, then back."
+                               : "Not sure of this tempo: the beat doesn't stand out clearly. Click for ×2, then ÷2, then back.")
+            } else {
+                Readout(text: "--.- BPM", color: Skin.label)
+                    .help("The tempo is worked out once about 10 seconds of the song are in")
+            }
+        }
+        // While the pitch is turned or bent, a tag above the BPM shows it, so both can be read at once
+        .overlay(alignment: .top) {
+            if model.mix.showPitch[k] {
+                Text(String(format: "%+.1f%%", pitch))
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.black)
+                    .padding(.horizontal, 5)
+                    .frame(height: 14)
+                    .background(Capsule().fill(Skin.tint(id)))
+                    .fixedSize()
+                    .offset(y: -17)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.mix.showPitch[k])
     }
 
     /// SCRATCH: the same rows as MIX, so each row means the same thing in both modes: the pads, PLAY and
@@ -487,8 +493,12 @@ struct DeckUnit: View {
                         color: st.hasContent ? Skin.offWhite : Skin.label)
             }
             Spacer(minLength: 0)
-            Text(model.isTouching(id) ? "TOUCH" : "")
-                .font(Skin.caption(7)).foregroundStyle(Skin.tint(id))
+            if id == .a && model.isRunning {
+                bpmReadout(pitch: model.scratchPitch[0] + model.bendPercent[0])
+            } else {
+                Text(model.isTouching(id) ? "TOUCH" : "")
+                    .font(Skin.caption(7)).foregroundStyle(Skin.tint(id))
+            }
         }
         .frame(width: 176)
     }
