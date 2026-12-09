@@ -190,6 +190,14 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 
 **Work in progress:** following the system language, starting with Simplified Chinese.
 
+## Releasing
+
+`scripts/release.sh` builds a release: it signs the app with your Developer ID (hardened runtime, with the entitlements in `Resources/Nightshift.entitlements`), has Apple notarize it, staples the ticket, and makes `build/release/Nightshift-<version>.zip` and `.dmg`, printing their SHA-256 (for a Homebrew cask). The version comes from `Resources/Info.plist`. `--no-notarize` stops after signing. Notarizing needs credentials saved once in the keychain:
+
+```bash
+xcrun notarytool store-credentials nightshift-notary --apple-id <your Apple ID> --team-id <your team ID>
+```
+
 ## Code layout
 
 | File | Purpose |
