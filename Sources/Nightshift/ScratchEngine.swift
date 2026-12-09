@@ -1,3 +1,4 @@
+import Accelerate
 import CoreAudio
 import Foundation
 
@@ -656,6 +657,12 @@ final class ScratchEngine {
     var grooveDrop: Double = 0
     var grooveBeat: Double = 0
     var grooveFrom: Double = 0
+    /// How loud the warm-up beat plays (the model matches it to the song's opening), and whether its kick carries
+    /// on under the song after the drop (not when the song brings its own low end)
+    var grooveLevel: Float = 1
+    var grooveKickTail = true
+    /// After a drop on time, the beat carries on under the song for two bars, fading out (audio → UI)
+    private(set) var grooveTailing = false
 
     // Where the source came back after a silence, newest last: the gaps between songs (audio → UI)
     static let gapSlots = 16
@@ -855,18 +862,41 @@ final class ScratchEngine {
     /// The warm-up beat's 16th note `step` (0 = the step Deck A starts on; negative before it), of a groove that
     /// began at step `first`: hi-hats, then the kick joins, then claps, and a snare roll in the last bar
     private func grooveStep(_ step: Int, first: Int, offset: Int) {
-        guard step < 0 else { return }
         let inBar = ((step % 16) + 16) % 16
-        let progress = Double(step - first) / Double(max(1, -first))   // 0 at the start of the wait, 1 at the drop
-        if step >= -16 {
-            // The last bar: kick on the beats, a snare roll that doubles for the last two beats
-            if inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7) }
-            if step >= -8 || inBar % 2 == 0 { hit(drum: 1, offset: offset, gain: Float(0.25 + 0.45 * Double(16 + step) / 16)) }
+        let level = max(0, grooveLevel)
+        if step >= 0 {
+            // Under the song, fading out over two bars: the kick goes within the first, the hats last
+            let fade = 1 - Float(step) / Float(Self.grooveTailSteps)
+            if grooveKickTail && inBar % 4 == 0 && step < 16 { hit(drum: 0, offset: offset, gain: 0.7 * level * (1 - Float(step) / 16)) }
+            if inBar % 4 == 2 { hit(drum: 2, offset: offset, gain: 0.5 * level * fade) }
             return
         }
-        if inBar % 4 == 2 { hit(drum: 2, offset: offset, gain: 0.5) }                           // Off-beat hats
-        if progress > 0.33 && inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7) }        // Four on the floor
-        if progress > 0.66 && (inBar == 4 || inBar == 12) { hit(drum: 3, offset: offset, gain: 0.55) }   // Claps on 2 and 4
+        let progress = Double(step - first) / Double(max(1, -first))   // 0 at the start of the wait, 1 at the drop
+        if step >= -16 {
+            // The last bar: kick on the beats, a snare roll that doubles for the last two beats and swells only a
+            // little, so the song isn't quieter than what led up to it
+            if inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7 * level) }
+            if step >= -8 || inBar % 2 == 0 { hit(drum: 1, offset: offset, gain: Float(0.2 + 0.25 * Double(16 + step) / 16) * level) }
+            return
+        }
+        if inBar % 4 == 2 { hit(drum: 2, offset: offset, gain: 0.5 * level) }                           // Off-beat hats
+        if progress > 0.33 && inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7 * level) }        // Four on the floor
+        if progress > 0.66 && (inBar == 4 || inBar == 12) { hit(drum: 3, offset: offset, gain: 0.55 * level) }   // Claps on 2 and 4
+    }
+    /// Sixteenth notes the warm-up beat carries on for under the song: two bars
+    static let grooveTailSteps = 32
+
+    /// The loudness (RMS) of one bar of the full warm-up beat at level 1, `beat` frames to a beat: kicks on the
+    /// beats, off-beat hats, claps on 2 and 4. The drum sounds are made once, at start, so this can run anywhere.
+    func grooveBarRMS(beat: Double) -> Float {
+        func energy(_ d: Int) -> Float {
+            var e: Float = 0
+            vDSP_svesq(drums + d * drumCap, 1, &e, vDSP_Length(drumLength[d]))
+            return e
+        }
+        let g = Self.drumGain
+        let sum = 4 * (0.7 * g) * (0.7 * g) * energy(0) + 4 * (0.5 * g) * (0.5 * g) * energy(2) + 2 * (0.55 * g) * (0.55 * g) * energy(3)
+        return sqrt(sum / Float(max(1, 4 * beat)))
     }
 
     /// Sum the sounding drums into `drumMix`. Returns false when there are none.
@@ -1077,6 +1107,7 @@ final class ScratchEngine {
                     a.playhead -= max(0, reached - blockStart)
                     a.velocity = 1
                     a.halted = false
+                    grooveTailing = grooveOn && grooveBeat > 0
                 } else {
                     let target = Double(a.writeIndex) - want
                     let current = a.following ? Double(a.writeIndex) : a.playhead
@@ -1094,14 +1125,18 @@ final class ScratchEngine {
             }
         }
         // The warm-up beat: each 16th note that falls in this block, placed on its frame
-        if inMix && mixWaiting && grooveOn && grooveBeat > 0 && written > 0 {
+        // (and its two-bar tail under the song, which stops if the song is stopped, sent live or MIX is left)
+        if grooveTailing && !(inMix && grooveOn && a.motorRunning && !a.following) { grooveTailing = false }
+        if inMix && (mixWaiting || grooveTailing) && grooveOn && grooveBeat > 0 && written > 0 {
             let step = grooveBeat / 4
             let blockStart = Double(a.writeIndex - Int64(written))
             let first = Int(((grooveFrom - grooveDrop) / step).rounded(.up))
+            let last = grooveTailing ? Self.grooveTailSteps : 0
             var s = Int(((blockStart - grooveDrop) / step).rounded(.up))
             while true {
                 let at = grooveDrop + Double(s) * step
-                if at >= blockStart + Double(written) || s >= 0 { break }
+                if at >= blockStart + Double(written) { break }
+                if s >= last { if grooveTailing { grooveTailing = false }; break }
                 if s >= first { grooveStep(s, first: first, offset: Int(at - blockStart)) }
                 s += 1
             }

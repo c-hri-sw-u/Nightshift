@@ -695,6 +695,40 @@ enum SelfTest {
             check("warm-up beat stops when LIVE is pressed", f.activeDrums == 0 && f.a.following)
         }
 
+        // After a drop on time the warm-up beat carries on under the song for two bars, fading, then stops
+        do {
+            let f = ScratchEngine(sampleRate: sr, seconds: 10)
+            var inL = [Float](repeating: 0, count: 512)
+            var oL = inL, oR = inL
+            var ph = 0.0
+            var hits: [Float] = []   // Loudest output in each half beat (0.25 s), the song itself kept very quiet
+            func feed(_ seconds: Double) {
+                var top: Float = 0, count = 0
+                for _ in 0..<Int(seconds * sr / 512) {
+                    for i in 0..<512 { inL[i] = Float(sin(ph) * 0.001); ph += 2 * .pi * 220 / sr }
+                    f.renderOffline(input: &inL, frames: 512, outputL: &oL, outputR: &oR)
+                    top = max(top, oL.map(abs).max() ?? 0); count += 512
+                    if Double(count) >= 0.25 * sr { hits.append(top); top = 0; count = 0 }
+                }
+            }
+            f.mixLagSeconds = 3
+            f.mixMode = true
+            feed(0.05)
+            f.grooveBeat = 0.5 * sr
+            f.grooveDrop = f.a.playhead + 3 * sr
+            f.grooveFrom = Double(f.a.writeIndex)
+            f.grooveOn = true
+            feed(2.95)
+            hits = []
+            feed(5)   // The drop, two bars (4 s) of tail, and a second after
+            let tail = Array(hits.prefix(16)), after = Array(hits.suffix(4))
+            let early = tail.prefix(4).max() ?? 0, late = tail.suffix(4).max() ?? 0
+            check("warm-up beat: two bars under the song after the drop, fading", f.a.motorRunning && early > 0.05 && late < early * 0.5,
+                  String(format: "first beats %.2f, last beats %.2f", early, late))
+            check("warm-up beat: silent after its tail", (after.max() ?? 1) < 0.01 && !f.grooveTailing && f.activeDrums == 0,
+                  String(format: "%.3f", after.max() ?? 1))
+        }
+
         // The warm-up beat in the model: once the beat is known, Deck A waits on a beat and the groove plays; PLAY stops it
         MainActor.assumeIsolated {
             let m = DeckModel()
@@ -713,6 +747,14 @@ enum SelfTest {
             let phase = m.beatPhase(.a) ?? 0.5
             check("warm-up beat: Deck A waits on a beat and the groove is on", m.engine?.grooveOn == true && min(phase, 1 - phase) < 0.01,
                   String(format: "phase %.3f", phase))
+            // Its level: about 6 dB under the song's opening (here the drum loop that has been playing)
+            if let e = m.engine, let grid = m.beatGridForTests(0) {
+                let start = e.a.playhead
+                let opening = DeckModel.openingLoudness(e.heardMono(from: Int64(start), count: Int(min(32 * grid.period, Double(e.a.writeIndex) - start))),
+                                                        sampleRate: e.sampleRate)
+                let ratio = e.grooveLevel * e.grooveBarRMS(beat: grid.period) / (opening?.rms ?? 1)
+                check("warm-up beat: about 6 dB under the song's opening", abs(ratio - 0.5) < 0.05, String(format: "%.2f of the song", ratio))
+            }
             m.toggleMotor(.a)
             m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 1, sampleRate: 48_000))
             check("warm-up beat stops when PLAY is pressed", m.engine?.grooveOn == false && m.engine?.activeDrums == 0 && m.a.motorRunning)
@@ -796,6 +838,15 @@ enum SelfTest {
             }
             check("every handled key is on the shortcuts card", missing.isEmpty, "missing key codes \(Set(missing).sorted())")
             m.stop()
+        }
+
+        // A song's own low end: a drum loop has one, a high tone doesn't
+        do {
+            let drums = DeckModel.openingLoudness(SelfTest.drumLoop(bpm: 124, seconds: 4, sampleRate: sr), sampleRate: sr)
+            let tone = DeckModel.openingLoudness((0..<Int(4 * sr)).map { Float(sin(Double($0) * 2 * .pi * 660 / sr) * 0.5) }, sampleRate: sr)
+            check("the warm-up kick gives way to a song's own low end, not to a high tone",
+                  (drums?.lowShare ?? 0) > DeckModel.ownLowEnd && (tone?.lowShare ?? 1) < DeckModel.ownLowEnd,
+                  String(format: "drums %.2f, tone %.2f", drums?.lowShare ?? -1, tone?.lowShare ?? -1))
         }
 
         tempoChecks(check)

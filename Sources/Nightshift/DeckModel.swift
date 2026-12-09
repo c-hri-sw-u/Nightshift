@@ -134,6 +134,8 @@ final class DeckModel: ObservableObject {
         didSet { UserDefaults.standard.set(warmUpBeat, forKey: "warmUpBeat") }
     }
     private var grooveArmed = false
+    /// The opening the warm-up beat was last matched to: where it starts, and how much of it had been heard
+    private var grooveMatched: (start: Double, frames: Double)?
     /// The keyboard shortcuts card over the console (? or the mode menu)
     @Published var showShortcuts = false
     /// Pitch in percent, -8 … +8 (applies in MIX)
@@ -835,8 +837,8 @@ final class DeckModel: ObservableObject {
     private func armWarmUp(_ e: ScratchEngine) {
         let waiting = e.mixBuilding > 0 && !e.a.motorRunning
         guard waiting, warmUpBeat, let grid = beatGrid(0) else {
-            if e.grooveOn { e.grooveOn = false }
-            if !waiting { grooveArmed = false }
+            if e.grooveOn && !(e.grooveTailing && warmUpBeat) { e.grooveOn = false }   // Its tail under the song ends by itself
+            if !waiting { grooveArmed = false; grooveMatched = nil }
             return
         }
         let at = e.a.playhead
@@ -848,8 +850,45 @@ final class DeckModel: ObservableObject {
         e.grooveBeat = grid.period
         e.grooveDrop = beat + e.mixLagSeconds * e.sampleRate
         if !grooveArmed { e.grooveFrom = Double(e.a.writeIndex); grooveArmed = true }
+        matchWarmUp(e, start: beat, beat: grid.period)
         e.grooveOn = true
     }
+
+    /// Set the warm-up beat's level from the song's opening (the first 8 bars Deck A will play, as much of them
+    /// as has been heard): about 6 dB under it, so the song comes in louder than what led up to it. If the
+    /// opening has a strong low end (its own kick or bass), the beat's kick leaves at the drop instead of
+    /// carrying on under it. Measured again as more of the opening comes in, at most twice a second.
+    private func matchWarmUp(_ e: ScratchEngine, start: Double, beat: Double) {
+        let end = min(Double(e.a.writeIndex), start + 32 * beat)
+        let frames = end - start
+        guard frames >= 4 * beat else { return }   // Not a bar yet: keep the level it has
+        if let m = grooveMatched, abs(m.start - start) < 2, m.frames >= frames || pollCount % 10 != 0 { return }
+        grooveMatched = (start, frames)
+        guard let opening = Self.openingLoudness(e.heardMono(from: Int64(start), count: Int(frames)), sampleRate: e.sampleRate) else { return }
+        let drums = e.grooveBarRMS(beat: beat)
+        guard drums > 0 else { return }
+        e.grooveLevel = min(1.5, max(0.03, 0.5 * opening.rms / drums))
+        e.grooveKickTail = opening.lowShare < Self.ownLowEnd
+    }
+
+    /// Above this share of its loudness below ~120 Hz, a song's opening has a low end of its own
+    nonisolated static let ownLowEnd: Float = 0.4
+
+    /// The RMS of some audio, and how much of it is below ~120 Hz (0…1)
+    nonisolated static func openingLoudness(_ x: [Float], sampleRate: Double) -> (rms: Float, lowShare: Float)? {
+        guard !x.isEmpty else { return nil }
+        let k = Float(1 - exp(-2 * Double.pi * 120 / sampleRate))
+        var all: Float = 0, low: Float = 0, y1: Float = 0, y2: Float = 0
+        for v in x {
+            y1 += k * (v - y1); y2 += k * (y1 - y2)   // Two one-pole low-passes
+            all += v * v; low += y2 * y2
+        }
+        guard all > 0 else { return nil }
+        return (sqrt(all / Float(x.count)), sqrt(low / all))
+    }
+
+    /// The beat grid of a deck's song (for the self-tests)
+    func beatGridForTests(_ k: Int) -> (origin: Double, period: Double)? { beatGrid(k) }
 
     /// Where in its beat a deck is, 0…1 (for the self-tests)
     func beatPhase(_ id: DeckID) -> Double? {
