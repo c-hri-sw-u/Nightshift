@@ -64,7 +64,7 @@ struct ConsoleView: View {
                          toggle: ("Auto hand-off", $model.autoHandoff, [0]))
                     .help("MIX: both decks play songs from the buffer, a little behind the player, taking turns, so you can mix from one song into the next. SCRATCH: Deck A plays live, Deck B is a sample deck. Auto hand-off: when a song ends without a mix, the other deck starts the next one by itself.")
                 if model.isRunning {
-                    Readout(text: model.mixMode ? (model.mix.building.map { String(format: "BUILDING %d:%02d", Int($0) / 60, Int($0) % 60) } ?? String(format: "DELAY %.0fs", model.mix.delay))
+                    Readout(text: model.mixMode ? (model.mix.building.map { String(format: "BUILDING %d:%02d", Int($0.rounded(.up)) / 60, Int($0.rounded(.up)) % 60) } ?? String(format: "DELAY %.0fs", model.mix.delay))
                                                 : String(format: "BUF %.0fs", model.buffered),
                             color: model.mixMode && model.mix.building == nil && model.mix.delay < 15 ? Skin.orange : Skin.label)
                         .help(model.mixMode ? "How far the deck you hear is behind the player: how long a mix can overlap before you catch up" : "Seconds of audio held for scratching")
@@ -265,8 +265,9 @@ struct DeckUnit: View {
         let pitch = id == .a ? model.pitchA : model.pitchB
         let st = model.status(id)
         HStack(spacing: 6) {
-            if id == .a, let wait = model.mix.building, !st.motorRunning {
-                Readout(text: String(format: "STARTS %d:%02d", Int(wait) / 60, Int(wait) % 60), color: Skin.label)
+            if id == .a, let building = model.mix.building, !st.motorRunning {
+                let wait = Int(building.rounded(.up))
+                Readout(text: String(format: "STARTS %d:%02d", wait / 60, wait % 60), color: Skin.label)
                     .help("Deck A starts by itself once the delay has built up. PLAY starts it now, with less delay; LIVE plays the player as it is.")
             } else if model.mix.empty[id.rawValue] {
                 Readout(text: "WAITING", color: Skin.label)

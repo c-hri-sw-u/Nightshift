@@ -129,6 +129,8 @@ final class DeckModel: ObservableObject {
     @Published private(set) var b = DeckStatus()
     @Published private(set) var masterPeak: Float = 0
     @Published private(set) var buffered: Double = 0
+    /// The same, not rounded, for drawing the position arc smoothly against a deck's exact lag
+    @Published private(set) var heldSeconds: Double = 0
     @Published private(set) var touchingA = false
     @Published private(set) var touchingB = false
     /// Deck B's pads that were just hit in drum mode, for a short flash
@@ -263,6 +265,7 @@ final class DeckModel: ObservableObject {
         b = DeckStatus()
         masterPeak = 0
         buffered = 0
+        heldSeconds = 0
         if status.hasPrefix("Capturing") { status = "Stopped. The app's own sound is restored." }
     }
 
@@ -366,6 +369,7 @@ final class DeckModel: ObservableObject {
         let source = nb.loadedSlot > 0 ? slotTitle[nb.loadedSlot] : nil
         if source != sampleTitle { sampleTitle = source }
         if e.peak != masterPeak { masterPeak = e.peak }
+        if e.a.bufferedSeconds != heldSeconds { heldSeconds = e.a.bufferedSeconds }
         let buf = e.a.bufferedSeconds.rounded()
         if buf != buffered { buffered = buf }
     }
@@ -688,7 +692,7 @@ final class DeckModel: ObservableObject {
         // The delay that counts is that of the deck you hear: the playing one closest to live
         let playing = decks.filter { $0.motorRunning && $0.readsRing }
         info.delay = ((playing.map(\.lagSeconds).min() ?? e.a.lagSeconds) * 10).rounded() / 10
-        if e.mixBuilding > 0 { info.building = e.mixBuilding.rounded(.up) }
+        if e.mixBuilding > 0 { info.building = e.mixBuilding }   // Not rounded: the arc fills smoothly
         if info != mix { mix = info }
     }
 

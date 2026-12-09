@@ -17,10 +17,14 @@ struct PlatterView: View {
         // MIX: how far through its song the deck is, when the song's start and end are both known;
         // otherwise how far behind live it is
         if model.mixMode {
+            // Waiting for the delay to build: the arc fills up as it does, and Deck A starts when it is full
+            if id == .a, let wait = model.mix.building, !st.motorRunning {
+                return min(1, max(0, 1 - wait / DeckModel.mixLagSeconds))
+            }
             if let p = model.mix.progress[id.rawValue] { return min(1, max(0, p)) }
-            return st.following ? 1 : max(0, 1 - st.lag / max(model.buffered, 1))
+            return st.following ? 1 : max(0, 1 - st.lag / max(model.heldSeconds, 1))
         }
-        if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.buffered, 1)) }
+        if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.heldSeconds, 1)) }
         return st.length > 0 ? min(1, st.position / st.length) : 0
     }
 
