@@ -241,7 +241,7 @@ Signal path: the tap and the output device sit in the same aggregate device, and
 - A pause is detected from the audio going digitally silent for a fifth of a second. A player that keeps sending a noise floor while paused will not be seen as paused.
 - If the captured app quits, capturing stops.
 - When the captured app starts playing through a new process (a new Safari tab, a restarted browser audio helper), Nightshift notices and adds it to the running capture, normally within half a second. Until then the new process plays straight to the speakers.
-- No BPM, waveform or MIDI yet.
+- No MIDI controller support yet.
 
 ## License
 
