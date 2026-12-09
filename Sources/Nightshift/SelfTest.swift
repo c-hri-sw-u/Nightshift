@@ -542,6 +542,73 @@ enum SelfTest {
             m.stop()
         }
 
+        // Beat loops: as long as the beats say, on a beat, the time looped added to the delay, never past the song's end
+        for bpm in [124.0, 90] {
+            MainActor.assumeIsolated {
+                let m = DeckModel()
+                m.loadPreview(seconds: 40)
+                m.engine?.mixLagSeconds = 2
+                m.mixMode = true
+                let lead = 120 * 512   // The preview's tone before the drums start
+                m.feedPreview(SelfTest.drumLoop(bpm: bpm, seconds: 16, sampleRate: 48_000))
+                let deadline = Date().addingTimeInterval(3)
+                while m.mix.bpm[0] == nil && Date() < deadline {
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                    m.renderPreview(blocks: 4)
+                }
+                guard let a = m.engine?.a else { return }
+                let beat = 48_000 * 60 / bpm
+                check("with the tempo known the echo's TIME is in beats (½ beat at \(Int(bpm)) BPM)",
+                      m.echoBeatLabel == "½" && abs((m.engine?.echoTime ?? 0) - 30 / bpm) < 0.002,
+                      "\(m.echoBeatLabel ?? "ms"), \(m.engine?.echoTime ?? 0) s")
+                m.toggleLoop(.a)
+                let offBeat = (a.loopStart - Double(lead) - 0.3 * 48_000) / beat
+                check("a 4-beat loop at \(Int(bpm)) BPM is 4 beats long and starts on a beat",
+                      a.loopOn && abs(a.loopLength - 4 * beat) < 0.003 * 4 * beat && abs(offBeat - offBeat.rounded()) * beat < 0.004 * 48_000,
+                      String(format: "length %.0f (want %.0f), %.1f ms off the beat", a.loopLength, 4 * beat, abs(offBeat - offBeat.rounded()) * beat / 48))
+                let lag0 = a.lagSeconds
+                m.feedPreview(SelfTest.drumLoop(bpm: bpm, seconds: 8, sampleRate: 48_000))
+                // The first time through the loop is played as usual; every repeat after that adds to the delay
+                let firstPass = (a.loopLength + 0.5 * beat) / 48_000
+                check("while looping at \(Int(bpm)) BPM the deck stays in the loop and the delay grows",
+                      a.playhead >= a.loopStart - 1 && a.playhead < a.loopStart + a.loopLength + 1 && a.lagSeconds - lag0 > 8 - firstPass - 0.1,
+                      String(format: "delay %.1f → %.1f s", lag0, a.lagSeconds))
+                m.toggleLoop(.a)
+                let lag1 = a.lagSeconds
+                m.feedPreview(SelfTest.drumLoop(bpm: bpm, seconds: 1, sampleRate: 48_000))
+                check("letting go carries on from the loop, keeping the delay", !a.loopOn && abs(a.lagSeconds - lag1) < 0.1)
+                let end = a.playhead + 2 * beat   // The song ends in two beats
+                a.stopAt = end
+                m.toggleLoop(.a)
+                check("a loop never runs past the end of the deck's song", a.loopStart + a.loopLength <= end + 1,
+                      String(format: "ends %.0f frames past", a.loopStart + a.loopLength - end))
+                m.stop()
+            }
+        }
+        // The seam of a loop is crossfaded: no click even where the waveform doesn't line up
+        do {
+            let f = ScratchEngine(sampleRate: sr, seconds: 10)
+            var inL = [Float](repeating: 0, count: 512)
+            var oL = inL, oR = inL
+            var ph = 0.0, prev: Float = 0, worst: Float = 0
+            func feed(_ seconds: Double) {
+                for _ in 0..<Int(seconds * sr / 512) {
+                    for i in 0..<512 { inL[i] = Float(sin(ph) * 0.5); ph += 2 * .pi * 440 / sr }
+                    f.renderOffline(input: &inL, frames: 512, outputL: &oL, outputR: &oR)
+                    for i in 0..<512 { worst = max(worst, abs(oL[i] - prev)); prev = oL[i] }
+                }
+            }
+            f.mixLagSeconds = 1
+            f.mixMode = true
+            feed(2.5)
+            f.a.loopStart = f.a.playhead + 0.1 * sr
+            f.a.loopLength = 0.30013 * sr   // Not a whole number of cycles
+            f.a.loopOn = true
+            worst = 0
+            feed(1.5)
+            check("a loop's seam doesn't click", worst < 0.05, "largest step \(worst)")
+        }
+
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")

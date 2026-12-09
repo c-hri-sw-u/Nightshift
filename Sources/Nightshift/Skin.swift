@@ -545,6 +545,64 @@ struct DeckButton: View {
     }
 }
 
+/// LOOP (a loop sign) and its length in beats in one key: a press toggles the loop, a drag up or down doubles or halves the length.
+/// While a loop plays, a thin line along the bottom shows where in it the deck is.
+struct LoopKey: View {
+    let beats: Double
+    let active: Bool
+    let enabled: Bool
+    let progress: Double?
+    let tint: Color
+    let onToggle: () -> Void
+    let onChange: (Int) -> Void
+
+    @State private var dragged = 0.0
+    @State private var moved = false
+
+    var body: some View {
+        let size = beats == 0.5 ? "½" : String(Int(beats))
+        HStack(spacing: 1.5) {
+            Image(systemName: "repeat").font(.system(size: 6.5, weight: .bold))
+            Text(size).font(Skin.caption(7.5))
+        }
+            .foregroundStyle(active ? Color.black.opacity(0.85) : Color(white: 0.66))
+            .lineLimit(1).fixedSize()
+            .frame(width: 26)
+            .frame(height: 19)
+            .background(Capsule().fill(active ? tint : Skin.key))
+            .overlay(alignment: .bottom) {
+                if let progress {
+                    GeometryReader { g in
+                        Capsule().fill(Color.black.opacity(0.55))
+                            .frame(width: max(2, (g.size.width - 16) * progress), height: 1.5)
+                            .offset(x: 8, y: g.size.height - 4)
+                    }
+                }
+            }
+            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+            .opacity(enabled || active ? 1 : 0.4)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        let steps = Int((-v.translation.height / 14).rounded(.towardZero))
+                        if steps != Int(dragged) {
+                            onChange(steps - Int(dragged))
+                            dragged = Double(steps)
+                            moved = true
+                        }
+                    }
+                    .onEnded { _ in
+                        if !moved { onToggle() }
+                        dragged = 0
+                        moved = false
+                    }
+            )
+    }
+}
+
 /// Acts when the button goes down, not when it comes back up: on an instrument, the release is too late
 private struct PressAction: ViewModifier {
     let action: () -> Void

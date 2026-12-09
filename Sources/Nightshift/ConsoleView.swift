@@ -235,8 +235,17 @@ struct DeckUnit: View {
                         .help("Put this deck at the start of the next song in the buffer (N)")
                 }
             }
-            DeckButton(title: "BACKSPIN", led: Skin.orange, active: st.spinning) { model.backspin(id) }
-                .help("Spin the record back fast and let it die out (B)")
+            HStack(spacing: 5) {
+                ChipKey(title: "BACKSPIN", active: st.spinning, tint: Skin.orange) { if $0 { model.backspin(id) } }
+                    .help("Spin the record back fast and let it die out (B)")
+                let k = id.rawValue
+                LoopKey(beats: model.loopBeats[k], active: model.mix.looping[k], enabled: model.mix.loopReady[k],
+                        progress: model.mix.looping[k] ? model.mix.loopBeat[k] : nil, tint: tint,
+                        onToggle: { model.toggleLoop(id) }, onChange: { model.changeLoop(id, by: $0) })
+                    .help(model.mix.loopReady[k] || model.mix.looping[k]
+                          ? "Loop from the nearest beat (O); again to let go and carry on from the loop (with SLIP, from where the song would be). Drag up or down, or [ and ], for ½ to 8 beats."
+                          : "Loops need the song's beat: once its BPM shows clearly (not dim) you can loop")
+            }
             HStack(spacing: 5) {
                 ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { if $0 { model.toggleSlip(id) } }
                     .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (S)")
@@ -473,7 +482,7 @@ struct MixerView: View {
                 Spacer(minLength: 0)
                 Knob(label: "ECHO", value: $model.echoMix, range: 0...1, reset: 0, bipolar: false)
                     .frame(width: 34)
-                Knob(label: "TIME", value: $model.echoTimeMs, range: 60...1000, reset: 375, bipolar: false)
+                Knob(label: model.echoBeatLabel.map { "\($0) BEAT" } ?? "TIME", value: $model.echoTimeMs, range: 60...1000, reset: 375, bipolar: false)
                     .frame(width: 34)
                 Knob(label: "FDBK", value: $model.echoFeedback, range: 0...0.9, reset: 0.45, bipolar: false)
                     .frame(width: 34)

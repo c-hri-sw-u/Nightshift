@@ -38,9 +38,13 @@ If you don't mix, **Auto hand-off** keeps the music going: the moment the playin
 
 Each overlap uses up as much delay as it lasts: mix for 16 seconds and the deck you end on is 16 seconds closer to the player. Quick changes (a backspin out, an echo out, a cut) use almost none; scratching back, a backspin and a slower pitch give some back. **LIVE** drops the delay altogether and jumps to what the player is doing now.
 
-In MIX each deck has hot cues, **PLAY**, **LIVE** (Deck A) or **NEXT** (Deck B; the N key puts whichever deck is not playing at the start of the next song), **BACKSPIN**, **SLIP**, **REV**, and **PITCH** (±8%, vinyl-style: faster is also higher), with **−** / **+** either side to run 4% slower or faster while held, for nudging the beats into line. A deck can go faster than the player only until it catches up; then it plays along at normal speed. Each deck shows the cover of the song at its own position, and names it in the strip under the record.
+In MIX each deck has hot cues, **PLAY**, **LIVE** (Deck A) or **NEXT** (Deck B; the N key puts whichever deck is not playing at the start of the next song), **BACKSPIN**, **LOOP**, **SLIP**, **REV**, and **PITCH** (±8%, vinyl-style: faster is also higher), with **−** / **+** either side to run 4% slower or faster while held, for nudging the beats into line. A deck can go faster than the player only until it catches up; then it plays along at normal speed. Each deck shows the cover of the song at its own position, and names it in the strip under the record.
 
-**BPM**: under each record, next to the time left, is the tempo of the song on that deck at the deck's pitch (124.0 BPM at +2% reads 126.5). Nightshift works it out in the background from the song's audio in the buffer, once about 10 seconds of it are in, and again as more arrives, up to its first minute and a half. While you turn PITCH or hold − / +, a small tag above it shows the pitch, and the BPM keeps changing with it, so you can match two decks by reading them. A dim reading with a **?** means the beat didn't stand out clearly (a quiet intro, a song without drums); **--.- BPM** means it hasn't been worked out yet. Tempo detectors sometimes read half or double time (drum and bass as 87 instead of 174): click the BPM for ×2, again for ÷2, again to go back. Nightshift also notes where the beats fall, for the beat-synced loops that come next.
+**BPM**: under each record, next to the time left, is the tempo of the song on that deck at the deck's pitch (124.0 BPM at +2% reads 126.5). Nightshift works it out in the background from the song's audio in the buffer, once about 10 seconds of it are in, and again as more arrives, up to its first minute and a half. While you turn PITCH or hold − / +, a small tag above it shows the pitch, and the BPM keeps changing with it, so you can match two decks by reading them. A dim reading with a **?** means the beat didn't stand out clearly (a quiet intro, a song without drums); **--.- BPM** means it hasn't been worked out yet. Tempo detectors sometimes read half or double time (drum and bass as 87 instead of 174): click the BPM for ×2, again for ÷2, again to go back. Nightshift also notes where the beats fall, which the loops and the echo use.
+
+**Loops**: the key next to BACKSPIN (a loop sign and a number) loops that many beats of the deck's song, starting on the nearest beat: ½, 1, 2, 4 or 8. Press it (or O) to loop, press again to let go. Drag up or down on it, or press [ and ], for half or double the length, also while it loops. Letting go carries on from the loop, as on a CDJ, so the time spent looping is added to the delay: a loop at the end of a song buys time for the next one. With SLIP on, letting go drops back to where the song would have been instead. A loop never runs past the end of the deck's song, the seam is crossfaded so it doesn't click, and the thin line along the key shows where in the loop the deck is. Loops need a clear beat: the key is dim until the BPM shows without a "?".
+
+**Echo in beats**: while the playing deck's tempo is known, the echo's TIME knob picks ⅛, ¼, ½, ¾, 1 or 2 beats (its label shows which) instead of milliseconds, so the repeats land on the beat and follow the pitch.
 
 Song changes come from Spotify and Apple Music themselves (snapped to the gap between songs when there is one). For other players a second or more of silence counts as a song change, so pausing a browser for a while also leaves a mark. Turn off the player's own crossfade, or the songs arrive already mixed.
 
@@ -113,6 +117,9 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | L or Return | Deck A back to live |
 | G | Grab into Deck B's next empty pad |
 | K | DRUM on / off |
+| N | MIX: put the deck that isn't playing at the start of the next song |
+| O | MIX: loop on / off for the deck under the pointer |
+| [ and ] | MIX: half or double the loop length of the deck under the pointer |
 | Esc | Close the panel |
 
 ### Cutting with the keyboard
@@ -141,7 +148,7 @@ Mixer:
 - **HI / MID / LOW**: a three-band EQ. Straight up is flat, fully right is +6 dB, fully left cuts the band (about -40 dB).
 - **Kill keys**: the label under each EQ knob is a key. Click it to take that band out completely (it lights up), click again to bring it back; the knob keeps its position. Option-click kills only while the button is held.
 - **FILTER** (one per deck, at the outer ends of the knob row): left of center is low-pass, right is high-pass; it snaps to the center, which is off.
-- **ECHO / TIME / FDBK**: echo amount, delay time and feedback.
+- **ECHO / TIME / FDBK**: echo amount, delay time (in beats while the tempo is known) and feedback.
 
 Deck B's small buttons under **GRAB** choose how many seconds to grab, and whether the sample loops or stops at its end.
 

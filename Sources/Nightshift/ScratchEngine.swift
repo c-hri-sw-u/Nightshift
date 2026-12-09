@@ -44,6 +44,9 @@ final class Deck {
     var seekTarget: Double = 0    // Where the next seek request goes (absolute frame in the shared buffer)
     var seekRequests = 0          // Each +1 = jump to `seekTarget`
     var stopAt: Double = .infinity  // MIX: stop when playing forward reaches this frame (the end of the deck's song)
+    var loopOn = false            // MIX: play [loopStart, loopStart + loopLength) over and over (buffer frames)
+    var loopStart: Double = 0
+    var loopLength: Double = 0
     var handoff = false           // MIX: start by itself the moment the other deck stops at the end of its song
     // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
     // Sample deck: each +1 = load that slot's clip, or grab into the slot if it is empty; clear empties the slot.
@@ -111,6 +114,7 @@ final class Deck {
     private var xfLeft = 0
     private var xfGate: Float = 1
     private let xfLen = 384
+    private var wasLooping = false
     private var gate: Float = 1
     private var bq = Biquad()
     private var low: KillableBand
@@ -348,6 +352,12 @@ final class Deck {
             // Pressing start at the end of a held sample plays it again from the top
             if !isLive && !looping && playhead >= len - 2 { playhead = 0 }
         }
+        // A loop just set: with SLIP on, the shadow keeps time underneath, for dropping back in when it ends
+        if loopOn != wasLooping {
+            wasLooping = loopOn
+            if loopOn && isLive { beginSlip(blockStart) }
+        }
+        let looping2 = loopOn && isLive && loopLength > 32
         if backspinRequests != seenSpin {
             seenSpin = backspinRequests
             if !empty {
@@ -427,7 +437,7 @@ final class Deck {
             let livePos = blockStart + (written > 0 ? Double(i) : 0)   // The live edge stands still while nothing is written
 
             if slipping {
-                if touch || spinning || rev {
+                if touch || spinning || rev || looping2 {
                     if !slipLive && shadowRuns { slipPos += 1 + pitch }
                 } else {
                     // Whatever was being done to the record is over: drop back in where it would have been
@@ -454,6 +464,13 @@ final class Deck {
                 }
             }
 
+            if following && looping2 && livePos >= loopStart + loopLength {
+                // Locked to live and the loop's end has come: from here the deck plays the loop
+                beginCrossfade(from: livePos)
+                following = false
+                playhead = livePos - loopLength
+                velocity = 1
+            }
             if following {
                 playhead = livePos
                 l = inL[i]; r = inR[i]
@@ -496,6 +513,12 @@ final class Deck {
                         velocity = min(0, velocity + kBrake)
                     }
                     playhead += velocity
+                    // A loop's end: back to its start (to where in it, if the loop was just made shorter),
+                    // crossfaded over a few milliseconds so the seam doesn't click
+                    if looping2 && velocity > 0 && playhead >= loopStart + loopLength {
+                        beginCrossfade(from: playhead)
+                        playhead = loopStart + (playhead - loopStart).truncatingRemainder(dividingBy: loopLength)
+                    }
                 }
                 // MIX: the end of this deck's song, while the other deck carries on
                 if isLive && motor && !touch && !spinning && velocity > 0 && playhead >= stopAt {

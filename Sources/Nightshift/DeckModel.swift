@@ -49,7 +49,12 @@ final class DeckModel: ObservableObject {
     @Published var scratchCurve = true { didSet { engine?.scratchCurve = scratchCurve } }
     @Published var echoMix: Double = 0 { didSet { engine?.echoMix = Float(echoMix) } }
     @Published var echoFeedback: Double = 0.45 { didSet { engine?.echoFeedback = Float(echoFeedback) } }
-    @Published var echoTimeMs: Double = 375 { didSet { engine?.echoTime = echoTimeMs / 1000 } }
+    @Published var echoTimeMs: Double = 375 { didSet { pushEchoTime() } }
+    /// MIX with a known tempo: the echo's TIME knob picks a fraction of a beat instead of milliseconds
+    static let echoBeats: [(Double, String)] = [(0.125, "⅛"), (0.25, "¼"), (0.5, "½"), (0.75, "¾"), (1, "1"), (2, "2")]
+    @Published private(set) var echoBeatLabel: String?
+    /// The tempo the echo follows: that of the playing deck's song, at its pitch
+    private var echoBPM: Double?
     @Published var gainA: Double = 1 { didSet { engine?.a.gain = Float(gainA) } }
     @Published var gainB: Double = 1 { didSet { engine?.b.gain = Float(gainB) } }
     @Published var filterA: Double = 0 { didSet { engine?.a.filter = Float(filterA) } }
@@ -95,6 +100,9 @@ final class DeckModel: ObservableObject {
         var bpm: [Double?] = [nil, nil]          // Per deck: its song's tempo at the deck's pitch, once analysed
         var bpmSure = [false, false]             // Per deck: the beat stood out clearly enough to trust it
         var showPitch = [false, false]           // Per deck: the pitch is being changed; show it instead of the BPM
+        var loopReady = [false, false]           // Per deck: its song has a beat grid to loop on
+        var looping = [false, false]             // Per deck: a loop is on
+        var loopBeat: [Double?] = [nil, nil]     // Per deck, while looping: how far through the loop, 0…1
     }
     @Published private(set) var mix = MixInfo()
     /// Where songs change in Deck A's buffer (absolute frames), oldest first
@@ -296,6 +304,7 @@ final class DeckModel: ObservableObject {
         e.echoMix = Float(echoMix)
         e.echoFeedback = Float(echoFeedback)
         e.echoTime = echoTimeMs / 1000
+        echoBPM = nil
         e.a.gain = Float(gainA)
         e.b.gain = Float(gainB)
         e.a.filter = Float(filterA)
@@ -351,6 +360,7 @@ final class DeckModel: ObservableObject {
             bendPercent = [0, 0]
             e.a.stopAt = .infinity; e.b.stopAt = .infinity
             e.a.handoff = false; e.b.handoff = false
+            e.a.loopOn = false; e.b.loopOn = false
         }
     }
 
@@ -611,6 +621,63 @@ final class DeckModel: ObservableObject {
         }
     }
 
+    /// Loop length per deck, in beats (½, 1, 2, 4 or 8)
+    @Published private(set) var loopBeats: [Double] = [4, 4]
+    static let loopSizes: [Double] = [0.5, 1, 2, 4, 8]
+
+    /// The beat grid of a deck's song, when it is known well enough to loop on: a beat's frame and frames per beat
+    private func beatGrid(_ k: Int) -> (origin: Double, period: Double)? {
+        guard mixMode, let e = engine, hasSong[k], let start = songStart[k], let t = tempos[start], t.estimate.confident else { return nil }
+        return (t.beatFrame, e.sampleRate * 60 / (t.estimate.bpm * t.factor))
+    }
+
+    /// LOOP (O): loop the current length from the nearest beat; again to let go. The song then carries on from
+    /// the loop, so the time spent looping is added to the delay; with SLIP on it drops back to where it would have been.
+    func toggleLoop(_ id: DeckID) {
+        guard let d = deck(id) else { return }
+        if d.loopOn { d.loopOn = false; if let e = engine { refreshMix(e) }; return }
+        guard let grid = beatGrid(id.rawValue) else { return }
+        let length = loopBeats[id.rawValue] * grid.period
+        let step = min(1, loopBeats[id.rawValue]) * grid.period   // Half-beat loops start on half beats
+        var start = grid.origin + ((position(d) - grid.origin) / step).rounded() * step
+        // Never across the end of the deck's song
+        if d.stopAt.isFinite && start + length > d.stopAt {
+            start = grid.origin + ((d.stopAt - length - grid.origin) / step).rounded(.down) * step
+        }
+        d.loopStart = start
+        d.loopLength = length
+        d.loopOn = true
+        if let e = engine { refreshMix(e) }
+    }
+
+    /// [ and ], or scrolling on LOOP: half or double the loop length (it keeps its start while it is on)
+    func changeLoop(_ id: DeckID, by steps: Int) {
+        let sizes = Self.loopSizes
+        let i = sizes.firstIndex(of: loopBeats[id.rawValue]) ?? 3
+        let j = min(sizes.count - 1, max(0, i + steps))
+        guard j != i else { return }
+        loopBeats[id.rawValue] = sizes[j]
+        if let d = deck(id), d.loopOn, let grid = beatGrid(id.rawValue) {
+            var length = sizes[j] * grid.period
+            if d.stopAt.isFinite { length = min(length, d.stopAt - d.loopStart) }
+            d.loopLength = length
+        }
+        if let e = engine { refreshMix(e) }
+    }
+
+    /// Echo TIME as a fraction of a beat while the playing song's tempo is known, otherwise milliseconds
+    private func pushEchoTime() {
+        guard let e = engine else { return }
+        if let bpm = echoBPM {
+            let i = min(Self.echoBeats.count - 1, max(0, Int((echoTimeMs - 60) / 940 * Double(Self.echoBeats.count))))
+            e.echoTime = Self.echoBeats[i].0 * 60 / bpm
+            if echoBeatLabel != Self.echoBeats[i].1 { echoBeatLabel = Self.echoBeats[i].1 }
+        } else {
+            e.echoTime = echoTimeMs / 1000
+            if echoBeatLabel != nil { echoBeatLabel = nil }
+        }
+    }
+
     /// Hold − or + to run a deck a little slower or faster for a moment (0 = let go)
     func setBend(_ id: DeckID, _ direction: Int) {
         deck(id)?.bend = Double(direction) * 0.04
@@ -631,6 +698,7 @@ final class DeckModel: ObservableObject {
     }
 
     private func park(_ d: Deck, _ index: Int, at marker: Double) {
+        d.loopOn = false
         hasSong[index] = true
         parkedAt[index] = marker
         songStart[index] = marker
@@ -706,6 +774,7 @@ final class DeckModel: ObservableObject {
         }
         guard mixMode else {
             if mix != MixInfo() { mix = MixInfo() }
+            if echoBPM != nil { echoBPM = nil; pushEchoTime() }
             return
         }
         let sr = e.sampleRate
@@ -719,6 +788,7 @@ final class DeckModel: ObservableObject {
                 parkedAt[k] = nil
                 endedSong[k] = songStart[k]
                 songStart[k] = nil
+                decks[k].loopOn = false
             }
             if decks[k].motorRunning { hasSong[k] = true; parkedAt[k] = nil }
             if hasSong[k] { endedSong[k] = nil }
@@ -791,10 +861,25 @@ final class DeckModel: ObservableObject {
                 info.bpmSure[k] = t.estimate.confident
             }
             info.showPitch[k] = bendPercent[k] != 0 || Date() < pitchShownUntil[k]
+            info.loopReady[k] = beatGrid(k) != nil
+            if d.loopOn {
+                info.looping[k] = true
+                if d.loopLength > 0 {
+                    let x = (at - d.loopStart) / d.loopLength
+                    info.loopBeat[k] = min(1, max(0, x))
+                }
+            }
         }
         // Tempos of songs no deck has and that have left the buffer are forgotten
         for key in tempos.keys where key.isFinite && !markers.contains(key) && !songStart.contains(key) { tempos[key] = nil }
         if pollCount % 40 == 0 { analyseTempos(e) }
+        // The echo follows the tempo of the deck ahead, when it is known
+        let lead = leader
+        var follow: Double?
+        if let start = songStart[lead], let t = tempos[start], t.estimate.confident, hasSong[lead] {
+            follow = t.estimate.bpm * t.factor * (1 + ((lead == 0 ? pitchA : pitchB) + bendPercent[lead]) / 100)
+        }
+        if follow != echoBPM { echoBPM = follow; pushEchoTime() }
         // The delay that counts is that of the deck you hear: the playing one closest to live
         let playing = decks.filter { $0.motorRunning && $0.readsRing }
         info.delay = ((playing.map(\.lagSeconds).min() ?? e.a.lagSeconds) * 10).rounded() / 10
@@ -885,6 +970,9 @@ final class DeckModel: ObservableObject {
         case 1: if !isRepeat { toggleSlip(hoverDeck) }     // S
         case 40: if !isRepeat && !mixMode { drumMode.toggle() }   // K
         case 45: if !isRepeat && mixMode { nextSong() }          // N
+        case 31: if !isRepeat && mixMode { toggleLoop(hoverDeck) }   // O
+        case 33: if mixMode { changeLoop(hoverDeck, by: -1) }       // [
+        case 30: if mixMode { changeLoop(hoverDeck, by: 1) }        // ]
         default: return false
         }
         return true
@@ -964,6 +1052,9 @@ final class DeckModel: ObservableObject {
                 tempos[first] = SongTempo(estimate: Tempo.Estimate(bpm: 126, firstBeat: 0, strength: 1.2), beatFrame: first, analysedFrames: 0)
             }
             pitchShownUntil = [.distantPast, .distantPast]
+            poll()
+            toggleLoop(.a)   // Deck A looping, to show it
+            run(blocks: 30)
             poll()
             return
         }
