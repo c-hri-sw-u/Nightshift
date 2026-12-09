@@ -214,14 +214,14 @@ struct DeckUnit: View {
 
     /// MIX: hot cues on both decks, transport, and a pitch knob (±8%, snaps to 0)
     private func mixColumn(_ st: DeckStatus, tint: Color) -> some View {
-        VStack(spacing: 5) {
+        VStack(spacing: 4) {   // Tighter than SCRATCH's column: it has the loop row too
             title(tint)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 4) {
                 ForEach(0..<Deck.cueCount, id: \.self) { i in
                     CuePad(number: id == .a ? i + 1 : i + 5, lit: st.cues[i], color: Skin.cueColors[i]) { clear in
                         model.cue(id, i, clear: clear)
                     }
-                    .frame(height: 25)
+                    .frame(height: 22)
                 }
             }
             HStack(spacing: 5) {
@@ -235,22 +235,30 @@ struct DeckUnit: View {
                         .help("Put this deck at the start of the next song in the buffer (N)")
                 }
             }
-            HStack(spacing: 5) {
-                ChipKey(title: "BACKSPIN", active: st.spinning, tint: Skin.orange) { if $0 { model.backspin(id) } }
-                    .help("Spin the record back fast and let it die out (B)")
-                let k = id.rawValue
-                LoopKey(beats: model.loopBeats[k], active: model.mix.looping[k], enabled: model.mix.loopReady[k],
-                        progress: model.mix.looping[k] ? model.mix.loopBeat[k] : nil, tint: tint,
-                        onToggle: { model.toggleLoop(id) }, onChange: { model.changeLoop(id, by: $0) })
-                    .help(model.mix.loopReady[k] || model.mix.looping[k]
-                          ? "Loop from the nearest beat (O); again to let go and carry on from the loop (with SLIP, from where the song would be). Drag up or down, or [ and ], for ½ to 8 beats."
-                          : "Loops need the song's beat: once its BPM shows clearly (not dim) you can loop")
-            }
+            DeckButton(title: "BACKSPIN", led: Skin.orange, active: st.spinning) { model.backspin(id) }
+                .help("Spin the record back fast and let it die out (B)")
             HStack(spacing: 5) {
                 ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { if $0 { model.toggleSlip(id) } }
                     .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (S)")
                 ChipKey(title: "REV", active: model.isReversing(id), tint: tint) { model.setReverse(id, $0) }
                     .help("Hold to play backward (R)")
+            }
+            // Loop with its length either side, like PITCH below: ÷2 and ×2
+            let k = id.rawValue
+            let canLoop = model.mix.loopReady[k] || model.mix.looping[k]
+            HStack(spacing: 4) {
+                ChipKey(title: "÷2", active: false, tint: tint) { if $0 { model.changeLoop(id, by: -1) } }
+                    .frame(width: 19)
+                    .help("Half the loop length ([)")
+                LoopKey(beats: model.loopBeats[k], active: model.mix.looping[k], enabled: model.mix.loopReady[k],
+                        progress: model.mix.looping[k] ? model.mix.loopBeat[k] : nil, tint: tint,
+                        onToggle: { model.toggleLoop(id) }, onChange: { model.changeLoop(id, by: $0) })
+                    .help(canLoop
+                          ? "Loop from the nearest beat (O); again to let go and carry on from the loop (with SLIP, from where the song would be)"
+                          : "Loops need the song's beat: once its BPM shows clearly (not dim) you can loop")
+                ChipKey(title: "×2", active: false, tint: tint) { if $0 { model.changeLoop(id, by: 1) } }
+                    .frame(width: 19)
+                    .help("Double the loop length (])")
             }
             // Pitch with bend keys either side: hold one to nudge the deck slower or faster while you line up the beats
             HStack(alignment: .top, spacing: 4) {

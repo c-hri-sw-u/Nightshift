@@ -546,7 +546,7 @@ struct DeckButton: View {
     }
 }
 
-/// LOOP (a loop sign) and its length in beats in one key: a press toggles the loop, a drag up or down doubles or halves the length.
+/// LOOP and its length in beats in one key: a press toggles the loop, a drag up or down doubles or halves the length.
 /// While a loop plays, a thin line along the bottom shows where in it the deck is.
 struct LoopKey: View {
     let beats: Double
@@ -562,13 +562,13 @@ struct LoopKey: View {
 
     var body: some View {
         let size = beats == 0.5 ? "½" : String(Int(beats))
-        HStack(spacing: 1.5) {
-            Image(systemName: "repeat").font(.system(size: 6.5, weight: .bold))
-            Text(size).font(Skin.caption(7.5))
+        HStack(spacing: 2) {
+            Image(systemName: "repeat").font(.system(size: 7, weight: .bold))
+            Text(size).font(Skin.caption(8))
         }
             .foregroundStyle(active ? Color.black.opacity(0.85) : Color(white: 0.66))
             .lineLimit(1).fixedSize()
-            .frame(width: 26)
+            .frame(maxWidth: .infinity)
             .frame(height: 19)
             .background(Capsule().fill(active ? tint : Skin.key))
             .overlay(alignment: .bottom) {
