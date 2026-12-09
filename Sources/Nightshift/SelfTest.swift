@@ -406,10 +406,31 @@ enum SelfTest {
             f.mixLagSeconds = 2
             f.mixMode = true
             feed(0.5)
-            check("MIX with a short buffer builds first", f.a.following && f.mixBuilding > 0.8 && f.mixBuilding < 1.2, "building \(f.mixBuilding)")
+            check("MIX with a short buffer waits, stopped, while the delay builds", !f.a.motorRunning && f.mixBuilding > 0.8 && f.mixBuilding < 1.2,
+                  "running \(f.a.motorRunning), building \(f.mixBuilding)")
             feed(1.2)
-            check("once built, Deck A drops back by the whole delay", !f.a.following && f.mixBuilding == 0
+            check("once built, Deck A starts by itself the whole delay behind", f.a.motorRunning && f.mixBuilding == 0
                   && abs(f.a.lagSeconds - 2) < 0.1, "lag \(f.a.lagSeconds)")
+            // PLAY while it waits starts it at once, with the delay there is so far
+            f.mixMode = false
+            feed(0.1)
+            f.mixLagSeconds = 30
+            f.mixMode = true
+            feed(0.5)
+            f.a.motorOn = true
+            f.a.motorEpoch += 1
+            feed(0.5)
+            check("PLAY while building starts Deck A right away", f.a.motorRunning && f.mixBuilding == 0 && f.a.lagSeconds > 2,
+                  "running \(f.a.motorRunning), building \(f.mixBuilding), lag \(f.a.lagSeconds)")
+            // LIVE while it waits skips the wait: Deck A plays the player as it is
+            f.mixMode = false
+            feed(0.1)
+            f.mixMode = true
+            feed(0.3)
+            f.a.liveRequests += 1
+            feed(0.3)
+            check("LIVE while building plays live and ends the wait", f.a.motorRunning && f.a.following && f.mixBuilding == 0,
+                  "running \(f.a.motorRunning), following \(f.a.following), building \(f.mixBuilding)")
         }
 
         // MIX in the model: the decks take turns, songs 1, 3, 5 on Deck A and 2, 4, 6 on Deck B

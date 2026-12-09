@@ -670,6 +670,7 @@ final class ScratchEngine {
     /// MIX: seconds still to be heard before the full delay is there (0 = there)
     private(set) var mixBuilding: Double = 0
     private var seenEnds = (0, 0)
+    private var mixWaiting = false
     private var silentFrames = 0
     private var gA: Float = 1
     private var gB: Float = 1
@@ -984,21 +985,35 @@ final class ScratchEngine {
                 b.enterRing(of: a, at: Double(a.writeIndex) - 8)
             } else {
                 mixPending = false
+                mixWaiting = false
                 mixBuilding = 0
                 b.leaveRing()
             }
         }
-        // Deck A keeps playing as it is until enough has been heard for the whole delay, then drops back
+        // With enough heard, Deck A drops back by the whole delay. With less, it waits, stopped, at the oldest
+        // audio there is, and starts by itself once the delay has built up behind it. PLAY or LIVE before
+        // then starts it at once, with whatever delay there is so far.
         if inMix && mixPending {
             let want = mixLagSeconds * sampleRate
             let held = Double(min(a.writeIndex, Int64(a.capacity))) - 16
-            if held >= want {
-                let target = Double(a.writeIndex) - want
-                let current = a.following ? Double(a.writeIndex) : a.playhead
-                if target < current { a.jump(to: target) }
-                mixPending = false
-                mixBuilding = 0
+            if mixWaiting && !a.halted {
+                mixPending = false; mixWaiting = false; mixBuilding = 0      // Started by hand
+            } else if held >= want {
+                if mixWaiting {
+                    a.halted = false
+                } else {
+                    let target = Double(a.writeIndex) - want
+                    let current = a.following ? Double(a.writeIndex) : a.playhead
+                    if target < current { a.jump(to: target) }
+                }
+                mixPending = false; mixWaiting = false; mixBuilding = 0
             } else {
+                if !mixWaiting {
+                    mixWaiting = true
+                    a.jump(to: Double(a.writeIndex) - max(0, held))
+                    a.velocity = 0
+                    a.halted = true
+                }
                 mixBuilding = (want - held) / sampleRate
             }
         }

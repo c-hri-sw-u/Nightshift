@@ -265,7 +265,10 @@ struct DeckUnit: View {
         let pitch = id == .a ? model.pitchA : model.pitchB
         let st = model.status(id)
         HStack(spacing: 6) {
-            if model.mix.empty[id.rawValue] {
+            if id == .a, let wait = model.mix.building, !st.motorRunning {
+                Readout(text: String(format: "STARTS %d:%02d", Int(wait) / 60, Int(wait) % 60), color: Skin.label)
+                    .help("Deck A starts by itself once the delay has built up. PLAY starts it now, with less delay; LIVE plays the player as it is.")
+            } else if model.mix.empty[id.rawValue] {
                 Readout(text: "WAITING", color: Skin.label)
                     .help("This deck gets the next song as soon as the player starts it")
             } else if model.mix.nextReady[id.rawValue] {
