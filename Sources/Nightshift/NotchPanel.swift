@@ -421,47 +421,57 @@ struct IslandMeter: View {
     }
 }
 
-/// The menu bar icon, drawn the same way (a record of radii 6.8, 4.9, 4.2 with a 1.4 spindle hole, and the scratch
-/// mark beside it), in light on the black island. The record turns by `angle`; a nick in its rim shows it turning,
-/// and the label carries the song's cover when there is one.
+/// The menu bar icon, drawn with its own geometry (MenuBarIcon: a record of radii 6.8, 4.9, 4.2 with a 1.4
+/// spindle hole, centred at 7.3, 9 in an 18-point box, and the scratch bracket beside it), in light on the black
+/// island. The record turns by `angle`; a nick in its rim shows it turning. With a song's cover, the whole record
+/// is the cover, a picture disc, with its groove and hole drawn over it, so the cover is big enough to see.
 struct IconMark: View {
     var cover: NSImage?
     var angle: Angle
 
+    static let unit: CGFloat = 1.15   // Icon points to island points: the record is about 15.6 pt across
+
     var body: some View {
-        let unit: CGFloat = 1.15   // Icon points to island points: the record is about 15.6 pt across
+        let u = Self.unit
         let color = Skin.offWhite
-        HStack(spacing: 0) {
+        let disc = 13.6 * u
+        ZStack(alignment: .topLeading) {
             ZStack {
-                // The rim (6.8 down to 4.9), with a nick in it
-                Circle().strokeBorder(color, lineWidth: 1.9 * unit)
-                    .frame(width: 13.6 * unit, height: 13.6 * unit)
-                Rectangle().fill(Color.black).frame(width: 1.2, height: 2.4 * unit)
-                    .offset(y: -5.85 * unit)
-                // The label (4.2), the cover on it, and the spindle hole (1.4)
-                Group {
-                    if let cover {
-                        Image(nsImage: cover).resizable().scaledToFill()
-                    } else {
-                        color
+                if let cover {
+                    Image(nsImage: cover).resizable().scaledToFill()
+                        .frame(width: disc, height: disc)
+                        .clipShape(Circle())
+                    // The groove between rim and label, the rim's edge, and the spindle hole
+                    Circle().strokeBorder(Color.black.opacity(0.5), lineWidth: 0.7 * u)
+                        .frame(width: 9.8 * u, height: 9.8 * u)
+                    Circle().strokeBorder(color.opacity(0.55), lineWidth: 0.8)
+                        .frame(width: disc, height: disc)
+                    Circle().fill(Color.black).frame(width: 2.8 * u, height: 2.8 * u)
+                } else {
+                    Canvas { ctx, size in
+                        var record = Path()
+                        let c = CGPoint(x: size.width / 2, y: size.height / 2)
+                        for r: CGFloat in [6.8, 4.9, 4.2, 1.4] {
+                            record.addEllipse(in: CGRect(x: c.x - r * u, y: c.y - r * u, width: 2 * r * u, height: 2 * r * u))
+                        }
+                        ctx.fill(record, with: .color(color), style: FillStyle(eoFill: true))
                     }
                 }
-                .frame(width: 8.4 * unit, height: 8.4 * unit)
-                .clipShape(Circle())
-                Circle().fill(Color.black).frame(width: 2.8 * unit, height: 2.8 * unit)
+                // The nick in the rim
+                Rectangle().fill(Color.black).frame(width: 1.2, height: 2.2 * u)
+                    .offset(y: -5.85 * u)
             }
+            .frame(width: disc, height: disc)
             .rotationEffect(angle)
-            .frame(width: 13.6 * unit, height: 13.6 * unit)
-            // The scratch mark: the icon's bracket just right of the record
-            Canvas { ctx, size in
+            .position(x: 7.3 * u, y: 9 * u)
+            // The scratch bracket, exactly as in the menu bar icon
+            Canvas { ctx, _ in
                 var path = Path()
-                let h = size.height / 2
-                path.move(to: CGPoint(x: 1, y: h - 3.6 * unit))
-                path.addQuadCurve(to: CGPoint(x: 1, y: h + 3.6 * unit), control: CGPoint(x: 1 + 1.7 * unit * 2, y: h))
-                ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.3 * unit, lineCap: .round))
+                path.move(to: CGPoint(x: 15.3 * u, y: 5.4 * u))
+                path.addQuadCurve(to: CGPoint(x: 15.3 * u, y: 12.6 * u), control: CGPoint(x: 17 * u, y: 9 * u))
+                ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 1.3 * u, lineCap: .round))
             }
-            .frame(width: 6, height: 13.6 * unit)
-            .padding(.leading, 1.5)
         }
+        .frame(width: 18 * u, height: 18 * u)
     }
 }

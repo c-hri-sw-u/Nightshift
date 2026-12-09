@@ -166,6 +166,17 @@ final class ActionItem: NSMenuItem {
 /// For checking the design without launching the app.
 @MainActor
 enum Snapshot {
+    /// A stand-in album cover: a warm sky, a sun and a dark horizon
+    static let sampleCover = NSImage(size: NSSize(width: 64, height: 64), flipped: false) { r in
+        NSGradient(colors: [NSColor(red: 0.98, green: 0.55, blue: 0.25, alpha: 1),
+                            NSColor(red: 0.55, green: 0.2, blue: 0.55, alpha: 1)])?.draw(in: r, angle: -90)
+        NSColor(red: 1, green: 0.85, blue: 0.4, alpha: 1).setFill()
+        NSBezierPath(ovalIn: NSRect(x: 34, y: 30, width: 18, height: 18)).fill()
+        NSColor(red: 0.1, green: 0.1, blue: 0.2, alpha: 1).setFill()
+        NSRect(x: 0, y: 0, width: 64, height: 22).fill()
+        return true
+    }
+
     static func write(to path: String) -> Bool {
         _ = NSApplication.shared
         let notch = CGSize(width: 190, height: 34)
@@ -204,7 +215,7 @@ enum Snapshot {
             HStack(spacing: 18) {
                 ForEach(Array([IslandMeter.State.level(0.6, live: true), .level(0.3, live: false), .building(42), .paused].enumerated()), id: \.offset) { i, st in
                     HStack(spacing: 0) {
-                        IconMark(cover: nil, angle: .degrees(Double(i) * 70)).frame(width: NotchController.earWidth)
+                        IconMark(cover: i % 2 == 0 ? Self.sampleCover : nil, angle: .degrees(Double(i) * 70)).frame(width: NotchController.earWidth)
                         Spacer(minLength: 60)
                         IslandMeter(state: st).frame(width: NotchController.earWidth)
                     }
