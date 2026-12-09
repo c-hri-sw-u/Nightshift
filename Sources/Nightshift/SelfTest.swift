@@ -956,6 +956,23 @@ enum SelfTest {
             check("DRUM off: Deck B gets its clip back", f.b.loadedSlot == clip, "slot \(f.b.loadedSlot)")
         }
 
+        // MIX, waiting for the delay: the first BPM comes once about 6 s of the song are in
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            m.loadPreview(seconds: 40)
+            m.engine?.mixLagSeconds = 25
+            m.mixMode = true
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 7, sampleRate: 48_000))
+            let deadline = Date().addingTimeInterval(3)
+            while m.mix.bpm[0] == nil && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 0.05, sampleRate: 48_000))
+            }
+            check("waiting in MIX: the BPM is found within about 7 s of the song", m.mix.building != nil && abs((m.mix.bpm[0] ?? 0) - 124) < 0.5,
+                  String(format: "%.2f BPM, still building: %@", m.mix.bpm[0] ?? -1, m.mix.building == nil ? "no" : "yes"))
+            m.stop()
+        }
+
         // SCRATCH: Deck A's tempo is worked out too, and PITCH up catches up with live, then goes back to 0
         MainActor.assumeIsolated {
             let m = DeckModel()

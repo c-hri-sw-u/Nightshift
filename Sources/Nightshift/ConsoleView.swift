@@ -39,14 +39,43 @@ struct ConsoleView: View {
         .onAppear { model.refreshSources() }
     }
 
+    /// MIX, while Deck A waits for the delay to build: first listening for the song's beat, then (with the
+    /// warm-up beat on) playing along until Deck A comes in
+    private var waitStage: (title: String, detail: String, listening: Bool)? {
+        guard model.isRunning, model.mixMode, let building = model.mix.building, !model.a.motorRunning else { return nil }
+        let wait = Int(building.rounded(.up))
+        let when = String(format: "%d:%02d", wait / 60, wait % 60)
+        guard let bpm = model.mix.bpm[0], model.mix.bpmSure[0] else {
+            return ("Listening for the beat",
+                    model.warmUpBeat ? "The warm-up beat starts once it's found" : "Deck A comes in at \(when)", true)
+        }
+        return (model.warmUpBeat ? String(format: "Warm-up beat · %.0f BPM", bpm) : String(format: "%.0f BPM", bpm),
+                "Deck A comes in on the beat in \(when)", false)
+    }
+
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 SourceMenu()
-                Text(model.status)
-                    .font(.system(size: 9)).foregroundStyle(Color(white: 0.5))
-                    .lineLimit(2)
+                if let stage = waitStage {
+                    // MIX, while Deck A waits for the delay: what is happening, so the wait doesn't feel dead
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: 0) {
+                            Text(stage.title)
+                            if stage.listening { WorkingDots() }
+                        }
+                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(Skin.offWhite.opacity(0.85))
+                        Text(stage.detail)
+                            .font(.system(size: 9)).foregroundStyle(Color(white: 0.5))
+                    }
+                    .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text(model.status)
+                        .font(.system(size: 9)).foregroundStyle(Color(white: 0.5))
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -332,9 +361,15 @@ struct DeckUnit: View {
                     .onTapGesture { model.cycleTempoFactor(id) }
                     .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: ×2, then ÷2, then back."
                                : "Not sure of this tempo: the beat doesn't stand out clearly. Click for ×2, then ÷2, then back.")
+            } else if model.mix.building != nil && id == .a && model.mixMode {
+                TimelineView(.periodic(from: .now, by: 0.3)) { t in
+                    let i = Int(t.date.timeIntervalSinceReferenceDate / 0.3) % 3
+                    Readout(text: ["•··", "·•·", "··•"][i] + " BPM", color: Skin.label)
+                }
+                .help("Listening for the song's beat: it shows once about 6 seconds of the song are in")
             } else {
                 Readout(text: "--.- BPM", color: Skin.label)
-                    .help("The tempo is worked out once about 10 seconds of the song are in")
+                    .help("The tempo is worked out once about 6 seconds of the song are in")
             }
         }
         // While the pitch is turned or bent, a tag above the BPM shows it, so both can be read at once
@@ -746,5 +781,16 @@ struct ShortcutsCard: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// "…" that keeps moving: something is being worked on
+struct WorkingDots: View {
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.35)) { t in
+            let n = Int(t.date.timeIntervalSinceReferenceDate / 0.35) % 4
+            Text(String(repeating: ".", count: n))
+                .frame(width: 12, alignment: .leading)
+        }
     }
 }

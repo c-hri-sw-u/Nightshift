@@ -787,8 +787,10 @@ final class DeckModel: ObservableObject {
             let from = max(start, oldest)
             let end = markers.first(where: { $0 > start }) ?? written
             let length = min(end, written, from + 90 * sr) - from
-            guard length >= 10 * sr else { continue }
-            if let done = tempos[start], Double(done.analysedFrames) >= length - 8 * sr || done.analysedFrames >= Int(85 * sr) { continue }
+            guard length >= 6 * sr else { continue }
+            // A first read as soon as 6 s are in, then again every 4 s of new audio up to 30 s, every 8 s after
+            let step = (tempos[start]?.analysedFrames ?? 0) < Int(30 * sr) ? 4 * sr : 8 * sr
+            if let done = tempos[start], Double(done.analysedFrames) >= length - step || done.analysedFrames >= Int(85 * sr) { continue }
             let audio = e.heardMono(from: Int64(from), count: Int(length))
             analysing = true
             DispatchQueue.global(qos: .utility).async { [weak self] in
@@ -1181,7 +1183,7 @@ final class DeckModel: ObservableObject {
         }
         // Tempos of songs no deck has and that have left the buffer are forgotten
         for key in tempos.keys where key.isFinite && !markers.contains(key) && !songStart.contains(key) { tempos[key] = nil }
-        if pollCount % 40 == 0 { analyseTempos(e) }
+        if pollCount % 20 == 0 { analyseTempos(e) }
         // The echo follows the tempo of the deck ahead, when it is known
         let lead = leader
         var follow: Double?
@@ -1221,7 +1223,7 @@ final class DeckModel: ObservableObject {
         }
         for k in 0..<2 { info.showPitch[k] = bendPercent[k] != 0 || Date() < pitchShownUntil[k] }
         for key in tempos.keys where key.isFinite && !markers.contains(key) && !songStart.contains(key) { tempos[key] = nil }
-        if pollCount % 40 == 0 { analyseTempos(e) }
+        if pollCount % 20 == 0 { analyseTempos(e) }
         if let grid = beatGrid(0) {
             if e.drumBeat != grid.period { e.drumBeat = grid.period }
             if e.drumOrigin != grid.origin { e.drumOrigin = grid.origin }
