@@ -114,6 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reverse.state = model.reverseDirection ? .on : .off
         menu.addItem(reverse)
         menu.addItem(.separator())
+        menu.addItem(ActionItem("Keyboard Shortcuts…") { [weak self] in
+            guard let self else { return }
+            if !(self.controller?.isExpanded ?? false) { self.controller?.toggle() }
+            self.model.showShortcuts = true
+        })
+        menu.addItem(.separator())
         menu.addItem(ActionItem("Quit Nightshift") { NSApp.terminate(nil) })
     }
 
@@ -168,6 +174,8 @@ enum Snapshot {
         let live = DeckModel()
         live.loadPreview()
         let idle = DeckModel()
+        let mix = DeckModel()
+        mix.loadPreview(mix: true)
 
         func state(_ size: CGSize, virtual: Bool, expanded: Bool) -> PanelState {
             let s = PanelState()
@@ -189,6 +197,22 @@ enum Snapshot {
             caption("MacBook with a notch — open")
             fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(live))
                 .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
+            caption("MIX mode")
+            fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(mix))
+                .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
+            caption("Collapsed island: live · behind live · MIX waiting · player paused")
+            HStack(spacing: 18) {
+                ForEach(Array([IslandMeter.State.level(0.6, live: true), .level(0.3, live: false), .building(42), .paused].enumerated()), id: \.offset) { i, st in
+                    HStack(spacing: 0) {
+                        IconMark(cover: nil, angle: .degrees(Double(i) * 70)).frame(width: NotchController.earWidth)
+                        Spacer(minLength: 60)
+                        IslandMeter(state: st).frame(width: NotchController.earWidth)
+                    }
+                    .frame(width: 60 + NotchController.earWidth * 2, height: 30)
+                    .background(Capsule().fill(Color.black))
+                }
+            }
+            .frame(width: rowWidth, height: 40)
             caption("No notch — idle island, and the island while capturing")
             HStack(spacing: 0) {
                 NotchRootView(state: state(island, virtual: true, expanded: false)).environmentObject(idle)

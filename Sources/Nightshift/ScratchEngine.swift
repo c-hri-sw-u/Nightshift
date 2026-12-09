@@ -1,3 +1,4 @@
+import Accelerate
 import CoreAudio
 import Foundation
 
@@ -15,6 +16,8 @@ final class Deck {
     static let cueCount = 4
     /// Sample deck: clips it can hold besides the built-in one. Slot 0 is the built-in sample, 1…slotCount are grabs.
     static let slotCount = 4
+    /// Sample deck, DRUM on: the slot holding the drum hit last, so the platter scratches it
+    static let drumSlot = slotCount + 1
 
     let kind: Kind
     let sampleRate: Double
@@ -39,6 +42,15 @@ final class Deck {
     var loop = true               // Sample deck: loop, or hold at the end
     var liveRequests = 0          // Each +1 = return to the live position (live deck only)
     var backspinRequests = 0      // Each +1 = backspin
+    var pitch: Double = 0         // Speed offset while the motor runs, e.g. 0.02 = +2% (MIX)
+    var bend: Double = 0          // Extra offset while a bend key is held
+    var seekTarget: Double = 0    // Where the next seek request goes (absolute frame in the shared buffer)
+    var seekRequests = 0          // Each +1 = jump to `seekTarget`
+    var stopAt: Double = .infinity  // MIX: stop when playing forward reaches this frame (the end of the deck's song)
+    var loopOn = false            // MIX: play [loopStart, loopStart + loopLength) over and over (buffer frames)
+    var loopStart: Double = 0
+    var loopLength: Double = 0
+    var handoff = false           // MIX: start by itself the moment the other deck stops at the end of its song
     // Per pad. Live deck: each +1 = set the hot cue if empty, otherwise jump; clear empties it.
     // Sample deck: each +1 = load that slot's clip, or grab into the slot if it is empty; clear empties the slot.
     // While the engine's `drumMode` is on, each +1 hits that pad's drum instead.
@@ -59,17 +71,27 @@ final class Deck {
     let cuePosition: UnsafeMutablePointer<Double>  // Per hot cue, -1 = empty (written by the audio thread only)
     let slotLength: UnsafeMutablePointer<Int>      // Sample deck: frames held in each slot, 0 = empty
     fileprivate(set) var loadedSlot = 0            // Sample deck: the slot on the platter
+    /// MIX: the sample deck plays from the live deck's buffer instead of its clips
+    fileprivate(set) var ringMode = false
+    fileprivate(set) var songEnds = 0              // +1 each time the deck stops at `stopAt`
+    fileprivate(set) var handoffs = 0              // +1 each time the deck started by itself (`handoff`)
+    /// Running because of a hand-off rather than PLAY; the next PLAY/stop press takes over again
+    fileprivate(set) var autoMotor = false
+    private var ringSpan: Int                      // Frames in the buffer being read as a ring
+    private var seenSeek = 0
+    /// Reads a ring buffer that the engine writes (Deck A always, Deck B in MIX)
+    var readsRing: Bool { kind == .live || ringMode }
 
-    var motorRunning: Bool { motorOn && !halted }
+    var motorRunning: Bool { (motorOn || autoMotor) && !halted }
     /// Seconds behind live
     var lagSeconds: Double {
-        kind == .live && !following ? max(0, (Double(writeIndex) - playhead) / sampleRate) : 0
+        readsRing && !following ? max(0, (Double(writeIndex) - playhead) / sampleRate) : 0
     }
-    var bufferedSeconds: Double { Double(min(writeIndex, Int64(capacity))) / sampleRate }
+    var bufferedSeconds: Double { Double(min(writeIndex, Int64(ringSpan))) / sampleRate }
     var lengthSeconds: Double { Double(length) / sampleRate }
     /// Position inside the sample, in seconds
-    var positionSeconds: Double { kind == .sample ? wrapped(playhead) / sampleRate : 0 }
-    var hasContent: Bool { kind == .live ? writeIndex > 0 : length >= 16 }
+    var positionSeconds: Double { readsRing ? 0 : wrapped(playhead) / sampleRate }
+    var hasContent: Bool { readsRing ? writeIndex > 0 : length >= 16 }
     /// Frames the record has turned through, for drawing the rotation
     var rotationFrames: Double { following ? Double(writeIndex) : playhead }
 
@@ -95,6 +117,7 @@ final class Deck {
     private var xfLeft = 0
     private var xfGate: Float = 1
     private let xfLen = 384
+    private var wasLooping = false
     private var gate: Float = 1
     private var bq = Biquad()
     private var low: KillableBand
@@ -117,15 +140,16 @@ final class Deck {
         self.kind = kind
         self.sampleRate = sampleRate
         capacity = max(1024, Int(sampleRate * seconds))
+        ringSpan = capacity
         motorOn = kind == .live
         following = kind == .live
         velocity = kind == .live ? 1 : 0
-        let slots = kind == .sample ? Deck.slotCount + 1 : 1
+        let slots = kind == .sample ? Deck.slotCount + 2 : 1
         storeL = .allocate(capacity: capacity * slots); storeL.initialize(repeating: 0, count: capacity * slots)
         storeR = .allocate(capacity: capacity * slots); storeR.initialize(repeating: 0, count: capacity * slots)
         bufL = storeL; bufR = storeR
-        slotLength = .allocate(capacity: Deck.slotCount + 1)
-        slotLength.initialize(repeating: 0, count: Deck.slotCount + 1)
+        slotLength = .allocate(capacity: Deck.slotCount + 2)
+        slotLength.initialize(repeating: 0, count: Deck.slotCount + 2)
         swapStep = Float(1 / (0.003 * sampleRate))
         func ints() -> UnsafeMutablePointer<Int> {
             let p = UnsafeMutablePointer<Int>.allocate(capacity: Deck.cueCount)
@@ -164,8 +188,8 @@ final class Deck {
     /// Buffer index for an absolute frame, or -1 for silence
     @inline(__always)
     private func index(_ k: Int64) -> Int {
-        if kind == .live {
-            let c = Int64(capacity)
+        if readsRing {
+            let c = Int64(ringSpan)
             let r = k % c
             return Int(r < 0 ? r + c : r)
         }
@@ -203,7 +227,7 @@ final class Deck {
 
     /// Slip: remember where the record would be if nothing were done to it. Only a running record has such a place.
     private func beginSlip(_ blockStart: Double) {
-        guard slip, !slipping, motorOn, !halted else { return }
+        guard slip, !slipping, motorOn || autoMotor, !halted else { return }
         slipping = true
         slipLive = following
         slipPos = following ? blockStart : playhead
@@ -218,6 +242,56 @@ final class Deck {
         loadedSlot = slot
         pendingSlot = -1
         didLoad(frames: slotLength[slot])
+    }
+
+    /// Jump somewhere in the ring, with a crossfade (audio thread)
+    fileprivate func jump(to position: Double) {
+        beginCrossfade(from: playhead)
+        following = false
+        playhead = position
+        wasTouching = false
+        halted = false
+        spinning = false
+        slipping = false
+        if velocity < 0 { velocity = 0 }
+    }
+
+    /// MIX: play from the live deck's buffer, parked (halted) at `position` until PLAY
+    fileprivate func enterRing(of live: Deck, at position: Double) {
+        bufL = live.bufL; bufR = live.bufR
+        ringMode = true
+        ringSpan = live.capacity
+        writeIndex = live.writeIndex
+        pendingSlot = -1
+        swapGain = 1
+        xfLeft = 0
+        following = false
+        playhead = position
+        velocity = 0
+        halted = true
+        spinning = false
+        slipping = false
+        wasTouching = false
+        for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
+    }
+
+    /// MIX: the other deck's song is over; carry on with this one, from where it is parked (audio thread)
+    fileprivate func takeOver() {
+        autoMotor = true
+        halted = false
+        handoffs += 1
+    }
+
+    /// Back to the clips, with the one that was on the deck
+    fileprivate func leaveRing() {
+        ringMode = false
+        autoMotor = false
+        ringSpan = capacity
+        following = false
+        for c in 0..<Deck.cueCount { cuePosition[c] = -1 }
+        show(slot: loadedSlot)
+        halted = true
+        velocity = 0
     }
 
     /// Put a slot on the platter after a short fade, so switching clips while playing doesn't click
@@ -238,16 +312,18 @@ final class Deck {
 
     /// Render one block of this deck (pre-fader). Real-time thread: no allocation, no locks.
     /// `written` is how many frames the engine added to the live ring for this block: `n`, or 0 while the source is silent.
+    /// `extra`: mono audio added to the deck's output before its filter and EQ (Deck B's drum pads), if any
     fileprivate func render(frames n: Int, written: Int,
                             inL: UnsafeMutablePointer<Float>, inR: UnsafeMutablePointer<Float>,
-                            outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>) {
-        let isLive = kind == .live
+                            outL: UnsafeMutablePointer<Float>, outR: UnsafeMutablePointer<Float>,
+                            extra: UnsafeMutablePointer<Float>? = nil) {
+        let isLive = readsRing
         if pendingSlot >= 0 && swapGain <= 0 {
             // Faded out: change clips. A slot that was emptied in the meantime falls back to the built-in sample.
             show(slot: pendingSlot > 0 && slotLength[pendingSlot] < 16 ? 0 : pendingSlot)
         }
         let blockStart = isLive ? Double(writeIndex - Int64(written)) : 0
-        let minPos = isLive ? Double(writeIndex - Int64(capacity)) + 8 : 0
+        let minPos = isLive ? Double(writeIndex - Int64(ringSpan)) + 8 : 0
         let len = Double(length)
         let empty = !isLive && length < 16
         let looping = loop
@@ -264,13 +340,29 @@ final class Deck {
                 slipping = false
             }
         }
+        if seekRequests != seenSeek {
+            seenSeek = seekRequests
+            if isLive && writeIndex > 0 {
+                // A stopped deck stays stopped where it is moved to (a deck stopped at its song's end, then parked)
+                let wasHalted = halted
+                jump(to: max(minPos, min(blockStart - 2, seekTarget)))
+                halted = wasHalted
+            }
+        }
         if motorEpoch != seenMotor {
             seenMotor = motorEpoch
+            autoMotor = false
             halted = false
             spinning = false
             // Pressing start at the end of a held sample plays it again from the top
             if !isLive && !looping && playhead >= len - 2 { playhead = 0 }
         }
+        // A loop just set: with SLIP on, the shadow keeps time underneath, for dropping back in when it ends
+        if loopOn != wasLooping {
+            wasLooping = loopOn
+            if loopOn && isLive { beginSlip(blockStart) }
+        }
+        let looping2 = loopOn && isLive && loopLength > 32
         if backspinRequests != seenSpin {
             seenSpin = backspinRequests
             if !empty {
@@ -325,9 +417,12 @@ final class Deck {
         wasReversing = rev
         // When the app pauses, a record that is playing from the buffer pauses with it. One that is locked to
         // live just passes the silence through, so it is back the instant the app resumes.
-        var motor = motorOn && !halted && !(sourcePaused && !following)
-        let pausedBySource = sourcePaused && !following && motorOn && !halted
-        if (!motor || rev) && following { following = false; playhead = blockStart }
+        let running = motorOn || autoMotor
+        var motor = running && !halted && !(sourcePaused && !following)
+        let speed = max(0.5, 1 + pitch + bend)
+        let pausedBySource = sourcePaused && !following && running && !halted
+        // A deck that should run slower than live, or backward, or not at all, has to leave live
+        if (!motor || rev || speed < 0.9999) && following { following = false; playhead = blockStart }
         // Keep a looping sample's playhead bounded while nothing is anchored to it
         if !isLive && looping && !touch && len > 0 && (playhead >= len || playhead < 0) {
             playhead = wrapped(playhead)
@@ -338,7 +433,7 @@ final class Deck {
         mid.eq.update(eqMid, sampleRate: sampleRate)
         high.eq.update(eqHigh, sampleRate: sampleRate)
         let kLow: Float = killLow ? 1 : 0, kMid: Float = killMid ? 1 : 0, kHigh: Float = killHigh ? 1 : 0
-        let shadowRuns = motorOn && !(isLive && sourcePaused)
+        let shadowRuns = running && !(isLive && sourcePaused)
         var pk: Float = 0
 
         // 3. Per frame
@@ -347,8 +442,8 @@ final class Deck {
             let livePos = blockStart + (written > 0 ? Double(i) : 0)   // The live edge stands still while nothing is written
 
             if slipping {
-                if touch || spinning || rev {
-                    if !slipLive && shadowRuns { slipPos += 1 }
+                if touch || spinning || rev || looping2 {
+                    if !slipLive && shadowRuns { slipPos += 1 + pitch }
                 } else {
                     // Whatever was being done to the record is over: drop back in where it would have been
                     slipping = false
@@ -374,6 +469,13 @@ final class Deck {
                 }
             }
 
+            if following && looping2 && livePos >= loopStart + loopLength {
+                // Locked to live and the loop's end has come: from here the deck plays the loop
+                beginCrossfade(from: livePos)
+                following = false
+                playhead = livePos - loopLength
+                velocity = 1
+            }
             if following {
                 playhead = livePos
                 l = inL[i]; r = inR[i]
@@ -403,9 +505,9 @@ final class Deck {
                     playhead += velocity
                 } else {
                     if motor && rev {
-                        velocity += (-1 - velocity) * kReverse
+                        velocity += (-speed - velocity) * kReverse
                     } else if motor {
-                        velocity += (1 - velocity) * kMotor
+                        velocity += (speed - velocity) * kMotor
                     } else if pausedBySource {
                         // The motor is on but the app is paused: settle to a stop quickly (~0.15 s), not a long brake
                         velocity -= velocity * kMotor
@@ -416,6 +518,20 @@ final class Deck {
                         velocity = min(0, velocity + kBrake)
                     }
                     playhead += velocity
+                    // A loop's end: back to its start (to where in it, if the loop was just made shorter),
+                    // crossfaded over a few milliseconds so the seam doesn't click
+                    if looping2 && velocity > 0 && playhead >= loopStart + loopLength {
+                        beginCrossfade(from: playhead)
+                        playhead = loopStart + (playhead - loopStart).truncatingRemainder(dividingBy: loopLength)
+                    }
+                }
+                // MIX: the end of this deck's song, while the other deck carries on
+                if isLive && motor && !touch && !spinning && velocity > 0 && playhead >= stopAt {
+                    playhead = stopAt
+                    velocity = 0
+                    halted = true
+                    motor = false
+                    songEnds += 1
                 }
                 if playhead > hi {
                     playhead = hi
@@ -456,6 +572,7 @@ final class Deck {
                 swapGain = min(1, swapGain + swapStep)
             }
             if swapGain < 1 { l *= swapGain; r *= swapGain }
+            if let extra { l += extra[i]; r += extra[i] }
 
             (l, r) = bq.process(l, r)
             (l, r) = low.process(l, r, kill: kLow, step: killStep)
@@ -515,7 +632,7 @@ final class Deck {
 }
 
 /// Real-time scratch engine: two decks, a crossfader, echo and a soft clipper.
-/// - Deck A is the captured app. Its audio is written into a ring buffer (60 seconds by default).
+/// - Deck A is the captured app. Its audio is written into a ring buffer (four minutes when capturing).
 /// - Deck B is a sample deck. "Grab" copies the last few seconds heard on Deck A into it.
 final class ScratchEngine {
     static let maxBlock = 8192
@@ -536,6 +653,46 @@ final class ScratchEngine {
     var grabRequests = 0          // Each +1 = copy the last `grabSeconds` of Deck A into Deck B
     var grabSeconds: Double = 2
     var drumMode = false          // Deck B's pads play the drums instead of choosing clips
+    // The drum machine on Deck B (DRUM, outside MIX), on Deck A's beat: `drumBeat` frames to a beat (0 = not
+    // known: 120 BPM), `drumOrigin` a beat's frame in Deck A's buffer, taken as the first of a bar
+    var drumBeat: Double = 0
+    var drumOrigin: Double = 0
+    var drumTune: Float = 0           // Semitones, -12...12
+    var beatOn = false                // BEAT: kick, off-beat hats, claps on 2 and 4
+    var rollHeld = false              // ROLL: repeat the last pad while held
+    var rollDivision = 2              // Sixteenths between ROLL hits: 4 (1/4), 2 (1/8), 1 (1/16)
+    var loopRequests = 0              // LOOP pressed: arm / stop / play again
+    var loopClears = 0                // LOOP Shift- or Option-clicked: forget the pattern
+    /// LOOP: 0 off (stopped or empty), 1 armed (recording starts on the next bar), 2 recording its first bar,
+    /// 3 playing (new hits are added) (audio → UI)
+    private(set) var loopState = 0
+    private(set) var loopStep = 0     // The sixteenth of the bar the drum machine is on (audio → UI)
+    let loopPattern: UnsafeMutablePointer<UInt8>   // Per sixteenth: one bit per drum
+    let padHits: UnsafeMutablePointer<Int>        // Per pad: hits so far, played or looped (audio → UI)
+    var mixMode = false           // MIX: both decks play from Deck A's buffer, behind the player
+    var mixLagSeconds: Double = 60   // How far back Deck A goes when MIX starts
+    /// MIX, while Deck A waits for the delay to build: a warm-up beat on the drums, at the song's tempo, building up
+    /// to the moment Deck A starts. `grooveDrop` is that moment on the write-index clock (a beat of the song),
+    /// `grooveBeat` frames per beat, `grooveFrom` the write index it was set up at.
+    var grooveOn = false
+    var grooveDrop: Double = 0
+    var grooveBeat: Double = 0
+    var grooveFrom: Double = 0
+    /// How loud the warm-up beat plays (the model matches it to the song's opening), and whether its kick carries
+    /// on under the song after the drop (not when the song brings its own low end)
+    var grooveLevel: Float = 1
+    /// MIX, while Deck A waits: a needle drop when the wait begins, then quiet vinyl crackle until the warm-up beat
+    /// comes in (fainter under it, gone at the drop). Off with the warm-up beat.
+    var warmUpSounds = true
+    var grooveKickTail = true
+    /// After a drop on time, the beat carries on under the song for two bars, fading out (audio → UI)
+    private(set) var grooveTailing = false
+
+    // Where the source came back after a silence, newest last: the gaps between songs (audio → UI)
+    static let gapSlots = 16
+    let gapEnd: UnsafeMutablePointer<Int64>      // Write index where the sound came back
+    let gapLength: UnsafeMutablePointer<Int>     // Frames of silence before it
+    private(set) var gapCount = 0
 
     // MARK: audio → UI
     private(set) var peak: Float = 0
@@ -564,11 +721,45 @@ final class ScratchEngine {
     private let drumCap: Int
     private let drumLength: UnsafeMutablePointer<Int>
     private let voiceDrum: UnsafeMutablePointer<Int>        // Per voice: which drum, -1 = free
-    private let voicePos: UnsafeMutablePointer<Int>
-    private let drumMix: UnsafeMutablePointer<Float>
+    private let voicePos: UnsafeMutablePointer<Double>      // Where in the drum sound
+    private let voiceDelay: UnsafeMutablePointer<Int>       // Frames into the coming block it starts
+    private let voiceRate: UnsafeMutablePointer<Double>     // Playback speed (TUNE, for the pads)
+    private let voiceGain: UnsafeMutablePointer<Float>
+    private let voiceOnB: UnsafeMutablePointer<Bool>        // Per voice: a pad hit (Deck B's channel) or the warm-up beat (master)
+    private let drumMix: UnsafeMutablePointer<Float>        // The warm-up beat, straight to the master
+    private let drumMixB: UnsafeMutablePointer<Float>       // The drum pads, through Deck B's channel
+
+    /// What Deck B's channel has put out lately, one peak per 1/150 s (after its fader), newest at
+    /// `historyCount - 1`: the mixer draws Deck B's lane from it when B plays a clip or the drums (audio → UI)
+    static let historyBins = 1200
+    let historyBinFrames: Int
+    let history: UnsafeMutablePointer<Float>
+    private(set) var historyCount = 0
+    private var historyPeak: Float = 0
+    private var historyFill = 0
 
     // MARK: Audio-thread internal state
     private var seenGrab = 0
+    // The record noise while waiting (see `warmUpSounds`)
+    private var crackleGain: Float = 0
+    private var wasWaiting = false
+    private var noiseState: UInt32 = 0x9E37_79B9
+    private var popEnv: Float = 0, popAmp: Float = 0, popTone: Float = 0
+    private var hiss: Float = 0, rumble: Float = 0, rumble2: Float = 0
+    private var dropAt = -1                // Frames since the needle went down (-1: no drop sounding)
+    private var dropPhase: Float = 0
+    private var lastPad = 0
+    private var drumReturnSlot = 0
+    private var wasDrumMode = false
+    private var drumClock: Double = 0
+    private var seenLoop = 0, seenLoopClear = 0
+    private var loopSkip = -1          // A step just recorded ahead of its time this pass: not played again
+    private var inMix = false
+    private var mixPending = false
+    /// MIX: seconds still to be heard before the full delay is there (0 = there)
+    private(set) var mixBuilding: Double = 0
+    private var seenEnds = (0, 0)
+    private var mixWaiting = false
     private var silentFrames = 0
     private var gA: Float = 1
     private var gB: Float = 1
@@ -594,19 +785,32 @@ final class ScratchEngine {
         echoL = alloc(echoCap); echoR = alloc(echoCap)
         kGain = Float(1 - exp(-1 / (0.003 * sampleRate)))
         kCut = Float(1 - exp(-1 / (0.001 * sampleRate)))
+        gapEnd = .allocate(capacity: Self.gapSlots); gapEnd.initialize(repeating: 0, count: Self.gapSlots)
+        gapLength = .allocate(capacity: Self.gapSlots); gapLength.initialize(repeating: 0, count: Self.gapSlots)
         drumCap = Int(sampleRate * 0.7)
         drums = alloc(drumCap * Self.drumCount)
         drumMix = alloc(Self.maxBlock)
+        drumMixB = alloc(Self.maxBlock)
+        voiceOnB = .allocate(capacity: Self.drumVoices); voiceOnB.initialize(repeating: false, count: Self.drumVoices)
+        historyBinFrames = max(1, Int(sampleRate / 150))
+        history = alloc(Self.historyBins)
         drumLength = .allocate(capacity: Self.drumCount); drumLength.initialize(repeating: 0, count: Self.drumCount)
         voiceDrum = .allocate(capacity: Self.drumVoices); voiceDrum.initialize(repeating: -1, count: Self.drumVoices)
         voicePos = .allocate(capacity: Self.drumVoices); voicePos.initialize(repeating: 0, count: Self.drumVoices)
+        voiceDelay = .allocate(capacity: Self.drumVoices); voiceDelay.initialize(repeating: 0, count: Self.drumVoices)
+        voiceRate = .allocate(capacity: Self.drumVoices); voiceRate.initialize(repeating: 1, count: Self.drumVoices)
+        padHits = .allocate(capacity: Deck.cueCount); padHits.initialize(repeating: 0, count: Deck.cueCount)
+        loopPattern = .allocate(capacity: 16); loopPattern.initialize(repeating: 0, count: 16)
+        voiceGain = .allocate(capacity: Self.drumVoices); voiceGain.initialize(repeating: 1, count: Self.drumVoices)
         b.loadBuiltInSample()
         synthesizeDrums()
     }
 
     deinit {
-        for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR, drums, drumMix] { p.deallocate() }
-        drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate()
+        for p in [inL, inR, aL, aR, bL, bR, outL, outR, echoL, echoR, drums, drumMix, drumMixB, history] { p.deallocate() }
+        drumLength.deallocate(); voiceDrum.deallocate(); voicePos.deallocate(); voiceGain.deallocate(); voiceOnB.deallocate()
+        voiceDelay.deallocate(); voiceRate.deallocate(); padHits.deallocate(); loopPattern.deallocate()
+        gapEnd.deallocate(); gapLength.deallocate()
     }
 
     // MARK: IOProc entry point (real-time thread: no allocation, no locks)
@@ -625,6 +829,21 @@ final class ScratchEngine {
         }
         process(n)
         writeOutput(output, frames: n)
+    }
+
+    /// A copy of part of what Deck A has heard (absolute frames), in mono, for analysis off the audio thread.
+    /// Frames that have left the buffer, or haven't arrived yet, read as silence. The audio thread may be writing
+    /// meanwhile; a frame read as it is overwritten only matters to the analysis, never to what you hear.
+    func heardMono(from start: Int64, count: Int) -> [Float] {
+        let d = a, span = Int64(d.capacity), written = d.writeIndex
+        var out = [Float](repeating: 0, count: max(0, count))
+        for i in 0..<out.count {
+            let f = start + Int64(i)
+            guard f >= 0, f >= written - span, f < written else { continue }
+            let j = Int(((f % span) + span) % span)
+            out[i] = 0.5 * (d.bufL[j] + d.bufR[j])
+        }
+        return out
     }
 
     /// Offline entry point for the self-test and previews: mono in, stereo out, at most `maxBlock` frames.
@@ -688,32 +907,220 @@ final class ScratchEngine {
     }
 
     /// Start a drum on a free voice, or on the one that is furthest along if all are busy
-    private func hit(drum: Int) {
-        var voice = 0, furthest = -1
+    /// `offset`: how many frames into the coming block it starts, for hits placed on the sample
+    /// `onB`: a pad hit, played through Deck B's channel (its fader, EQ, filter and the crossfader)
+    private func hit(drum: Int, offset: Int = 0, gain: Float = 1, onB: Bool = false) {
+        var voice = 0, furthest = -Double.infinity
         for v in 0..<Self.drumVoices {
             if voiceDrum[v] < 0 { voice = v; break }
-            if voicePos[v] > furthest { furthest = voicePos[v]; voice = v }
+            let along = voicePos[v] - Double(voiceDelay[v])
+            if along > furthest { furthest = along; voice = v }
         }
         voiceDrum[voice] = drum
         voicePos[voice] = 0
+        voiceDelay[voice] = max(0, offset)
+        voiceGain[voice] = gain
+        voiceOnB[voice] = onB
+        voiceRate[voice] = onB ? Double(exp2f(max(-12, min(12, drumTune)) / 12)) : 1
+        if onB { padHits[drum] += 1 }
     }
 
-    /// Sum the sounding drums into `drumMix`. Returns false when there are none.
-    private func renderDrums(_ n: Int) -> Bool {
-        var active = 0
+    /// DRUM: the drum just hit goes onto Deck B's platter, standing still at its start, so it can be scratched
+    private func holdOnPlatter(_ drum: Int) {
+        let n = min(drumLength[drum], b.capacity)
+        guard n > 16 else { return }
+        let src = drums + drum * drumCap
+        let size = MemoryLayout<Float>.size
+        memcpy(b.slotL(Deck.drumSlot), src, n * size)
+        memcpy(b.slotR(Deck.drumSlot), src, n * size)
+        b.slotLength[Deck.drumSlot] = n
+        if b.loadedSlot != Deck.drumSlot { drumReturnSlot = b.loadedSlot }
+        b.show(slot: Deck.drumSlot)
+        b.velocity = 0
+        b.halted = true
+    }
+
+    /// The warm-up beat's 16th note `step` (0 = the step Deck A starts on; negative before it), of a groove that
+    /// began at step `first`: hi-hats, then the kick joins, then claps, and a snare roll in the last bar
+    private func grooveStep(_ step: Int, first: Int, offset: Int) {
+        let inBar = ((step % 16) + 16) % 16
+        let level = max(0, grooveLevel)
+        if step >= 0 {
+            // Under the song, fading out over two bars: the kick goes within the first, the hats last
+            let fade = 1 - Float(step) / Float(Self.grooveTailSteps)
+            if grooveKickTail && inBar % 4 == 0 && step < 16 { hit(drum: 0, offset: offset, gain: 0.7 * level * (1 - Float(step) / 16)) }
+            if inBar % 4 == 2 { hit(drum: 2, offset: offset, gain: 0.5 * level * fade) }
+            return
+        }
+        let progress = Double(step - first) / Double(max(1, -first))   // 0 at the start of the wait, 1 at the drop
+        if step >= -16 {
+            // The last bar: kick on the beats, a snare roll that doubles for the last two beats and swells only a
+            // little, so the song isn't quieter than what led up to it
+            if inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7 * level) }
+            if step >= -8 || inBar % 2 == 0 { hit(drum: 1, offset: offset, gain: Float(0.2 + 0.25 * Double(16 + step) / 16) * level) }
+            return
+        }
+        if inBar % 4 == 2 { hit(drum: 2, offset: offset, gain: 0.5 * level) }                           // Off-beat hats
+        if progress > 0.33 && inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7 * level) }        // Four on the floor
+        if progress > 0.66 && (inBar == 4 || inBar == 12) { hit(drum: 3, offset: offset, gain: 0.55 * level) }   // Claps on 2 and 4
+    }
+    /// The drum machine's clock: Deck A's position while it plays forward at about normal speed, so the beat
+    /// follows the song (and its pitch); otherwise it runs on by itself at the same tempo
+    private func drumMachine(_ n: Int, aStart: Double, aEnd: Double, on: Bool) {
+        let moved = aEnd - aStart
+        let start: Double, end: Double
+        if moved > 0.5 * Double(n) && moved < 2 * Double(n) { start = aStart; end = aEnd } else { start = drumClock; end = drumClock + Double(n) }
+        drumClock = end
+        let beat = drumBeat > 0 ? drumBeat : 0.5 * sampleRate
+        let step = beat / 4
+        let origin = drumOrigin
+        let now = Int(((start - origin) / step).rounded(.down))
+        loopStep = ((now % 16) + 16) % 16
+        guard on else { return }
+        if loopClears != seenLoopClear {
+            seenLoopClear = loopClears
+            for i in 0..<16 { loopPattern[i] = 0 }
+            loopState = 0
+        }
+        if loopRequests != seenLoop {
+            seenLoop = loopRequests
+            if loopState == 0 {
+                var any = false
+                for i in 0..<16 where loopPattern[i] != 0 { any = true }
+                loopState = any ? 3 : 1   // Play what is there, or arm to record
+            } else {
+                loopState = 0
+            }
+        }
+        var s = ((start - origin) / step).rounded(.up)
+        while true {
+            let at = origin + s * step
+            if at >= end { break }
+            let offset = max(0, min(n - 1, Int((at - start) / (end - start) * Double(n))))
+            let k = Int(s), inBar = ((k % 16) + 16) % 16
+            if inBar == 0 {
+                if loopState == 1 { loopState = 2 } else if loopState == 2 { loopState = 3 }   // A bar recorded: it plays on
+                loopSkip = -1
+            }
+            if beatOn {
+                if inBar % 4 == 0 { hit(drum: 0, offset: offset, gain: 0.7, onB: true) }
+                if inBar % 4 == 2 { hit(drum: 2, offset: offset, gain: 0.5, onB: true) }
+                if inBar == 4 || inBar == 12 { hit(drum: 3, offset: offset, gain: 0.55, onB: true) }
+            }
+            if loopState == 3 && inBar != loopSkip {
+                let bits = loopPattern[inBar]
+                for d in 0..<Self.drumCount where bits & (1 << d) != 0 { hit(drum: d, offset: offset, onB: true) }
+            }
+            if rollHeld && k % max(1, rollDivision) == 0 { hit(drum: lastPad, offset: offset, gain: 0.8, onB: true) }
+            s += 1
+        }
+    }
+
+    /// LOOP recording or playing: a pad hit goes into the pattern at the nearest sixteenth
+    private func recordHit(_ drum: Int) {
+        guard loopState >= 2 else { return }
+        let beat = drumBeat > 0 ? drumBeat : 0.5 * sampleRate
+        let x = (drumClock - drumOrigin) / (beat / 4)
+        let nearest = x.rounded()
+        let inBar = ((Int(nearest) % 16) + 16) % 16
+        loopPattern[inBar] |= UInt8(1 << drum)
+        if nearest > x { loopSkip = inBar }   // Heard just now; not again a moment later
+    }
+
+    /// One frame of record noise: pops and clicks at random, a little hiss and rumble, and, just after the
+    /// needle goes down, its thump and a short scrape. Allocation-free.
+    private func recordNoise() -> (Float, Float, Float) {
+        func random() -> Float {   // xorshift32, -1…1
+            noiseState ^= noiseState << 13; noiseState ^= noiseState >> 17; noiseState ^= noiseState << 5
+            return Float(noiseState) / Float(UInt32.max) * 2 - 1
+        }
+        let sr = Float(sampleRate)
+        let white = random()
+        // Pops: about 14 a second, most tiny, a few louder; each a few hundred microseconds of decaying noise
+        if abs(random()) > 1 - 14 / sr {
+            let size = abs(random())
+            popAmp = 0.012 + 0.06 * size * size * size
+            popEnv = 1
+            popTone = random() > 0 ? 1 : -1
+        }
+        var pop: Float = 0
+        if popEnv > 0.001 {
+            pop = popAmp * popEnv * (0.6 * popTone + 0.4 * white)
+            popEnv *= 0.93
+        }
+        // Hiss: noise, low-passed so it is soft rather than bright
+        hiss += 0.25 * (white - hiss)
+        // Rumble: very low noise, the platter turning
+        rumble += 0.002 * (white - rumble)
+        rumble2 += 0.002 * (rumble - rumble2)
+        let x = pop + 0.004 * hiss + 0.25 * rumble2
+        // The needle drop (at full level, before the crackle has faded in): a low thump, and a scrape of noise
+        // that dies away over a quarter second
+        var drop: Float = 0
+        if dropAt >= 0 {
+            let t = Float(dropAt) / sr
+            dropPhase += 2 * .pi * (55 + 40 * expf(-t / 0.02)) / sr
+            drop = 0.22 * sinf(dropPhase) * expf(-t / 0.09)
+            drop += 0.05 * white * expf(-t / 0.06) + (t < 0.25 && abs(white) > 0.996 ? 0.05 * white : 0)
+            dropAt += 1
+            if t > 0.6 { dropAt = -1 }
+        }
+        let side = 0.15 * pop * white   // A little width on the pops
+        return (x + side, x - side, drop)
+    }
+
+    /// Sixteenth notes the warm-up beat carries on for under the song: two bars
+    static let grooveTailSteps = 32
+
+    /// How loud one bar of the full warm-up beat sounds at level 1 (see `Loudness`), `beat` frames to a beat:
+    /// kicks on the beats, off-beat hats, claps on 2 and 4. The drum sounds are made once, at start, so this can
+    /// run anywhere.
+    func grooveBarLoudness(beat: Double) -> Float {
+        func energy(_ d: Int) -> Float {
+            let n = drumLength[d]
+            let x = Array(UnsafeBufferPointer(start: drums + d * drumCap, count: n))
+            let r = Loudness.rms(x, sampleRate: sampleRate)
+            return r * r * Float(n)
+        }
+        let g = Self.drumGain
+        let sum = 4 * (0.7 * g) * (0.7 * g) * energy(0) + 4 * (0.5 * g) * (0.5 * g) * energy(2) + 2 * (0.55 * g) * (0.55 * g) * energy(3)
+        return sqrt(sum / Float(max(1, 4 * beat)))
+    }
+
+    /// Sum the sounding drums into `drumMix` (the warm-up beat) and `drumMixB` (the pads). Returns whether
+    /// each has any.
+    private func renderDrums(_ n: Int) -> (master: Bool, b: Bool) {
+        var active = 0, master = false, onB = false
         for v in 0..<Self.drumVoices where voiceDrum[v] >= 0 {
-            if active == 0 { memset(drumMix, 0, n * MemoryLayout<Float>.size) }
+            let toB = voiceOnB[v]
+            if toB && !onB { memset(drumMixB, 0, n * MemoryLayout<Float>.size); onB = true }
+            if !toB && !master { memset(drumMix, 0, n * MemoryLayout<Float>.size); master = true }
+            let bus = toB ? drumMixB : drumMix
             active += 1
             let d = voiceDrum[v]
             let src = drums + d * drumCap
-            let pos = voicePos[v]
-            let count = min(n, drumLength[d] - pos)
-            for i in 0..<max(0, count) { drumMix[i] += src[pos + i] * Self.drumGain }
-            voicePos[v] = pos + n
-            if pos + n >= drumLength[d] { voiceDrum[v] = -1 }
+            let last = Double(drumLength[d] - 1)
+            let g = Self.drumGain * voiceGain[v]
+            let rate = voiceRate[v]
+            var pos = voicePos[v]
+            var i = min(n, voiceDelay[v])
+            voiceDelay[v] -= i
+            if rate == 1 {
+                let p = Int(pos), end = min(n, i + drumLength[d] - p)
+                if i < end { for j in i..<end { bus[j] += src[p + j - i] * g } }
+                pos += Double(max(0, n - i))
+            } else {
+                while i < n && pos < last {
+                    let k = Int(pos), t = Float(pos - Double(k))
+                    bus[i] += (src[k] + (src[k + 1] - src[k]) * t) * g
+                    pos += rate; i += 1
+                }
+            }
+            voicePos[v] = pos
+            if voiceDelay[v] == 0 && pos >= last { voiceDrum[v] = -1 }
         }
         activeDrums = active
-        return active > 0
+        return (master, onB)
     }
 
     /// Four drum-machine sounds made from sines, square waves and noise: kick, snare, closed hi-hat, clap.
@@ -830,7 +1237,7 @@ final class ScratchEngine {
 
     private func process(_ n: Int) {
         // 1. Write Deck A's ring buffer, unless the app is silent. A paused player sends digital silence; leaving it
-        //    out keeps the last 60 seconds of music in the buffer (and the hot cues alive) for as long as it is paused.
+        //    out keeps the last minutes of music in the buffer (and the hot cues alive) for as long as it is paused.
         var inPeak: Float = 0
         for i in 0..<n { inPeak = max(inPeak, max(abs(inL[i]), abs(inR[i]))) }
         let silent = inPeak < 1e-6
@@ -851,6 +1258,11 @@ final class ScratchEngine {
             silentFrames = min(silentFrames + n, Int.max / 2)
         } else {
             let resuming = silentFrames > 0
+            if resuming && a.writeIndex > 0 {
+                gapEnd[gapCount % Self.gapSlots] = a.writeIndex
+                gapLength[gapCount % Self.gapSlots] = silentFrames
+                gapCount += 1
+            }
             silentFrames = 0
             var w = Int(a.writeIndex % Int64(cap))
             for i in 0..<n {
@@ -866,8 +1278,80 @@ final class ScratchEngine {
         a.sourcePaused = silentFrames >= Int(0.2 * sampleRate)
         let written = silent ? 0 : n
 
-        // 2. Deck B's pads and Grab
-        for c in 0..<Deck.slotCount {
+        // 2. MIX on or off. On: Deck A drops back `mixLagSeconds` (or as far as the buffer goes) and Deck B
+        //    starts reading the same buffer. Off: Deck B goes back to its clips; Deck A stays where it is.
+        if mixMode != inMix {
+            inMix = mixMode
+            if inMix {
+                mixPending = true
+                b.enterRing(of: a, at: Double(a.writeIndex) - 8)
+            } else {
+                mixPending = false
+                mixWaiting = false
+                mixBuilding = 0
+                b.leaveRing()
+            }
+        }
+        // With enough heard, Deck A drops back by the whole delay. With less, it waits, stopped, at the oldest
+        // audio there is, and starts by itself once the delay has built up behind it. PLAY or LIVE before
+        // then starts it at once, with whatever delay there is so far.
+        if inMix && mixPending {
+            let want = mixLagSeconds * sampleRate
+            let held = Double(min(a.writeIndex, Int64(a.capacity))) - 16
+            // Waiting, the delay is how far Deck A's spot (moved onto a beat, perhaps) is behind the player
+            let behind = mixWaiting ? Double(a.writeIndex) - a.playhead : held
+            if mixWaiting && !a.halted {
+                mixPending = false; mixWaiting = false; mixBuilding = 0      // Started by hand
+            } else if behind >= want {
+                if mixWaiting {
+                    // Start on the very frame the delay is reached (within this block), so a warm-up beat
+                    // timed to it drops straight into the song
+                    let blockStart = Double(a.writeIndex - Int64(written))
+                    let reached = a.playhead + want
+                    a.playhead -= max(0, reached - blockStart)
+                    a.velocity = 1
+                    a.halted = false
+                    grooveTailing = grooveOn && grooveBeat > 0
+                } else {
+                    let target = Double(a.writeIndex) - want
+                    let current = a.following ? Double(a.writeIndex) : a.playhead
+                    if target < current { a.jump(to: target) }
+                }
+                mixPending = false; mixWaiting = false; mixBuilding = 0
+            } else {
+                if !mixWaiting {
+                    mixWaiting = true
+                    a.jump(to: Double(a.writeIndex) - max(0, held))
+                    a.velocity = 0
+                    a.halted = true
+                }
+                mixBuilding = (want - behind) / sampleRate
+            }
+        }
+        // The warm-up beat: each 16th note that falls in this block, placed on its frame
+        // (and its two-bar tail under the song, which stops if the song is stopped, sent live or MIX is left)
+        if grooveTailing && !(inMix && grooveOn && a.motorRunning && !a.following) { grooveTailing = false }
+        if inMix && (mixWaiting || grooveTailing) && grooveOn && grooveBeat > 0 && written > 0 {
+            let step = grooveBeat / 4
+            let blockStart = Double(a.writeIndex - Int64(written))
+            let first = Int(((grooveFrom - grooveDrop) / step).rounded(.up))
+            let last = grooveTailing ? Self.grooveTailSteps : 0
+            var s = Int(((blockStart - grooveDrop) / step).rounded(.up))
+            while true {
+                let at = grooveDrop + Double(s) * step
+                if at >= blockStart + Double(written) { break }
+                if s >= last { if grooveTailing { grooveTailing = false }; break }
+                if s >= first { grooveStep(s, first: first, offset: Int(at - blockStart)) }
+                s += 1
+            }
+        }
+        if inMix {
+            b.writeIndex = a.writeIndex
+            b.sourcePaused = a.sourcePaused
+        }
+
+        // 3. Deck B's pads and Grab (in MIX its pads are hot cues, handled by the deck, and Grab does nothing)
+        for c in 0..<(inMix ? 0 : Deck.slotCount) {
             let slot = c + 1
             if b.cueClear[c] != b.seenClear[c] {
                 b.seenClear[c] = b.cueClear[c]
@@ -879,13 +1363,19 @@ final class ScratchEngine {
             if b.cueTrigger[c] != b.seenTrigger[c] {
                 b.seenTrigger[c] = b.cueTrigger[c]
                 if drumMode {
-                    hit(drum: c)
+                    hit(drum: c, onB: true)
+                    lastPad = c
+                    recordHit(c)
+                    if !b.touching && !b.spinning { holdOnPlatter(c) }
                 } else if b.slotLength[slot] >= 16 {
                     b.request(slot: slot)
                 } else {
                     grab(into: slot)
                 }
             }
+        }
+        if grabRequests != seenGrab && inMix {
+            seenGrab = grabRequests
         }
         if grabRequests != seenGrab {
             seenGrab = grabRequests
@@ -895,11 +1385,40 @@ final class ScratchEngine {
             grab(into: target)
         }
 
-        // 3. Decks
-        a.render(frames: n, written: written, inL: inL, inR: inR, outL: aL, outR: aR)
-        b.render(frames: n, written: 0, inL: inL, inR: inR, outL: bL, outR: bR)
+        // DRUM off: Deck B gets back the clip it had, and the loop stops (its pattern is kept)
+        let drumsHere = drumMode && !inMix
+        if wasDrumMode && !drumsHere && b.loadedSlot == Deck.drumSlot { b.request(slot: drumReturnSlot) }
+        if !drumsHere { loopState = 0 }
+        wasDrumMode = drumsHere
 
-        // 4. Crossfader target gains
+        // 4. Decks (the drum pads go through Deck B's channel, on Deck A's beat)
+        let aStart = a.following ? Double(a.writeIndex - Int64(written)) : a.playhead
+        a.render(frames: n, written: written, inL: inL, inR: inR, outL: aL, outR: aR)
+        let aEnd = a.following ? Double(a.writeIndex) : a.playhead
+        drumMachine(n, aStart: aStart, aEnd: aEnd, on: drumsHere)
+        let drumsOn = renderDrums(n)
+        if a.songEnds != seenEnds.0 {
+            seenEnds.0 = a.songEnds
+            if inMix && b.handoff && !b.motorRunning { b.takeOver() }   // B starts in this very block
+        }
+        b.render(frames: n, written: inMix ? written : 0, inL: inL, inR: inR, outL: bL, outR: bR,
+                 extra: drumsOn.b ? drumMixB : nil)
+        let bGain = max(0, b.gain)
+        for i in 0..<n {
+            historyPeak = max(historyPeak, max(abs(bL[i]), abs(bR[i])) * bGain)
+            historyFill += 1
+            if historyFill == historyBinFrames {
+                history[historyCount % Self.historyBins] = historyPeak
+                historyCount += 1
+                historyPeak = 0; historyFill = 0
+            }
+        }
+        if b.songEnds != seenEnds.1 {
+            seenEnds.1 = b.songEnds
+            if inMix && a.handoff && !a.motorRunning { a.takeOver() }   // A starts with the next block
+        }
+
+        // 5. Crossfader target gains
         let override = crossfaderOverride
         if override != lastOverride {
             lastOverride = override
@@ -926,15 +1445,31 @@ final class ScratchEngine {
         let wet = max(0, min(1, echoMix))
         let master = masterGain
         var pk: Float = 0
-        let drumsOn = renderDrums(n)
 
-        // 5. Mix, echo, soft clip
+        // The record noise: the needle goes down as the wait begins; crackle until the beat, fainter under it
+        let waitingNow = inMix && mixWaiting && warmUpSounds
+        if waitingNow && !wasWaiting { dropAt = 0; dropPhase = 0 }
+        if !waitingNow { dropAt = -1 }
+        wasWaiting = waitingNow
+        let crackleTarget: Float = waitingNow ? (grooveOn && grooveBeat > 0 ? 0.3 : 1) : 0
+        let crackleOn = crackleGain > 1e-4 || crackleTarget > 0 || dropAt >= 0
+        let kCrackle = Float(1 / (0.6 * sampleRate))   // About 0.6 s to fade in or out
+        let fastOut = !waitingNow && !(inMix && grooveTailing)   // LIVE, PLAY or leaving MIX: gone at once
+
+        // 6. Mix, echo, soft clip
         for i in 0..<n {
             gA += (tA - gA) * k
             gB += (tB - gB) * k
             var l = aL[i] * gA + bL[i] * gB
             var r = aR[i] * gA + bR[i] * gB
-            if drumsOn { l += drumMix[i]; r += drumMix[i] }
+            if drumsOn.master { l += drumMix[i]; r += drumMix[i] }
+            if crackleOn {
+                if fastOut { crackleGain = max(0, crackleGain - 30 * kCrackle) }
+                else if crackleGain < crackleTarget { crackleGain = min(crackleTarget, crackleGain + kCrackle) }
+                else { crackleGain = max(crackleTarget, crackleGain - kCrackle) }
+                let (cl, cr, drop) = recordNoise()
+                l += cl * crackleGain + drop; r += cr * crackleGain + drop
+            }
 
             var rd = echoW - delay
             if rd < 0 { rd += echoCap }

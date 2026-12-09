@@ -14,14 +14,24 @@ struct PlatterView: View {
     private var arc: Double {
         let st = model.status(id)
         guard model.isRunning else { return 0 }
-        if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.buffered, 1)) }
+        // MIX: how far through its song the deck is, when the song's start and end are both known;
+        // otherwise how far behind live it is
+        if model.mixMode {
+            // Waiting for the delay to build: the arc fills up as it does, and Deck A starts when it is full
+            if id == .a, let wait = model.mix.building, !st.motorRunning {
+                return min(1, max(0, 1 - wait / DeckModel.mixLagSeconds))
+            }
+            if let p = model.mix.progress[id.rawValue] { return min(1, max(0, p)) }
+            return st.following ? 1 : max(0, 1 - st.lag / max(model.heldSeconds, 1))
+        }
+        if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.heldSeconds, 1)) }
         return st.length > 0 ? min(1, st.position / st.length) : 0
     }
 
     var body: some View {
         let tint = Skin.tint(id)
         let touching = model.isTouching(id)
-        let artwork = id == .a ? model.artwork : model.sampleArtwork
+        let artwork = model.mixMode ? model.mixArtwork[id.rawValue] : (id == .a ? model.artwork : model.sampleArtwork)
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
             let inset: CGFloat = 8
@@ -44,7 +54,8 @@ struct PlatterView: View {
                 // The part that turns
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { _ in
                     let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)   // 33⅓ rpm: one turn = 1.8 s
-                    RecordFace(id: id, artwork: artwork, diameter: d - inset * 2)
+                    RecordFace(id: id, artwork: artwork, diameter: d - inset * 2,
+                               caption: id == .a ? "LIVE" : (model.mixMode ? "MIX" : "SAMPLE"))
                         .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
                 }
                 .padding(inset)
@@ -89,16 +100,17 @@ struct RecordFace: View {
     let id: DeckID
     let artwork: NSImage?
     let diameter: CGFloat
+    var caption = ""
 
     var body: some View {
         let tint = Skin.tint(id)
         ZStack {
             if let artwork {
-                // The cover fills the record. Deck B's sample wears the cover it was grabbed from, in gray.
+                // The cover fills the record: the song on this deck, or the song Deck B's clip was grabbed from
                 Image(nsImage: artwork).resizable().interpolation(.high).scaledToFill()
                     .frame(width: diameter, height: diameter)
-                    .saturation(id == .a ? 0.95 : 0)
-                    .overlay(Color.black.opacity(id == .a ? 0.12 : 0.35))
+                    .saturation(0.95)
+                    .overlay(Color.black.opacity(0.12))
                     .clipShape(Circle())
                 // The hole in the middle
                 Circle().fill(Color(white: 0.055)).frame(width: diameter * 0.11, height: diameter * 0.11)
@@ -112,7 +124,7 @@ struct RecordFace: View {
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(Skin.offWhite.opacity(0.8))
                     .offset(y: -diameter * 0.10)
-                Text(id == .a ? "LIVE" : "SAMPLE")
+                Text(caption)
                     .font(Skin.caption(5.5)).tracking(0.8)
                     .foregroundStyle(Skin.label)
                     .offset(y: diameter * 0.10)

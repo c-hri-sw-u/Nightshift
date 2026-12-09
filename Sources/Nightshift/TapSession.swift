@@ -20,7 +20,7 @@ final class TapSession {
     let outputUID: String
 
     /// `reusing`: an engine from a previous session to keep (its buffer, hot cues and sample), if the sample rate still matches
-    init(processObjectIDs: [AudioObjectID], bufferSeconds: Double = 60, reusing previous: ScratchEngine? = nil) throws {
+    init(processObjectIDs: [AudioObjectID], bufferSeconds: Double = 240, reusing previous: ScratchEngine? = nil) throws {
         // 1. Create the tap: mix the target processes down to stereo and mute their original output while we read it
         let desc = CATapDescription(stereoMixdownOfProcesses: processObjectIDs)
         desc.uuid = UUID()
@@ -36,7 +36,7 @@ final class TapSession {
         do {
             let outputUID = try CA.defaultOutputDeviceUID()
             output = outputUID
-            let aggregateUID = "local.nightshift.aggregate.\(UUID().uuidString)"
+            let aggregateUID = "com.chriswu.nightshift.aggregate.\(UUID().uuidString)"
             let dict: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Nightshift",
                 kAudioAggregateDeviceUIDKey: aggregateUID,

@@ -170,8 +170,9 @@ final class FaderInputView: NSView {
         if !event.hasPreciseScrollingDeltas { dx *= 8; dy *= 8 }
         // Normalize to the direction the fingers actually moved, regardless of the natural-scrolling setting
         if !event.isDirectionInvertedFromDevice { dx = -dx; dy = -dy }
-        // Fingers right pushes a horizontal fader right; fingers up pushes a vertical one up
-        let points = relative ? dx - dy : (vertical ? -dy : dx)
+        // Fingers right pushes a horizontal fader right (or fingers up, for a mouse wheel or an up-and-down swipe);
+        // fingers up pushes a vertical one up
+        let points = relative ? dx - dy : (vertical ? -dy : (abs(dx) >= abs(dy) ? dx : -dy))
         if points != 0 { onNudge?(points / Double(trackLength)) }
     }
 }
@@ -222,13 +223,17 @@ struct VFader: View {
     let range: ClosedRange<Double>
     var reset: Double
     var tint: Color = Skin.offWhite
+    /// Fill from the default mark rather than from the bottom (a pitch fader)
+    var fromMark = false
+    /// Where a held key has put the fader, if one is held: the cap shows it, the value stays
+    var held: Double?
 
     @Environment(\.isSnapshot) private var isSnapshot
     private let capH: CGFloat = 9
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: false)
-        let f = math.fraction(value)
+        let f = math.fraction(held ?? value)
         let unity = math.fraction(reset)
         VStack(spacing: Grid.labelGap) {
             GeometryReader { geo in
@@ -243,9 +248,10 @@ struct VFader: View {
                     .frame(width: 30)
                     .offset(y: -(capH / 2 + travel * unity))
                     Well(corner: 3).frame(width: 6)
+                    let base = fromMark ? unity : 0
                     Capsule().fill(tint.opacity(0.9))
-                        .frame(width: 2, height: max(0, travel * f))
-                        .offset(y: -capH / 2)
+                        .frame(width: 2, height: max(0, travel * abs(f - base)))
+                        .offset(y: -capH / 2 - travel * min(f, base))
                     FaderCap(vertical: true)
                         .frame(width: 18, height: capH)
                         .offset(y: -travel * f)
@@ -277,21 +283,73 @@ struct Knob: View {
     var size: CGFloat = 17
     /// When set, the label under the knob is a kill key for this band
     var kill: Binding<Bool>?
+    /// Added for display only (a pitch bend while it is held): the pointer shows value + offset, and the part
+    /// between the two is drawn brighter. The value itself doesn't change.
+    var offset: Double = 0
+    /// The centre (the reset value) of a bipolar knob, as on a mixer: `.snap` catches the knob there and holds it
+    /// until it is turned a little further, `.tick` only gives a tick on the trackpad as it passes
+    var centre: Centre?
+
+    enum Centre { case snap, tick }
 
     @Environment(\.isSnapshot) private var isSnapshot
+    /// Turning done while the knob is held at its centre, not yet enough to leave it
+    @State private var pull: Double = 0
+
+    /// How far past the centre a knob is held there (a fraction of its whole turn)
+    private static let hold = 0.06
+
+    private func turn(_ delta: Double, _ math: FaderMath) {
+        let next = math.nudged(value, by: delta)
+        let mode = centre ?? (bipolar && reset == 0 ? Centre.snap : nil)
+        guard let mode, next != value else { value = next; return }
+        let fine = NSEvent.modifierFlags.contains(.shift)
+        let c = reset
+        if mode == .snap && !fine {
+            if value == c {
+                // Held at the centre: it takes a little more turning to come out
+                pull += delta
+                if abs(pull) >= Self.hold {
+                    value = math.nudged(c, by: pull - (pull > 0 ? Self.hold : -Self.hold))
+                    pull = 0
+                }
+                return
+            }
+            // Coming into the centre, or across it: caught there
+            if (value - c) * (next - c) <= 0 || abs(next - c) < (math.range.upperBound - math.range.lowerBound) * 0.01 {
+                value = c
+                pull = 0
+                tick()
+                return
+            }
+        } else if (value - c) * (next - c) <= 0 && value != c {
+            tick()
+        }
+        value = next
+    }
+
+    private func tick() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: false)
-        let f = min(1, max(0, math.fraction(value)))   // 0…1 across 270 degrees
+        let set = min(1, max(0, math.fraction(value)))   // 0…1 across 270 degrees
+        let f = min(1, max(0, math.fraction(value + offset)))
         let origin = bipolar ? 0.5 : 0.0
         VStack(spacing: Grid.labelGap) {
             ZStack {
                 Circle().trim(from: 0, to: 0.75)
                     .stroke(Color.white.opacity(0.09), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(135))
-                Circle().trim(from: min(f, origin) * 0.75, to: max(f, origin) * 0.75)
+                Circle().trim(from: min(set, origin) * 0.75, to: max(set, origin) * 0.75)
                     .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                     .rotationEffect(.degrees(135))
+                if offset != 0 {
+                    Circle().trim(from: min(f, set) * 0.75, to: max(f, set) * 0.75)
+                        .stroke(Skin.offWhite, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .rotationEffect(.degrees(135))
+                }
                 Circle().fill(Skin.key)
                     .overlay(Circle().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.12), .clear],
                                                                   startPoint: .top, endPoint: .bottom), lineWidth: 1))
@@ -301,11 +359,12 @@ struct Knob: View {
                     .frame(width: 1.5, height: size * 0.24)
                     .offset(y: -size * 0.19)
                     .rotationEffect(.degrees(-135 + 270 * f))
+                    .animation(.easeOut(duration: 0.12), value: offset)
                 if !isSnapshot {
                     FaderInput(vertical: true, inset: 0,
                                onSet: { _ in },
-                               onNudge: { value = math.nudged(value, by: $0) },
-                               onReset: { value = reset },
+                               onNudge: { turn($0, math) },
+                               onReset: { value = reset; pull = 0 },
                                relative: true)
                 }
             }
@@ -489,6 +548,64 @@ struct DeckButton: View {
     }
 }
 
+/// LOOP and its length in beats in one key: a press toggles the loop, a drag up or down doubles or halves the length.
+/// While a loop plays, a thin line along the bottom shows where in it the deck is.
+struct LoopKey: View {
+    let beats: Double
+    let active: Bool
+    let enabled: Bool
+    let progress: Double?
+    let tint: Color
+    let onToggle: () -> Void
+    let onChange: (Int) -> Void
+
+    @State private var dragged = 0.0
+    @State private var moved = false
+
+    var body: some View {
+        let size = beats == 0.5 ? "½" : String(Int(beats))
+        HStack(spacing: 2) {
+            Image(systemName: "repeat").font(.system(size: 7, weight: .bold))
+            Text(size).font(Skin.caption(8))
+        }
+            .foregroundStyle(active ? Color.black.opacity(0.85) : Color(white: 0.66))
+            .lineLimit(1).fixedSize()
+            .frame(maxWidth: .infinity)
+            .frame(height: 19)
+            .background(Capsule().fill(active ? tint : Skin.key))
+            .overlay(alignment: .bottom) {
+                if let progress {
+                    GeometryReader { g in
+                        Capsule().fill(Color.black.opacity(0.55))
+                            .frame(width: max(2, (g.size.width - 16) * progress), height: 1.5)
+                            .offset(x: 8, y: g.size.height - 4)
+                    }
+                }
+            }
+            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
+                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+            .opacity(enabled || active ? 1 : 0.4)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { v in
+                        let steps = Int((-v.translation.height / 14).rounded(.towardZero))
+                        if steps != Int(dragged) {
+                            onChange(steps - Int(dragged))
+                            dragged = Double(steps)
+                            moved = true
+                        }
+                    }
+                    .onEnded { _ in
+                        if !moved { onToggle() }
+                        dragged = 0
+                        moved = false
+                    }
+            )
+    }
+}
+
 /// Acts when the button goes down, not when it comes back up: on an instrument, the release is too late
 private struct PressAction: ViewModifier {
     let action: () -> Void
@@ -539,6 +656,8 @@ struct Crossfader: View {
     /// Where a held cut key has thrown the cap, if one is held
     var held: Double?
 
+    @Environment(\.isSnapshot) private var isSnapshot
+
     var body: some View {
         GeometryReader { geo in
             let capW: CGFloat = 18
@@ -552,17 +671,18 @@ struct Crossfader: View {
                     .offset(x: travel * (held ?? value))
             }
             .frame(height: geo.size.height)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { g in
-                        value = min(1, max(0, Double((g.location.x - capW / 2) / travel)))
-                    }
-            )
-            .simultaneousGesture(TapGesture(count: 2).onEnded { value = 0.5 })
+            // Like the other faders: click or drag to set, two-finger scroll to slide, double-click to centre
+            .overlay {
+                if !isSnapshot {
+                    FaderInput(vertical: false, inset: capW / 2,
+                               onSet: { value = $0 },
+                               onNudge: { value = min(1, max(0, value + $0)) },
+                               onReset: { value = 0.5 })
+                }
+            }
         }
-        .frame(height: 26)
-        .help("Crossfader: A on the left, B on the right. Double-click to center.")
+        .frame(height: 22)
+        .help("Crossfader: A on the left, B on the right. Drag, or slide two fingers on the trackpad over it. Double-click or Option-click to centre.")
     }
 }
 
@@ -584,6 +704,79 @@ struct MiniSwitch: View {
         .font(Skin.caption(7)).tracking(0.6)
         .contentShape(Rectangle())
         .onTapGesture { isRight.toggle() }
+    }
+}
+
+/// A compact dropdown in a recessed window: the current choice and a small arrow; a click opens a menu of the choices
+struct ModeMenu: View {
+    let options: [String]
+    @Binding var selection: Int
+    /// Settings shown under the choices with check marks, and the choices each applies to (others grey it out)
+    var toggles: [(title: String, isOn: Binding<Bool>, enabledFor: Set<Int>)] = []
+    /// Plain commands at the bottom of the menu
+    var actions: [(title: String, run: () -> Void)] = []
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(options[selection]).foregroundStyle(Skin.offWhite)
+            Image(systemName: "chevron.down").font(.system(size: 6, weight: .bold)).foregroundStyle(Skin.label)
+        }
+        .font(Skin.caption(7.5)).tracking(0.6)
+        .padding(.horizontal, 7)
+        .frame(height: 17)
+        .background(Well(corner: 5))
+        .contentShape(Rectangle())
+        .onTapGesture {
+            let extra = toggles.map { (title: $0.title, isOn: $0.isOn.wrappedValue, enabled: $0.enabledFor.contains(selection)) }
+            MenuPopper.show(options, selected: selection, toggles: extra, actions: actions.map(\.title)) { picked in
+                if picked < options.count {
+                    selection = picked
+                } else if picked < options.count + toggles.count {
+                    toggles[picked - options.count].isOn.wrappedValue.toggle()
+                } else {
+                    actions[picked - options.count - toggles.count].run()
+                }
+            }
+        }
+    }
+}
+
+/// Pops a plain menu up under the mouse and reports the item picked
+private final class MenuPopper: NSObject {
+    private let pick: (Int) -> Void
+    private init(_ pick: @escaping (Int) -> Void) { self.pick = pick }
+
+    @objc private func chosen(_ item: NSMenuItem) { pick(item.tag) }
+
+    static func show(_ options: [String], selected: Int, toggles: [(title: String, isOn: Bool, enabled: Bool)],
+                     actions: [String] = [], pick: @escaping (Int) -> Void) {
+        let popper = MenuPopper(pick)
+        let menu = NSMenu()
+        for (i, title) in options.enumerated() {
+            let item = NSMenuItem(title: title, action: #selector(chosen(_:)), keyEquivalent: "")
+            item.target = popper
+            item.tag = i
+            item.state = i == selected ? .on : .off
+            menu.addItem(item)
+        }
+        if !toggles.isEmpty { menu.addItem(.separator()) }
+        menu.autoenablesItems = false
+        for (i, toggle) in toggles.enumerated() {
+            let item = NSMenuItem(title: toggle.title, action: toggle.enabled ? #selector(chosen(_:)) : nil, keyEquivalent: "")
+            item.target = popper
+            item.tag = options.count + i
+            item.state = toggle.isOn ? .on : .off
+            item.isEnabled = toggle.enabled
+            menu.addItem(item)
+        }
+        if !actions.isEmpty { menu.addItem(.separator()) }
+        for (i, title) in actions.enumerated() {
+            let item = NSMenuItem(title: title, action: #selector(chosen(_:)), keyEquivalent: "")
+            item.target = popper
+            item.tag = options.count + toggles.count + i
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: menu.item(at: selected), at: NSEvent.mouseLocation, in: nil)   // Blocks until closed
     }
 }
 
