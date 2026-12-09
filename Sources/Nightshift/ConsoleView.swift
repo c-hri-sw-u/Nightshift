@@ -183,16 +183,23 @@ struct DeckUnit: View {
                         .frame(height: 25)
                 }
             }
-            DeckButton(title: "PLAY", led: Skin.green, active: id == .a) {}
-                .help("Start or stop this deck")
-            if id == .a {
-                DeckButton(title: "LIVE", led: Skin.green, active: false) {}
-                    .help("Drop the delay and jump to what the player is playing right now")
-            } else {
-                DeckButton(title: "NEXT", led: tint, active: model.mix.nextReady) {}
-                    .help("Jump to the start of the next song in the buffer")
+            HStack(spacing: 5) {
+                ChipKey(title: "PLAY", active: id == .a, tint: Skin.green) { _ in }
+                    .help("Start or stop this deck")
+                if id == .a {
+                    ChipKey(title: "LIVE", active: false, tint: Skin.green) { _ in }
+                        .help("Drop the delay and jump to what the player is playing right now")
+                } else {
+                    ChipKey(title: "NEXT", active: model.mix.nextReady, tint: tint) { _ in }
+                        .help("Jump to the start of the next song in the buffer")
+                }
             }
-            DeckButton(title: "SLIP", led: tint, active: false) {}
+            DeckButton(title: "BACKSPIN", led: Skin.orange, active: false) {}
+                .help("Spin the record back fast and let it die out (B)")
+            HStack(spacing: 5) {
+                ChipKey(title: "SLIP", active: false, tint: tint) { _ in }
+                ChipKey(title: "REV", active: false, tint: tint) { _ in }
+            }
             // Pitch with bend keys either side: hold one to nudge the deck slower or faster while you line up the beats
             HStack(alignment: .top, spacing: 4) {
                 ChipKey(title: "−", active: false, tint: tint) { _ in }
