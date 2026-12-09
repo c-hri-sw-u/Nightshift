@@ -14,6 +14,8 @@ struct PlatterView: View {
     private var arc: Double {
         let st = model.status(id)
         guard model.isRunning else { return 0 }
+        // MIX (mock-up): Deck A shows how far through its song it is, Deck B waits at the next song's start
+        if model.mixMode { return id == .a ? 0.89 : 0.004 }
         if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.buffered, 1)) }
         return st.length > 0 ? min(1, st.position / st.length) : 0
     }
@@ -44,7 +46,8 @@ struct PlatterView: View {
                 // The part that turns
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { _ in
                     let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)   // 33⅓ rpm: one turn = 1.8 s
-                    RecordFace(id: id, artwork: artwork, diameter: d - inset * 2)
+                    RecordFace(id: id, artwork: artwork, diameter: d - inset * 2,
+                               caption: id == .a ? "LIVE" : (model.mixMode ? "NEXT" : "SAMPLE"))
                         .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
                 }
                 .padding(inset)
@@ -89,6 +92,7 @@ struct RecordFace: View {
     let id: DeckID
     let artwork: NSImage?
     let diameter: CGFloat
+    var caption = ""
 
     var body: some View {
         let tint = Skin.tint(id)
@@ -112,7 +116,7 @@ struct RecordFace: View {
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(Skin.offWhite.opacity(0.8))
                     .offset(y: -diameter * 0.10)
-                Text(id == .a ? "LIVE" : "SAMPLE")
+                Text(caption)
                     .font(Skin.caption(5.5)).tracking(0.8)
                     .foregroundStyle(Skin.label)
                     .offset(y: diameter * 0.10)

@@ -168,6 +168,11 @@ enum Snapshot {
         let live = DeckModel()
         live.loadPreview()
         let idle = DeckModel()
+        let mix = DeckModel()
+        mix.loadPreview()
+        mix.mixMode = true
+        mix.pitchA = 1.6
+        mix.pitchB = -0.8
 
         func state(_ size: CGSize, virtual: Bool, expanded: Bool) -> PanelState {
             let s = PanelState()
@@ -188,6 +193,9 @@ enum Snapshot {
                 .frame(width: rowWidth, height: 44)
             caption("MacBook with a notch — open")
             fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(live))
+                .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
+            caption("MIX mode — layout mock-up")
+            fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(mix))
                 .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
             caption("No notch — idle island, and the island while capturing")
             HStack(spacing: 0) {

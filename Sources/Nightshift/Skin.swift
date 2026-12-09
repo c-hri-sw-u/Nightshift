@@ -222,6 +222,8 @@ struct VFader: View {
     let range: ClosedRange<Double>
     var reset: Double
     var tint: Color = Skin.offWhite
+    /// Fill from the default mark rather than from the bottom (a pitch fader)
+    var fromMark = false
 
     @Environment(\.isSnapshot) private var isSnapshot
     private let capH: CGFloat = 9
@@ -243,9 +245,10 @@ struct VFader: View {
                     .frame(width: 30)
                     .offset(y: -(capH / 2 + travel * unity))
                     Well(corner: 3).frame(width: 6)
+                    let base = fromMark ? unity : 0
                     Capsule().fill(tint.opacity(0.9))
-                        .frame(width: 2, height: max(0, travel * f))
-                        .offset(y: -capH / 2)
+                        .frame(width: 2, height: max(0, travel * abs(f - base)))
+                        .offset(y: -capH / 2 - travel * min(f, base))
                     FaderCap(vertical: true)
                         .frame(width: 18, height: capH)
                         .offset(y: -travel * f)

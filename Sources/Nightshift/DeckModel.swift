@@ -65,6 +65,19 @@ final class DeckModel: ObservableObject {
     @Published private(set) var reverseA = false
     @Published private(set) var reverseB = false
 
+    // MIX mode (layout mock-up: nothing below reaches the engine yet)
+    @Published var mixMode = false
+    @Published var pitchA: Double = 0
+    @Published var pitchB: Double = 0
+    /// What the MIX readouts would show
+    struct MixPreview {
+        var remainingA: Double = 24     // Seconds left of the song you hear on Deck A
+        var delay: Double = 30          // How far behind the player the decks run
+        var nextReady = true            // The next song has arrived in the buffer
+        var toNextStart: Double = 2.0   // Deck B: seconds until the next song's first sound
+    }
+    @Published var mix = MixPreview()
+
     // Sample deck
     @Published var grabSeconds: Double = 2
     @Published var loopB = true { didSet { engine?.b.loop = loopB } }

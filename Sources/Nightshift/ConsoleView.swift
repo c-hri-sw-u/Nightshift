@@ -58,8 +58,11 @@ struct ConsoleView: View {
 
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
+                MiniSwitch(left: "SCRATCH", right: "MIX", isRight: $model.mixMode)
+                    .help("SCRATCH: Deck A plays live, Deck B is a sample deck. MIX: both decks play songs from the buffer, a little behind the player, so you can mix from one song into the next.")
                 if model.isRunning {
-                    Readout(text: String(format: "BUF %.0fs", model.buffered), color: Skin.label)
+                    Readout(text: model.mixMode ? String(format: "DELAY %.0fs", model.mix.delay)
+                                                : String(format: "BUF %.0fs", model.buffered), color: Skin.label)
                     Button("Stop") { model.stop() }
                         .buttonStyle(.plain)
                         .font(Skin.caption(9)).foregroundStyle(Skin.red)
@@ -146,8 +149,82 @@ struct DeckUnit: View {
             VStack(spacing: 6) {
                 PlatterView(id: id)
                     .frame(width: 176, height: 176)
-                readout(st)
+                if model.mixMode { mixReadout } else { readout(st) }
             }
+            if model.mixMode { mixColumn(st, tint: tint) } else { scratchColumn(st, tint: tint) }
+        }
+        .padding(10)
+        .frame(width: Layout.deckWidth, height: Layout.bodyHeight)
+        .background(Plate())
+        .onHover { inside in if inside { model.hoverDeck = id } }
+        .disabled(!model.isRunning)
+    }
+
+    private func title(_ tint: Color) -> some View {
+        HStack(spacing: 4) {
+            LED(color: tint, on: model.isRunning, size: 5)
+            Text(id == .a ? "DECK A" : "DECK B")
+                .font(Skin.caption(8)).tracking(0.2)
+                .foregroundStyle(Skin.offWhite.opacity(0.85))
+                .lineLimit(1).fixedSize()
+            Spacer(minLength: 0)
+        }
+        .frame(height: 11)
+    }
+
+    /// MIX: hot cues on both decks, transport, and a pitch fader along the outer edge like a CDJ
+    private func mixColumn(_ st: DeckStatus, tint: Color) -> some View {
+        VStack(spacing: 5) {
+            title(tint)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
+                ForEach(0..<Deck.cueCount, id: \.self) { i in
+                    CuePad(number: id == .a ? i + 1 : i + 5, lit: id == .a ? st.cues[i] : i == 0,
+                           color: Skin.cueColors[i]) { _ in }
+                        .frame(height: 25)
+                }
+            }
+            HStack(alignment: .top, spacing: 6) {
+                VStack(spacing: 5) {
+                    DeckButton(title: "PLAY", led: Skin.green, active: id == .a) {}
+                        .help("Start or stop this deck")
+                    if id == .a {
+                        DeckButton(title: "LIVE", led: Skin.green, active: false) {}
+                            .help("Drop the delay and jump to what the player is playing right now")
+                    } else {
+                        DeckButton(title: "NEXT", led: tint, active: model.mix.nextReady) {}
+                            .help("Jump to the start of the next song in the buffer")
+                    }
+                    DeckButton(title: "SLIP", led: tint, active: false) {}
+                }
+                VFader(label: "PITCH", value: id == .a ? $model.pitchA : $model.pitchB, range: -8...8, reset: 0, tint: tint, fromMark: true)
+                    .frame(width: 18)
+            }
+            .frame(height: 84)
+            Spacer(minLength: 0)
+        }
+    }
+
+    @ViewBuilder
+    private var mixReadout: some View {
+        let pitch = id == .a ? model.pitchA : model.pitchB
+        HStack(spacing: 6) {
+            if id == .a {
+                Readout(text: String(format: "%d:%02d LEFT", Int(model.mix.remainingA) / 60, Int(model.mix.remainingA) % 60),
+                        color: model.mix.remainingA < 30 ? Skin.orange : Skin.offWhite)
+                    .help("Time left of the song you are hearing on this deck")
+            } else {
+                Readout(text: model.mix.nextReady ? String(format: "NEXT −%.1f s", model.mix.toNextStart) : "WAITING",
+                        color: model.mix.nextReady ? Skin.green : Skin.label)
+                    .help("The next song is in the buffer; this is how long until its first sound")
+            }
+            Spacer(minLength: 0)
+            Readout(text: String(format: "%+.1f%%", pitch), color: pitch == 0 ? Skin.label : Skin.offWhite)
+        }
+        .frame(width: 176)
+    }
+
+    /// SCRATCH: the column as it has been
+    private func scratchColumn(_ st: DeckStatus, tint: Color) -> some View {
             VStack(spacing: 5) {
                 HStack(spacing: 4) {
                     LED(color: tint, on: model.isRunning, size: 5)
@@ -201,12 +278,6 @@ struct DeckUnit: View {
                 }
                 Spacer(minLength: 0)
             }
-        }
-        .padding(10)
-        .frame(width: Layout.deckWidth, height: Layout.bodyHeight)
-        .background(Plate())
-        .onHover { inside in if inside { model.hoverDeck = id } }
-        .disabled(!model.isRunning)
     }
 
     @ViewBuilder
