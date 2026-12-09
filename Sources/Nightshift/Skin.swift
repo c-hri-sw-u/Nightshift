@@ -679,7 +679,7 @@ struct Crossfader: View {
                 }
             }
         }
-        .frame(height: 26)
+        .frame(height: 22)
         .help("Crossfader: A on the left, B on the right. Drag, or slide two fingers on the trackpad over it. Double-click or Option-click to centre.")
     }
 }

@@ -466,7 +466,7 @@ struct MixerView: View {
     private let channelHeight: CGFloat = 110
 
     var body: some View {
-        VStack(spacing: Grid.row) {
+        VStack(spacing: 4) {
             HStack(alignment: .top, spacing: Grid.column) {
                 eq(low: $model.eqLowA, mid: $model.eqMidA, high: $model.eqHighA, kill: $model.killA, tint: Skin.orange)
                 VFader(label: "VOL", value: $model.gainA, range: 0...1.5, reset: 1, tint: Skin.orange)
@@ -504,6 +504,9 @@ struct MixerView: View {
                     .frame(width: knobColumn)
             }
 
+            WaveformView()
+                .frame(height: 26)
+
             HStack(spacing: Grid.column) {
                 Text("A").font(Skin.caption(9)).foregroundStyle(Skin.orange).frame(width: 8)
                 Crossfader(value: $model.crossfader, held: model.crossfaderOverride)
@@ -529,5 +532,92 @@ struct MixerView: View {
             Knob(label: "LOW", value: low, tint: tint, kill: kill[0])
         }
         .frame(width: knobColumn)
+    }
+}
+
+/// Both decks' waveforms, A above B, scrolling past a fixed playhead in the middle: a few seconds either side,
+/// with what is still to come on the right (the delay means the buffer already holds it). Time runs at each
+/// deck's pitch, so two decks at the same tempo scroll alike and their beat ticks line up.
+struct WaveformView: View {
+    @EnvironmentObject var model: DeckModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Seconds shown across the whole width
+    private let span = 6.0
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { _ in
+            Canvas { ctx, size in
+                let laneH = (size.height - 3) / 2
+                for (i, id) in [DeckID.a, .b].enumerated() {
+                    let rect = CGRect(x: 0, y: CGFloat(i) * (laneH + 3), width: size.width, height: laneH)
+                    lane(ctx, rect, id)
+                }
+                // The playhead
+                ctx.fill(Path(CGRect(x: size.width / 2 - 0.5, y: 0, width: 1, height: size.height)), with: .color(Skin.offWhite.opacity(0.9)))
+            }
+        }
+        .background(Well(corner: 5))
+        .help("Deck A's waveform above Deck B's, the playhead in the middle, what is coming on the right. Ticks are beats.")
+    }
+
+    private func lane(_ ctx: GraphicsContext, _ rect: CGRect, _ id: DeckID) {
+        let tint = Skin.tint(id)
+        let mid = rect.midY
+        guard let lane = model.waveLane(id), lane.hasSong else {
+            ctx.fill(Path(CGRect(x: rect.minX + 4, y: mid - 0.25, width: rect.width - 8, height: 0.5)), with: .color(Skin.label.opacity(0.4)))
+            return
+        }
+        let peaks = model.wavePeaks
+        guard !peaks.isEmpty else { return }
+        let sr = model.sampleRate
+        let bin = Double(model.waveBinFrames)
+        let pxPerSec = Double(rect.width) / span
+        let framesPerPx = sr * lane.speed / pxPerSec
+        let centre = Double(rect.midX)
+        func frame(atX x: Double) -> Double { lane.position + (x - centre) * framesPerPx }
+        func x(ofFrame f: Double) -> Double { centre + (f - lane.position) / framesPerPx }
+
+        // The loop, shaded
+        if let loop = lane.loop {
+            let x0 = x(ofFrame: loop.start), x1 = x(ofFrame: loop.start + loop.length)
+            ctx.fill(Path(CGRect(x: x0, y: Double(rect.minY), width: x1 - x0, height: Double(rect.height)).intersection(rect)),
+                     with: .color(tint.opacity(0.16)))
+        }
+        // Peaks, one line per point: dimmer where the deck has been
+        var played = Path(), coming = Path()
+        let half = Double(rect.height) / 2 - 1
+        var px = Double(rect.minX) + 1
+        while px < Double(rect.maxX) - 1 {
+            let f0 = frame(atX: px), f1 = frame(atX: px + 1)
+            if f1 > lane.oldest && f0 < lane.newest {
+                var b0 = Int(max(f0, lane.oldest) / bin), b1 = Int(min(f1, lane.newest) / bin)
+                if b1 < b0 { swap(&b0, &b1) }
+                var peak: Float = 0
+                var b = b0
+                while b <= b1 { peak = max(peak, peaks[b % peaks.count]); b += 1 }
+                let h = min(half, Double(peak) * half * 1.15)
+                if h > 0.3 {
+                    let r = CGRect(x: px, y: Double(mid) - h, width: 0.8, height: h * 2)
+                    if px < centre { played.addRect(r) } else { coming.addRect(r) }
+                }
+            }
+            px += 1
+        }
+        ctx.fill(played, with: .color(tint.opacity(0.4)))
+        ctx.fill(coming, with: .color(tint))
+        // Beat ticks along the top and bottom edges
+        if let grid = lane.grid, grid.period > 0 {
+            var ticks = Path()
+            let first = ((frame(atX: Double(rect.minX)) - grid.origin) / grid.period).rounded(.up)
+            var k = first
+            while true {
+                let bx = x(ofFrame: grid.origin + k * grid.period)
+                if bx > Double(rect.maxX) { break }
+                ticks.addRect(CGRect(x: bx - 0.4, y: Double(rect.minY), width: 0.8, height: 3))
+                ticks.addRect(CGRect(x: bx - 0.4, y: Double(rect.maxY) - 3, width: 0.8, height: 3))
+                k += 1
+            }
+            ctx.fill(ticks, with: .color(Skin.offWhite.opacity(0.55)))
+        }
     }
 }

@@ -1,3 +1,4 @@
+import Accelerate
 import AppKit
 import Combine
 import CoreAudio
@@ -322,6 +323,8 @@ final class DeckModel: ObservableObject {
         e.a.pitch = mixMode ? pitchA / 100 : 0
         e.b.pitch = mixMode ? pitchB / 100 : 0
         resetMix(e)
+        waveDone = 0
+        wavePeaks = []
         e.a.slip = slipA
         e.b.slip = slipB
         push(killA, to: e.a)
@@ -381,6 +384,7 @@ final class DeckModel: ObservableObject {
 
     private func poll() {
         guard let e = engine else { return }
+        updateWave(e)
         // Once a second: if the captured app has quit, there is nothing left to capture
         pollCount += 1
         if pollCount % 20 == 0, activePID > 0, activeSourceID != "preview",
@@ -488,6 +492,59 @@ final class DeckModel: ObservableObject {
 
     /// Frames the record has turned through, for drawing the rotation
     func rotationFrames(_ id: DeckID) -> Double { deck(id)?.rotationFrames ?? 0 }
+
+    // MARK: Waveforms
+    /// The loudness of everything in Deck A's buffer, one peak per 1/150 s, kept up to date off the audio thread
+    /// as audio arrives; the mixer draws both decks' waveforms from it
+    static let waveBinsPerSecond = 150.0
+    private(set) var wavePeaks: [Float] = []
+    private(set) var waveBinFrames = 320
+    private var waveDone: Int64 = 0
+
+    private func updateWave(_ e: ScratchEngine) {
+        let binFrames = max(1, Int(e.sampleRate / Self.waveBinsPerSecond))
+        let bins = e.a.capacity / binFrames
+        if wavePeaks.count != bins || waveBinFrames != binFrames {
+            wavePeaks = [Float](repeating: 0, count: bins)
+            waveBinFrames = binFrames
+            waveDone = 0
+        }
+        let written = e.a.writeIndex
+        var from = max(waveDone, written - Int64(bins * binFrames) + Int64(binFrames))
+        from -= from % Int64(binFrames)
+        let whole = (written - from) / Int64(binFrames)
+        guard whole > 0 else { return }
+        let audio = e.heardMono(from: from, count: Int(whole) * binFrames)
+        audio.withUnsafeBufferPointer { p in
+            for b in 0..<Int(whole) {
+                var peak: Float = 0
+                vDSP_maxmgv(p.baseAddress! + b * binFrames, 1, &peak, vDSP_Length(binFrames))
+                wavePeaks[Int((from / Int64(binFrames) + Int64(b)) % Int64(bins))] = peak
+            }
+        }
+        waveDone = from + whole * Int64(binFrames)
+    }
+
+    /// What the mixer needs to draw one deck's waveform right now
+    struct WaveLane {
+        var position: Double         // Buffer frame under the playhead
+        var speed: Double            // Frames per frame of time: 1 + pitch (so tempo-matched decks scroll alike)
+        var oldest: Double, newest: Double
+        var hasSong: Bool
+        var grid: (origin: Double, period: Double)?
+        var loop: (start: Double, length: Double)?
+    }
+
+    func waveLane(_ id: DeckID) -> WaveLane? {
+        guard let e = engine, let d = deck(id), d.readsRing || id == .a else { return nil }
+        let k = id.rawValue
+        let pitch = mixMode ? (k == 0 ? pitchA : pitchB) + bendPercent[k] : 0
+        let written = Double(e.a.writeIndex)
+        return WaveLane(position: position(d), speed: 1 + pitch / 100,
+                        oldest: max(0, written - Double(e.a.capacity) + Double(waveBinFrames)), newest: written,
+                        hasSong: !mixMode || hasSong[k], grid: beatGrid(k),
+                        loop: d.loopOn ? (d.loopStart, d.loopLength) : nil)
+    }
     var sampleRate: Double { engine?.sampleRate ?? 48_000 }
 
     // MARK: Gestures
@@ -1097,9 +1154,20 @@ final class DeckModel: ObservableObject {
         var input = [Float](repeating: 0, count: n)
         var outL = [Float](repeating: 0, count: n), outR = outL
         var phase = 0.0
+        // The MIX preview plays two made-up drum loops, so its waveforms and tempos look like music
+        let drums = mix ? SelfTest.drumLoop(bpm: 124, seconds: 6, sampleRate: 48_000) + SelfTest.drumLoop(bpm: 126, seconds: 4, sampleRate: 48_000, firstBeat: 0.05) : []
+        var drumAt = 0
         func run(blocks: Int, silent: Bool = false) {
             for _ in 0..<blocks {
-                for i in 0..<n { input[i] = silent ? 0 : Float(sin(phase) * 0.5); phase += 2 * .pi * 220 / 48_000 }
+                for i in 0..<n {
+                    if !drums.isEmpty && !silent {
+                        input[i] = drums[drumAt % drums.count]
+                        drumAt += 1
+                        if drumAt == 470 * 512 { drumAt = 6 * 48_000 }   // The second song starts after the gap
+                    } else {
+                        input[i] = silent ? 0 : Float(sin(phase) * 0.5); phase += 2 * .pi * 220 / 48_000
+                    }
+                }
                 e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
             }
         }
