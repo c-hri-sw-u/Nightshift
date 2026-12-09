@@ -553,10 +553,9 @@ struct WaveformView: View {
                     lane(ctx, rect, id)
                 }
                 // The playhead
-                ctx.fill(Path(CGRect(x: size.width / 2 - 0.5, y: 0, width: 1, height: size.height)), with: .color(Skin.offWhite.opacity(0.9)))
+                ctx.fill(Path(CGRect(x: size.width / 2 - 0.5, y: 0, width: 1, height: size.height)), with: .color(Skin.offWhite.opacity(0.55)))
             }
         }
-        .background(Well(corner: 5))
         .help("Deck A's waveform above Deck B's, the playhead in the middle, what is coming on the right. Ticks are beats.")
     }
 
@@ -567,6 +566,8 @@ struct WaveformView: View {
             ctx.fill(Path(CGRect(x: rect.minX + 4, y: mid - 0.25, width: rect.width - 8, height: 0.5)), with: .color(Skin.label.opacity(0.4)))
             return
         }
+        // A faint centre line, so the lane reads as a lane without a box around it
+        ctx.fill(Path(CGRect(x: rect.minX, y: mid - 0.25, width: rect.width, height: 0.5)), with: .color(tint.opacity(0.18)))
         let peaks = model.wavePeaks
         guard !peaks.isEmpty else { return }
         let sr = model.sampleRate
@@ -581,30 +582,30 @@ struct WaveformView: View {
         if let loop = lane.loop {
             let x0 = x(ofFrame: loop.start), x1 = x(ofFrame: loop.start + loop.length)
             ctx.fill(Path(CGRect(x: x0, y: Double(rect.minY), width: x1 - x0, height: Double(rect.height)).intersection(rect)),
-                     with: .color(tint.opacity(0.16)))
+                     with: .color(tint.opacity(0.1)))
         }
         // Peaks, one line per point: dimmer where the deck has been
         var played = Path(), coming = Path()
         let half = Double(rect.height) / 2 - 1
         var px = Double(rect.minX) + 1
         while px < Double(rect.maxX) - 1 {
-            let f0 = frame(atX: px), f1 = frame(atX: px + 1)
+            let f0 = frame(atX: px), f1 = frame(atX: px + 1.5)
             if f1 > lane.oldest && f0 < lane.newest {
                 var b0 = Int(max(f0, lane.oldest) / bin), b1 = Int(min(f1, lane.newest) / bin)
                 if b1 < b0 { swap(&b0, &b1) }
                 var peak: Float = 0
                 var b = b0
                 while b <= b1 { peak = max(peak, peaks[b % peaks.count]); b += 1 }
-                let h = min(half, Double(peak) * half * 1.15)
+                let h = min(half, Double(peak) * half * 0.9)
                 if h > 0.3 {
-                    let r = CGRect(x: px, y: Double(mid) - h, width: 0.8, height: h * 2)
+                    let r = CGRect(x: px, y: Double(mid) - h, width: 0.6, height: h * 2)
                     if px < centre { played.addRect(r) } else { coming.addRect(r) }
                 }
             }
-            px += 1
+            px += 1.5
         }
-        ctx.fill(played, with: .color(tint.opacity(0.4)))
-        ctx.fill(coming, with: .color(tint))
+        ctx.fill(played, with: .color(tint.opacity(0.22)))
+        ctx.fill(coming, with: .color(tint.opacity(0.6)))
         // Beat ticks along the top and bottom edges
         if let grid = lane.grid, grid.period > 0 {
             var ticks = Path()
@@ -613,11 +614,11 @@ struct WaveformView: View {
             while true {
                 let bx = x(ofFrame: grid.origin + k * grid.period)
                 if bx > Double(rect.maxX) { break }
-                ticks.addRect(CGRect(x: bx - 0.4, y: Double(rect.minY), width: 0.8, height: 3))
-                ticks.addRect(CGRect(x: bx - 0.4, y: Double(rect.maxY) - 3, width: 0.8, height: 3))
+                ticks.addRect(CGRect(x: bx - 0.3, y: Double(rect.minY), width: 0.6, height: 2))
+                ticks.addRect(CGRect(x: bx - 0.3, y: Double(rect.maxY) - 2, width: 0.6, height: 2))
                 k += 1
             }
-            ctx.fill(ticks, with: .color(Skin.offWhite.opacity(0.55)))
+            ctx.fill(ticks, with: .color(Skin.offWhite.opacity(0.3)))
         }
     }
 }
