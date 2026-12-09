@@ -91,6 +91,8 @@ final class DeckModel: ObservableObject {
         didSet { UserDefaults.standard.set(warmUpBeat, forKey: "warmUpBeat") }
     }
     private var grooveArmed = false
+    /// The keyboard shortcuts card over the console (? or the mode menu)
+    @Published var showShortcuts = false
     /// Pitch in percent, -8 … +8 (applies in MIX)
     @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0); if !syncing { syncLock[0] = false } } }
     @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1); if !syncing { syncLock[1] = false } } }
@@ -1116,6 +1118,10 @@ final class DeckModel: ObservableObject {
             return true
         }
         guard down else { return false }
+        if code == 44 && shift {   // ?
+            if !isRepeat { showShortcuts.toggle() }
+            return true
+        }
         if let i = cueKeys.firstIndex(of: code) {
             if !isRepeat { cue(i < 4 ? .a : .b, i % 4, clear: shift) }
             return true

@@ -711,6 +711,8 @@ struct ModeMenu: View {
     @Binding var selection: Int
     /// Settings shown under the choices with check marks, and the choices each applies to (others grey it out)
     var toggles: [(title: String, isOn: Binding<Bool>, enabledFor: Set<Int>)] = []
+    /// Plain commands at the bottom of the menu
+    var actions: [(title: String, run: () -> Void)] = []
 
     var body: some View {
         HStack(spacing: 4) {
@@ -724,8 +726,14 @@ struct ModeMenu: View {
         .contentShape(Rectangle())
         .onTapGesture {
             let extra = toggles.map { (title: $0.title, isOn: $0.isOn.wrappedValue, enabled: $0.enabledFor.contains(selection)) }
-            MenuPopper.show(options, selected: selection, toggles: extra) { picked in
-                if picked < options.count { selection = picked } else { toggles[picked - options.count].isOn.wrappedValue.toggle() }
+            MenuPopper.show(options, selected: selection, toggles: extra, actions: actions.map(\.title)) { picked in
+                if picked < options.count {
+                    selection = picked
+                } else if picked < options.count + toggles.count {
+                    toggles[picked - options.count].isOn.wrappedValue.toggle()
+                } else {
+                    actions[picked - options.count - toggles.count].run()
+                }
             }
         }
     }
@@ -739,7 +747,7 @@ private final class MenuPopper: NSObject {
     @objc private func chosen(_ item: NSMenuItem) { pick(item.tag) }
 
     static func show(_ options: [String], selected: Int, toggles: [(title: String, isOn: Bool, enabled: Bool)],
-                     pick: @escaping (Int) -> Void) {
+                     actions: [String] = [], pick: @escaping (Int) -> Void) {
         let popper = MenuPopper(pick)
         let menu = NSMenu()
         for (i, title) in options.enumerated() {
@@ -757,6 +765,13 @@ private final class MenuPopper: NSObject {
             item.tag = options.count + i
             item.state = toggle.isOn ? .on : .off
             item.isEnabled = toggle.enabled
+            menu.addItem(item)
+        }
+        if !actions.isEmpty { menu.addItem(.separator()) }
+        for (i, title) in actions.enumerated() {
+            let item = NSMenuItem(title: title, action: #selector(chosen(_:)), keyEquivalent: "")
+            item.target = popper
+            item.tag = options.count + toggles.count + i
             menu.addItem(item)
         }
         menu.popUp(positioning: menu.item(at: selected), at: NSEvent.mouseLocation, in: nil)   // Blocks until closed

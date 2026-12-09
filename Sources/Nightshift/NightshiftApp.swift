@@ -114,6 +114,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         reverse.state = model.reverseDirection ? .on : .off
         menu.addItem(reverse)
         menu.addItem(.separator())
+        menu.addItem(ActionItem("Keyboard Shortcuts…") { [weak self] in
+            guard let self else { return }
+            if !(self.controller?.isExpanded ?? false) { self.controller?.toggle() }
+            self.model.showShortcuts = true
+        })
+        menu.addItem(.separator())
         menu.addItem(ActionItem("Quit Nightshift") { NSApp.terminate(nil) })
     }
 

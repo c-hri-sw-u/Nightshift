@@ -102,7 +102,9 @@ With the pointer over a record:
 | Lift your fingers | Release; the motor pulls the record back to normal speed |
 | Click and drag with the mouse | Same as above (for use without a trackpad) |
 
-Keyboard shortcuts work once the panel has the keyboard, which happens when you click it or touch a record:
+Keyboard shortcuts work once the panel has the keyboard, which happens when you click it or touch a record. **?** shows them all on a card over the console (also **Keyboard Shortcuts** in the mode menu and the menu-bar menu); ?, Esc or a click closes it.
+
+They work once the panel has the keyboard, which happens when you click it or touch a record:
 
 | Key | Effect |
 |---|---|
@@ -121,6 +123,7 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | L or Return | Deck A back to live |
 | G | Grab into Deck B's next empty pad |
 | K | DRUM on / off |
+| ? | Show or hide all the shortcuts |
 | N | MIX: put the deck that isn't playing at the start of the next song |
 | O | MIX: loop on / off for the deck under the pointer |
 | Y | MIX: SYNC the deck under the pointer to the other one |

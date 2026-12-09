@@ -247,6 +247,10 @@ final class NotchController {
     private func handleKey(code: UInt16, down: Bool, flags: NSEvent.ModifierFlags, isRepeat: Bool, windowNumber: Int) -> Bool {
         guard state.expanded, windowNumber == panel.windowNumber else { return false }
         if !flags.intersection([.command, .control]).isEmpty { return false }
+        if down && code == 53 && model.showShortcuts {   // Esc closes the shortcuts card first
+            model.showShortcuts = false
+            return true
+        }
         if down && code == 53 {   // Esc
             model.pinned = false
             collapse()

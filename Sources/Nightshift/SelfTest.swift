@@ -720,6 +720,23 @@ enum SelfTest {
             m.stop()
         }
 
+        // Every key the panel answers to is on the shortcuts card
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            m.loadPreview(mix: true)
+            var missing: [UInt16] = []
+            for code in UInt16(0)..<128 where code != 53 {
+                for shift in [false, true] {
+                    if m.handleKey(code: code, down: true, shift: shift, isRepeat: false) && !Shortcuts.codes.contains(code) {
+                        missing.append(code)
+                    }
+                    _ = m.handleKey(code: code, down: false, shift: shift, isRepeat: false)
+                }
+            }
+            check("every handled key is on the shortcuts card", missing.isEmpty, "missing key codes \(Set(missing).sorted())")
+            m.stop()
+        }
+
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
