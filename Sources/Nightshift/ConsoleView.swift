@@ -287,7 +287,20 @@ struct DeckUnit: View {
                     .help("How far this deck is behind the player")
             }
             Spacer(minLength: 0)
-            Readout(text: String(format: "%+.1f%%", pitch), color: pitch == 0 ? Skin.label : Skin.offWhite)
+            let k = id.rawValue
+            if model.mix.showPitch[k] {
+                Readout(text: String(format: "%+.1f%%", pitch), color: pitch == 0 ? Skin.label : Skin.offWhite)
+            } else if let bpm = model.mix.bpm[k] {
+                let sure = model.mix.bpmSure[k]
+                Readout(text: String(format: "%.1f BPM", bpm) + (sure ? "" : "?"), color: sure ? Skin.offWhite : Skin.label)
+                    .contentShape(Rectangle())
+                    .onTapGesture { model.cycleTempoFactor(id) }
+                    .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: ×2, then ÷2, then back."
+                               : "Not sure of this tempo: the beat doesn't stand out clearly. Click for ×2, then ÷2, then back.")
+            } else {
+                Readout(text: "--.- BPM", color: Skin.label)
+                    .help("The tempo is worked out once about 10 seconds of the song are in")
+            }
         }
         .frame(width: 176)
     }

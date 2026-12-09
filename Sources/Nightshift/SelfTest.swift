@@ -520,7 +520,95 @@ enum SelfTest {
             m.stop()
         }
 
+        // The model works out the tempo of the song on a deck in the background, and shows it at the deck's pitch
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            m.loadPreview(seconds: 40)
+            m.engine?.mixLagSeconds = 2
+            m.mixMode = true
+            m.feedPreview(SelfTest.drumLoop(bpm: 124, seconds: 16, sampleRate: 48_000))
+            let deadline = Date().addingTimeInterval(3)
+            while m.mix.bpm[0] == nil && Date() < deadline {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                m.renderPreview(blocks: 4)
+            }
+            check("MIX: the tempo of Deck A's song is shown", abs((m.mix.bpm[0] ?? 0) - 124) < 0.3 && m.mix.bpmSure[0],
+                  "\(String(describing: m.mix.bpm[0]))")
+            m.pitchA = 2
+            check("the BPM follows the pitch, and the pitch shows while it is turned",
+                  abs((m.mix.bpm[0] ?? 0) - 124 * 1.02) < 0.3 && m.mix.showPitch[0], "\(String(describing: m.mix.bpm[0]))")
+            m.cycleTempoFactor(.a)
+            check("clicking the BPM doubles it", abs((m.mix.bpm[0] ?? 0) - 248 * 1.02) < 0.6)
+            m.stop()
+        }
+
+        tempoChecks(check)
+
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
         return failures == 0
+    }
+
+    /// A drum loop for the tempo checks: kick on every beat, snare on 2 and 4, hi-hat on the off-beats (swung if
+    /// `swing`, at 2/3 of the beat), over a quiet held chord, with timing jitter and noise if asked for
+    static func drumLoop(bpm: Double, seconds: Double, sampleRate sr: Double, swing: Bool = false,
+                         jitter: Double = 0, noise: Float = 0, firstBeat: Double = 0.3) -> [Float] {
+        let count = Int(seconds * sr)
+        var out = [Float](repeating: 0, count: count)
+        var seed: UInt64 = 0x9E3779B97F4A7C15
+        func random() -> Double {   // Repeatable, so the check is the same every run
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double(seed >> 11) / Double(1 << 53)
+        }
+        func hit(at t: Double, length: Double, _ voice: (Double) -> Double) {
+            let start = Int(t * sr)
+            for i in 0..<Int(length * sr) where start + i >= 0 && start + i < count {
+                out[start + i] += Float(voice(Double(i) / sr))
+            }
+        }
+        let beat = 60 / bpm
+        var k = 0
+        while firstBeat + Double(k) * beat < seconds {
+            let t = firstBeat + Double(k) * beat + (random() - 0.5) * 2 * jitter
+            hit(at: t, length: 0.25) { x in sin(2 * .pi * (50 + 60 * exp(-x * 30)) * x) * exp(-x * 14) * 0.8 }   // Kick
+            if k % 2 == 1 { hit(at: t, length: 0.18) { x in (random() * 2 - 1) * exp(-x * 22) * 0.45 } }          // Snare
+            let off = t + beat * (swing ? 2.0 / 3 : 0.5)
+            hit(at: off, length: 0.05) { x in (random() * 2 - 1) * exp(-x * 90) * 0.25 }                          // Hat
+            k += 1
+        }
+        for i in 0..<count {
+            let x = Double(i) / sr
+            out[i] += Float((sin(2 * .pi * 220 * x) + sin(2 * .pi * 277.2 * x) + sin(2 * .pi * 329.6 * x)) * 0.04)
+            if noise > 0 { out[i] += Float(random() * 2 - 1) * noise }
+        }
+        return out
+    }
+
+    static func tempoChecks(_ check: (String, Bool, String) -> Void) {
+        let sr = 44_100.0
+        func octaveError(_ a: Double, _ b: Double) -> Double {   // Distance in BPM, allowing for ×2 / ÷2
+            min(abs(a - b), abs(a - 2 * b), abs(a - b / 2))
+        }
+        for bpm in [90.0, 120, 123.4, 128, 140, 174] {
+            let audio = drumLoop(bpm: bpm, seconds: 30, sampleRate: sr)
+            let t0 = Date()
+            let est = Tempo.estimate(audio, sampleRate: sr)
+            let took = Date().timeIntervalSince(t0)
+            let got = est?.bpm ?? 0
+            let beatErr = est.map { e -> Double in
+                let beats = (e.firstBeat - 0.3) / (60 / bpm)   // On any beat of the loop
+                return abs(beats - beats.rounded()) * 60 / bpm
+            } ?? 1
+            // Drum and bass is as often heard half-time (87); either is right, the BPM key switches between them
+            let tempoOK = bpm == 174 ? octaveError(got, bpm) < 0.3 : abs(got - bpm) < 0.3
+            check("tempo of a \(bpm) BPM drum loop" + (bpm == 174 ? " (or half-time)" : ""), tempoOK && est?.confident == true && beatErr < 0.012,
+                  String(format: "got %.2f, strength %.2f, beat off by %.0f ms, %.0f ms to analyse", got, est?.strength ?? 0, beatErr * 1000, took * 1000))
+        }
+        let swung = Tempo.estimate(drumLoop(bpm: 96, seconds: 30, sampleRate: sr, swing: true, jitter: 0.008, noise: 0.08), sampleRate: sr)
+        check("tempo of a swung, loose, noisy 96 BPM loop", octaveError(swung?.bpm ?? 0, 96) < 0.5,
+              String(format: "got %.2f, strength %.2f", swung?.bpm ?? 0, swung?.strength ?? 0))
+        var seed: UInt32 = 1
+        let noise = (0..<Int(20 * sr)).map { _ -> Float in seed = seed &* 1664525 &+ 1013904223; return Float(seed >> 8) / Float(1 << 24) - 0.5 }
+        let none = Tempo.estimate(noise, sampleRate: sr)
+        check("noise has no confident tempo", none?.confident != true, String(format: "strength %.2f", none?.strength ?? 0))
     }
 }

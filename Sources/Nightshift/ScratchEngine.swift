@@ -732,6 +732,21 @@ final class ScratchEngine {
         writeOutput(output, frames: n)
     }
 
+    /// A copy of part of what Deck A has heard (absolute frames), in mono, for analysis off the audio thread.
+    /// Frames that have left the buffer, or haven't arrived yet, read as silence. The audio thread may be writing
+    /// meanwhile; a frame read as it is overwritten only matters to the analysis, never to what you hear.
+    func heardMono(from start: Int64, count: Int) -> [Float] {
+        let d = a, span = Int64(d.capacity), written = d.writeIndex
+        var out = [Float](repeating: 0, count: max(0, count))
+        for i in 0..<out.count {
+            let f = start + Int64(i)
+            guard f >= 0, f >= written - span, f < written else { continue }
+            let j = Int(((f % span) + span) % span)
+            out[i] = 0.5 * (d.bufL[j] + d.bufR[j])
+        }
+        return out
+    }
+
     /// Offline entry point for the self-test and previews: mono in, stereo out, at most `maxBlock` frames.
     func renderOffline(input: UnsafePointer<Float>, frames: Int,
                        outputL: UnsafeMutablePointer<Float>, outputR: UnsafeMutablePointer<Float>) {

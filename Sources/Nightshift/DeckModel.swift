@@ -80,8 +80,8 @@ final class DeckModel: ObservableObject {
         didSet { UserDefaults.standard.set(autoHandoff, forKey: "autoHandoff") }
     }
     /// Pitch in percent, -8 … +8 (applies in MIX)
-    @Published var pitchA: Double = 0 { didSet { pushMix() } }
-    @Published var pitchB: Double = 0 { didSet { pushMix() } }
+    @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0) } }
+    @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1) } }
     /// How far back Deck A goes when MIX starts
     static let mixLagSeconds: Double = 60
     /// What the MIX readouts show (refreshed with the deck status)
@@ -92,6 +92,9 @@ final class DeckModel: ObservableObject {
         var progress: [Double?] = [nil, nil]     // Per deck: how far through its song, 0…1, when both ends are known
         var nextReady = [false, false]           // Per deck: parked at the start of the next song
         var empty = [false, true]                // Per deck: no song (nothing has arrived for it yet)
+        var bpm: [Double?] = [nil, nil]          // Per deck: its song's tempo at the deck's pitch, once analysed
+        var bpmSure = [false, false]             // Per deck: the beat stood out clearly enough to trust it
+        var showPitch = [false, false]           // Per deck: the pitch is being changed; show it instead of the BPM
     }
     @Published private(set) var mix = MixInfo()
     /// Where songs change in Deck A's buffer (absolute frames), oldest first
@@ -113,6 +116,16 @@ final class DeckModel: ObservableObject {
     private var songStart: [Double?] = [nil, nil]
     /// MIX: the song a deck had when it stopped at its end, so the next one after it is still known
     private var endedSong: [Double?] = [nil, nil]
+    /// MIX: the tempo of each song in the buffer, by where it starts, with the ×2 / ÷2 chosen for it
+    private struct SongTempo {
+        var estimate: Tempo.Estimate
+        var beatFrame: Double     // An absolute frame in Deck A's buffer where a beat falls
+        var analysedFrames: Int   // How much of the song it was worked out from
+        var factor = 1.0
+    }
+    private var tempos: [Double: SongTempo] = [:]
+    private var analysing = false
+    private var pitchShownUntil = [Date.distantPast, Date.distantPast]
     private var seenSongEnds = [0, 0]
     private var leader = 0
     private var seenHandoffs = [0, 0]
@@ -548,10 +561,61 @@ final class DeckModel: ObservableObject {
 
     // MARK: MIX
 
+    /// While the pitch is being turned, the readout shows it for a moment instead of the BPM
+    private func flashPitch(_ k: Int) {
+        pitchShownUntil[k] = Date().addingTimeInterval(1.2)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) { [weak self] in
+            MainActor.assumeIsolated { if let e = self?.engine { self?.refreshMix(e) } }
+        }
+        if let e = engine { refreshMix(e) }
+    }
+
+    /// Click on the BPM: the song's tempo doubled, then halved, then as detected (for a half- or double-time read)
+    func cycleTempoFactor(_ id: DeckID) {
+        guard let start = songStart[id.rawValue], var t = tempos[start] else { return }
+        t.factor = t.factor == 1 ? 2 : (t.factor == 2 ? 0.5 : 1)
+        tempos[start] = t
+        if let e = engine { refreshMix(e) }
+    }
+
+    /// Work out the tempo of each deck's song from what is in the buffer, in the background: as soon as 10 s of
+    /// it are there, then again as more arrives, up to its first 90 s
+    private func analyseTempos(_ e: ScratchEngine) {
+        guard !analysing else { return }
+        let sr = e.sampleRate
+        let written = Double(e.a.writeIndex), oldest = max(0, written - Double(e.a.capacity) + sr)
+        for k in 0..<2 where hasSong[k] {
+            guard let start = songStart[k] else { continue }
+            let from = max(start, oldest)
+            let end = markers.first(where: { $0 > start }) ?? written
+            let length = min(end, written, from + 90 * sr) - from
+            guard length >= 10 * sr else { continue }
+            if let done = tempos[start], Double(done.analysedFrames) >= length - 8 * sr || done.analysedFrames >= Int(85 * sr) { continue }
+            let audio = e.heardMono(from: Int64(from), count: Int(length))
+            analysing = true
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                let estimate = Tempo.estimate(audio, sampleRate: sr)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        self.analysing = false
+                        guard let estimate else { return }
+                        let factor = self.tempos[start]?.factor ?? 1
+                        self.tempos[start] = SongTempo(estimate: estimate, beatFrame: from + estimate.firstBeat * sr,
+                                                       analysedFrames: audio.count, factor: factor)
+                        if let e = self.engine { self.refreshMix(e) }
+                    }
+                }
+            }
+            return   // One at a time
+        }
+    }
+
     /// Hold − or + to run a deck a little slower or faster for a moment (0 = let go)
     func setBend(_ id: DeckID, _ direction: Int) {
         deck(id)?.bend = Double(direction) * 0.04
         if bendPercent[id.rawValue] != Double(direction) * 4 { bendPercent[id.rawValue] = Double(direction) * 4 }
+        if direction == 0 { flashPitch(id.rawValue) } else if let e = engine { refreshMix(e) }
     }
 
     private func position(_ d: Deck) -> Double { d.following ? Double(d.writeIndex) : d.playhead }
@@ -721,7 +785,16 @@ final class DeckModel: ObservableObject {
                 info.progress[k] = (at - start) / (end - start)
             }
             if let parked = parkedAt[k], !d.motorRunning, abs(at - parked) < 0.5 * sr { info.nextReady[k] = true }
+            if let start = songStart[k], let t = tempos[start] {
+                let pitch = (k == 0 ? pitchA : pitchB) + bendPercent[k]
+                info.bpm[k] = t.estimate.bpm * t.factor * (1 + pitch / 100)
+                info.bpmSure[k] = t.estimate.confident
+            }
+            info.showPitch[k] = bendPercent[k] != 0 || Date() < pitchShownUntil[k]
         }
+        // Tempos of songs no deck has and that have left the buffer are forgotten
+        for key in tempos.keys where key.isFinite && !markers.contains(key) && !songStart.contains(key) { tempos[key] = nil }
+        if pollCount % 40 == 0 { analyseTempos(e) }
         // The delay that counts is that of the deck you hear: the playing one closest to live
         let playing = decks.filter { $0.motorRunning && $0.readsRing }
         info.delay = ((playing.map(\.lagSeconds).min() ?? e.a.lagSeconds) * 10).rounded() / 10
@@ -833,9 +906,25 @@ final class DeckModel: ObservableObject {
         poll()
     }
 
-    func loadPreview(mix: Bool = false) {
+    /// Feeds given audio through the engine (self-tests), looking at it every 4 blocks as the app does
+    func feedPreview(_ samples: [Float]) {
+        guard let e = engine else { return }
+        let n = 512
+        var input = [Float](repeating: 0, count: n)
+        var outL = [Float](repeating: 0, count: n), outR = outL
+        var i = 0, blocks = 0
+        while i + n <= samples.count {
+            for j in 0..<n { input[j] = samples[i + j] }
+            e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
+            i += n; blocks += 1
+            if blocks % 4 == 0 { poll() }
+        }
+        poll()
+    }
+
+    func loadPreview(mix: Bool = false, seconds: Double = 10) {
         mixMode = false   // The previews start in SCRATCH; the MIX one switches over once it has two songs
-        let e = ScratchEngine(sampleRate: 48_000, seconds: 10)
+        let e = ScratchEngine(sampleRate: 48_000, seconds: seconds)
         apply(to: e)
         engine = e
         isRunning = true
@@ -869,6 +958,12 @@ final class DeckModel: ObservableObject {
             // Made-up song names, as a player would report them
             baseArt = Song(art: nil, title: "First Song — Some Artist")
             if let first = markers.first { markerArt[first] = Song(art: nil, title: "Second Song — Another Artist") }
+            // Made-up tempos too (the preview's audio is a plain tone), and the BPM rather than the pitch just set
+            tempos[-.infinity] = SongTempo(estimate: Tempo.Estimate(bpm: 124, firstBeat: 0, strength: 9), beatFrame: 0, analysedFrames: 0)
+            if let first = markers.first {
+                tempos[first] = SongTempo(estimate: Tempo.Estimate(bpm: 126, firstBeat: 0, strength: 1.2), beatFrame: first, analysedFrames: 0)
+            }
+            pitchShownUntil = [.distantPast, .distantPast]
             poll()
             return
         }
