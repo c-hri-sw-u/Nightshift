@@ -235,8 +235,13 @@ struct DeckUnit: View {
                         .help("Put this deck at the start of the next song in the buffer (N)")
                 }
             }
-            DeckButton(title: "BACKSPIN", led: Skin.orange, active: st.spinning) { model.backspin(id) }
-                .help("Spin the record back fast and let it die out (B)")
+            HStack(spacing: 5) {
+                ChipKey(title: "SPIN", active: st.spinning, tint: Skin.orange) { if $0 { model.backspin(id) } }
+                    .help("Backspin: spin the record back fast and let it die out (B)")
+                ChipKey(title: "SYNC", active: model.syncLock[id.rawValue], tint: tint) { if $0 { model.sync(id) } }
+                    .opacity(model.mix.syncReady[id.rawValue] || model.syncLock[id.rawValue] ? 1 : 0.4)
+                    .help("Match this deck's tempo to the other deck's and hold it there (Y); if both are playing, line up the beats too. Turning PITCH lets go.")
+            }
             HStack(spacing: 5) {
                 ChipKey(title: "SLIP", active: model.isSlipOn(id), tint: tint) { if $0 { model.toggleSlip(id) } }
                     .help("Slip: after a scratch, a reverse or a backspin the record drops back in where it would have been (S)")

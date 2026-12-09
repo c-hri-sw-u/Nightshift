@@ -85,8 +85,11 @@ final class DeckModel: ObservableObject {
         didSet { UserDefaults.standard.set(autoHandoff, forKey: "autoHandoff") }
     }
     /// Pitch in percent, -8 … +8 (applies in MIX)
-    @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0) } }
-    @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1) } }
+    @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0); if !syncing { syncLock[0] = false } } }
+    @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1); if !syncing { syncLock[1] = false } } }
+    /// MIX: SYNC holds this deck's tempo to the other deck's until the pitch is turned by hand
+    @Published private(set) var syncLock = [false, false]
+    private var syncing = false
     /// How far back Deck A goes when MIX starts
     static let mixLagSeconds: Double = 60
     /// What the MIX readouts show (refreshed with the deck status)
@@ -103,6 +106,7 @@ final class DeckModel: ObservableObject {
         var loopReady = [false, false]           // Per deck: its song has a beat grid to loop on
         var looping = [false, false]             // Per deck: a loop is on
         var loopBeat: [Double?] = [nil, nil]     // Per deck, while looping: how far through the loop, 0…1
+        var syncReady = [false, false]           // Per deck: both songs' tempos are known, so SYNC can work
     }
     @Published private(set) var mix = MixInfo()
     /// Where songs change in Deck A's buffer (absolute frames), oldest first
@@ -361,6 +365,7 @@ final class DeckModel: ObservableObject {
             e.a.stopAt = .infinity; e.b.stopAt = .infinity
             e.a.handoff = false; e.b.handoff = false
             e.a.loopOn = false; e.b.loopOn = false
+            syncLock = [false, false]
         }
     }
 
@@ -577,7 +582,7 @@ final class DeckModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.25) { [weak self] in
             MainActor.assumeIsolated { if let e = self?.engine { self?.refreshMix(e) } }
         }
-        if let e = engine { refreshMix(e) }
+        if !syncing, let e = engine { refreshMix(e) }
     }
 
     /// Click on the BPM: the song's tempo doubled, then halved, then as detected (for a half- or double-time read)
@@ -663,6 +668,63 @@ final class DeckModel: ObservableObject {
             d.loopLength = length
         }
         if let e = engine { refreshMix(e) }
+    }
+
+    /// The pitch (percent) that brings a song of `own` BPM to `target` BPM, taking the reading that needs the least
+    /// change among the target, half and double it (a half-time read of the other song). Nil if beyond ±8%.
+    nonisolated static func syncPitch(own: Double, target: Double) -> Double? {
+        guard own > 0, target > 0 else { return nil }
+        let best = [target, target / 2, target * 2].min { abs(log($0 / own)) < abs(log($1 / own)) }!
+        let pitch = (best / own - 1) * 100
+        return abs(pitch) <= 8.0001 ? min(8, max(-8, pitch)) : nil
+    }
+
+    /// SYNC (Y): this deck's tempo to the other deck's, held there until the pitch is turned by hand; if both are
+    /// playing, this deck also moves (by less than half a beat) so its beats fall with the other deck's
+    func sync(_ id: DeckID) {
+        let k = id.rawValue, o = 1 - k
+        if syncLock[k] { syncLock[k] = false; if let e = engine { refreshMix(e) }; return }
+        guard let mine = beatGrid(k), let theirs = beatGrid(o), let own = songBPM(k), let other = songBPM(o) else { return }
+        let target = other * (1 + ((o == 0 ? pitchA : pitchB)) / 100)
+        guard let pitch = Self.syncPitch(own: own, target: target) else {
+            status = String(format: "Too far apart to sync: %.1f and %.1f BPM need more than ±8%%", own, target)
+            return
+        }
+        setPitchFromSync(k, pitch)
+        syncLock[k] = true
+        if let e = engine, let d = deck(id), let other = deck(o == 0 ? .a : .b), d.motorRunning, other.motorRunning {
+            let phase = { (pos: Double, g: (origin: Double, period: Double)) -> Double in
+                let x = (pos - g.origin) / g.period
+                return x - x.rounded(.down)
+            }
+            var shift = phase(position(other), theirs) - phase(position(d), mine)
+            if shift >= 0.5 { shift -= 1 }
+            if shift < -0.5 { shift += 1 }
+            if abs(shift) > 0.01 {
+                d.seekTarget = position(d) + shift * mine.period
+                d.seekRequests += 1
+            }
+            refreshMix(e)
+        } else if let e = engine { refreshMix(e) }
+    }
+
+    /// Where in its beat a deck is, 0…1 (for the self-tests)
+    func beatPhase(_ id: DeckID) -> Double? {
+        guard let g = beatGrid(id.rawValue), let d = deck(id) else { return nil }
+        let x = (position(d) - g.origin) / g.period
+        return x - x.rounded(.down)
+    }
+
+    private func songBPM(_ k: Int) -> Double? {
+        guard let start = songStart[k], let t = tempos[start], t.estimate.confident else { return nil }
+        return t.estimate.bpm * t.factor
+    }
+
+    private func setPitchFromSync(_ k: Int, _ pitch: Double) {
+        let rounded = (pitch * 100).rounded() / 100
+        syncing = true
+        if k == 0 { if pitchA != rounded { pitchA = rounded } } else if pitchB != rounded { pitchB = rounded }
+        syncing = false
     }
 
     /// Echo TIME as a fraction of a beat while the playing song's tempo is known, otherwise milliseconds
@@ -862,6 +924,7 @@ final class DeckModel: ObservableObject {
             }
             info.showPitch[k] = bendPercent[k] != 0 || Date() < pitchShownUntil[k]
             info.loopReady[k] = beatGrid(k) != nil
+            info.syncReady[k] = beatGrid(k) != nil && beatGrid(1 - k) != nil
             if d.loopOn {
                 info.looping[k] = true
                 if d.loopLength > 0 {
@@ -880,6 +943,16 @@ final class DeckModel: ObservableObject {
             follow = t.estimate.bpm * t.factor * (1 + ((lead == 0 ? pitchA : pitchB) + bendPercent[lead]) / 100)
         }
         if follow != echoBPM { echoBPM = follow; pushEchoTime() }
+        // A locked deck follows the other deck's tempo; it lets go when either tempo is no longer known
+        for k in 0..<2 where syncLock[k] {
+            let o = 1 - k
+            guard let own = songBPM(k), let other = songBPM(o),
+                  let pitch = Self.syncPitch(own: own, target: other * (1 + (o == 0 ? pitchA : pitchB) / 100)) else {
+                syncLock[k] = false
+                continue
+            }
+            setPitchFromSync(k, pitch)
+        }
         // The delay that counts is that of the deck you hear: the playing one closest to live
         let playing = decks.filter { $0.motorRunning && $0.readsRing }
         info.delay = ((playing.map(\.lagSeconds).min() ?? e.a.lagSeconds) * 10).rounded() / 10
@@ -971,6 +1044,7 @@ final class DeckModel: ObservableObject {
         case 40: if !isRepeat && !mixMode { drumMode.toggle() }   // K
         case 45: if !isRepeat && mixMode { nextSong() }          // N
         case 31: if !isRepeat && mixMode { toggleLoop(hoverDeck) }   // O
+        case 16: if !isRepeat && mixMode { sync(hoverDeck) }         // Y
         case 33: if mixMode { changeLoop(hoverDeck, by: -1) }       // [
         case 30: if mixMode { changeLoop(hoverDeck, by: 1) }        // ]
         default: return false
@@ -1049,7 +1123,7 @@ final class DeckModel: ObservableObject {
             // Made-up tempos too (the preview's audio is a plain tone), and the BPM rather than the pitch just set
             tempos[-.infinity] = SongTempo(estimate: Tempo.Estimate(bpm: 124, firstBeat: 0, strength: 9), beatFrame: 0, analysedFrames: 0)
             if let first = markers.first {
-                tempos[first] = SongTempo(estimate: Tempo.Estimate(bpm: 126, firstBeat: 0, strength: 1.2), beatFrame: first, analysedFrames: 0)
+                tempos[first] = SongTempo(estimate: Tempo.Estimate(bpm: 126, firstBeat: 0, strength: 9), beatFrame: first, analysedFrames: 0)
             }
             pitchShownUntil = [.distantPast, .distantPast]
             poll()

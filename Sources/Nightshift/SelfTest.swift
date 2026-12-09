@@ -609,6 +609,39 @@ enum SelfTest {
             check("a loop's seam doesn't click", worst < 0.05, "largest step \(worst)")
         }
 
+        // SYNC: the pitch that matches the other deck, allowing for a half- or double-time reading
+        do {
+            func near(_ a: Double?, _ b: Double?) -> Bool {
+                switch (a, b) { case (nil, nil): return true; case let (x?, y?): return abs(x - y) < 0.01; default: return false }
+            }
+            check("SYNC pitch: 124 to 126 BPM is +1.61%", near(DeckModel.syncPitch(own: 124, target: 126), 1.6129))
+            check("SYNC pitch: 87 to 174 BPM is a match (half time)", near(DeckModel.syncPitch(own: 87, target: 174), 0))
+            check("SYNC pitch: 90 to 176 BPM syncs to 88 (−2.22%)", near(DeckModel.syncPitch(own: 90, target: 176), -2.2222))
+            check("SYNC pitch: 120 to 100 BPM is too far", DeckModel.syncPitch(own: 120, target: 100) == nil)
+        }
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            m.loadPreview(mix: true)   // A plays a 124 BPM song at +1.6%, B waits at a 126 BPM one at −0.8%
+            m.sync(.b)
+            check("SYNC matches Deck B's tempo to Deck A's and locks", m.syncLock[1] && abs((m.mix.bpm[1] ?? 0) - (m.mix.bpm[0] ?? 1)) < 0.02,
+                  "\(m.mix.bpm[0] ?? 0) vs \(m.mix.bpm[1] ?? 0)")
+            m.pitchA = 3
+            m.renderPreview(blocks: 2)
+            check("a locked deck follows the other deck's pitch", m.syncLock[1] && abs((m.mix.bpm[1] ?? 0) - (m.mix.bpm[0] ?? 1)) < 0.02)
+            m.pitchB = 0
+            m.renderPreview(blocks: 2)
+            check("turning PITCH by hand lets go of the lock", !m.syncLock[1])
+            m.toggleMotor(.b)
+            m.renderPreview(blocks: 8)
+            let before = abs((m.beatPhase(.a) ?? 0) - (m.beatPhase(.b) ?? 0))
+            m.sync(.b)
+            m.renderPreview(blocks: 3)
+            var gap = abs((m.beatPhase(.a) ?? 0) - (m.beatPhase(.b) ?? 1))
+            gap = min(gap, 1 - gap)
+            check("SYNC with both playing lines up the beats", gap < 0.02, String(format: "phase apart %.3f → %.3f of a beat", before, gap))
+            m.stop()
+        }
+
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
