@@ -666,6 +666,7 @@ enum SelfTest {
         // The warm-up beat: hits placed on their frames, Deck A starting exactly on the drop, silence after LIVE
         do {
             let f = ScratchEngine(sampleRate: sr, seconds: 10)
+            f.warmUpSounds = false   // No record noise: the hits are found by the silence before them
             var inL = [Float](repeating: 0, count: 512)
             var oL = inL, oR = inL
             var ph = 0.0
@@ -714,6 +715,39 @@ enum SelfTest {
             f.a.liveRequests += 1
             feed(1.0)
             check("warm-up beat stops when LIVE is pressed", f.activeDrums == 0 && f.a.following)
+        }
+
+        // While Deck A waits: the needle drop, then quiet crackle; none with the warm-up beat off; gone on LIVE
+        do {
+            func waitNoise(sounds: Bool, live: Bool = false) -> (drop: Float, crackle: Float, after: Float) {
+                let f = ScratchEngine(sampleRate: sr, seconds: 10)
+                f.warmUpSounds = sounds
+                var inL = [Float](repeating: 0, count: 512)
+                var oL = inL, oR = inL
+                var ph = 0.0
+                func feed(_ seconds: Double) -> Float {
+                    var top: Float = 0
+                    for _ in 0..<Int(seconds * sr / 512) {
+                        for i in 0..<512 { inL[i] = Float(sin(ph) * 0.0005); ph += 2 * .pi * 220 / sr }
+                        f.renderOffline(input: &inL, frames: 512, outputL: &oL, outputR: &oR)
+                        top = max(top, oL.map(abs).max() ?? 0)
+                    }
+                    return top
+                }
+                f.mixLagSeconds = 30
+                f.mixMode = true
+                let drop = feed(0.3)
+                let crackle = feed(2)
+                f.a.liveRequests += 1
+                _ = feed(0.05)
+                return (drop, crackle, feed(1))
+            }
+            let on = waitNoise(sounds: true), off = waitNoise(sounds: false)
+            check("waiting: a needle drop, then quiet crackle", on.drop > 0.1 && on.crackle > 0.01 && on.crackle < 0.15,
+                  String(format: "drop %.3f, crackle %.3f", on.drop, on.crackle))
+            check("waiting: no record noise with the warm-up beat off", off.drop < 0.002 && off.crackle < 0.002,
+                  String(format: "%.4f / %.4f", off.drop, off.crackle))
+            check("the record noise stops when LIVE is pressed", on.after < 0.002, String(format: "%.4f", on.after))
         }
 
         // After a drop on time the warm-up beat carries on under the song for two bars, fading, then stops

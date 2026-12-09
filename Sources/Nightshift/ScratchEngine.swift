@@ -681,6 +681,9 @@ final class ScratchEngine {
     /// How loud the warm-up beat plays (the model matches it to the song's opening), and whether its kick carries
     /// on under the song after the drop (not when the song brings its own low end)
     var grooveLevel: Float = 1
+    /// MIX, while Deck A waits: a needle drop when the wait begins, then quiet vinyl crackle until the warm-up beat
+    /// comes in (fainter under it, gone at the drop). Off with the warm-up beat.
+    var warmUpSounds = true
     var grooveKickTail = true
     /// After a drop on time, the beat carries on under the song for two bars, fading out (audio → UI)
     private(set) var grooveTailing = false
@@ -737,6 +740,14 @@ final class ScratchEngine {
 
     // MARK: Audio-thread internal state
     private var seenGrab = 0
+    // The record noise while waiting (see `warmUpSounds`)
+    private var crackleGain: Float = 0
+    private var wasWaiting = false
+    private var noiseState: UInt32 = 0x9E37_79B9
+    private var popEnv: Float = 0, popAmp: Float = 0, popTone: Float = 0
+    private var hiss: Float = 0, rumble: Float = 0, rumble2: Float = 0
+    private var dropAt = -1                // Frames since the needle went down (-1: no drop sounding)
+    private var dropPhase: Float = 0
     private var lastPad = 0
     private var drumReturnSlot = 0
     private var wasDrumMode = false
@@ -1014,6 +1025,48 @@ final class ScratchEngine {
         let inBar = ((Int(nearest) % 16) + 16) % 16
         loopPattern[inBar] |= UInt8(1 << drum)
         if nearest > x { loopSkip = inBar }   // Heard just now; not again a moment later
+    }
+
+    /// One frame of record noise: pops and clicks at random, a little hiss and rumble, and, just after the
+    /// needle goes down, its thump and a short scrape. Allocation-free.
+    private func recordNoise() -> (Float, Float, Float) {
+        func random() -> Float {   // xorshift32, -1…1
+            noiseState ^= noiseState << 13; noiseState ^= noiseState >> 17; noiseState ^= noiseState << 5
+            return Float(noiseState) / Float(UInt32.max) * 2 - 1
+        }
+        let sr = Float(sampleRate)
+        let white = random()
+        // Pops: about 14 a second, most tiny, a few louder; each a few hundred microseconds of decaying noise
+        if abs(random()) > 1 - 14 / sr {
+            let size = abs(random())
+            popAmp = 0.012 + 0.06 * size * size * size
+            popEnv = 1
+            popTone = random() > 0 ? 1 : -1
+        }
+        var pop: Float = 0
+        if popEnv > 0.001 {
+            pop = popAmp * popEnv * (0.6 * popTone + 0.4 * white)
+            popEnv *= 0.93
+        }
+        // Hiss: noise, low-passed so it is soft rather than bright
+        hiss += 0.25 * (white - hiss)
+        // Rumble: very low noise, the platter turning
+        rumble += 0.002 * (white - rumble)
+        rumble2 += 0.002 * (rumble - rumble2)
+        let x = pop + 0.004 * hiss + 0.25 * rumble2
+        // The needle drop (at full level, before the crackle has faded in): a low thump, and a scrape of noise
+        // that dies away over a quarter second
+        var drop: Float = 0
+        if dropAt >= 0 {
+            let t = Float(dropAt) / sr
+            dropPhase += 2 * .pi * (55 + 40 * expf(-t / 0.02)) / sr
+            drop = 0.22 * sinf(dropPhase) * expf(-t / 0.09)
+            drop += 0.05 * white * expf(-t / 0.06) + (t < 0.25 && abs(white) > 0.996 ? 0.05 * white : 0)
+            dropAt += 1
+            if t > 0.6 { dropAt = -1 }
+        }
+        let side = 0.15 * pop * white   // A little width on the pops
+        return (x + side, x - side, drop)
     }
 
     /// Sixteenth notes the warm-up beat carries on for under the song: two bars
@@ -1393,6 +1446,16 @@ final class ScratchEngine {
         let master = masterGain
         var pk: Float = 0
 
+        // The record noise: the needle goes down as the wait begins; crackle until the beat, fainter under it
+        let waitingNow = inMix && mixWaiting && warmUpSounds
+        if waitingNow && !wasWaiting { dropAt = 0; dropPhase = 0 }
+        if !waitingNow { dropAt = -1 }
+        wasWaiting = waitingNow
+        let crackleTarget: Float = waitingNow ? (grooveOn && grooveBeat > 0 ? 0.3 : 1) : 0
+        let crackleOn = crackleGain > 1e-4 || crackleTarget > 0 || dropAt >= 0
+        let kCrackle = Float(1 / (0.6 * sampleRate))   // About 0.6 s to fade in or out
+        let fastOut = !waitingNow && !(inMix && grooveTailing)   // LIVE, PLAY or leaving MIX: gone at once
+
         // 6. Mix, echo, soft clip
         for i in 0..<n {
             gA += (tA - gA) * k
@@ -1400,6 +1463,13 @@ final class ScratchEngine {
             var l = aL[i] * gA + bL[i] * gB
             var r = aR[i] * gA + bR[i] * gB
             if drumsOn.master { l += drumMix[i]; r += drumMix[i] }
+            if crackleOn {
+                if fastOut { crackleGain = max(0, crackleGain - 30 * kCrackle) }
+                else if crackleGain < crackleTarget { crackleGain = min(crackleTarget, crackleGain + kCrackle) }
+                else { crackleGain = max(crackleTarget, crackleGain - kCrackle) }
+                let (cl, cr, drop) = recordNoise()
+                l += cl * crackleGain + drop; r += cr * crackleGain + drop
+            }
 
             var rd = echoW - delay
             if rd < 0 { rd += echoCap }

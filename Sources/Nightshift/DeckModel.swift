@@ -131,7 +131,7 @@ final class DeckModel: ObservableObject {
     /// MIX: while Deck A waits for the delay, a drum beat at the song's tempo builds up to the moment it starts.
     /// Kept between launches.
     @Published var warmUpBeat = UserDefaults.standard.object(forKey: "warmUpBeat") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(warmUpBeat, forKey: "warmUpBeat") }
+        didSet { UserDefaults.standard.set(warmUpBeat, forKey: "warmUpBeat"); engine?.warmUpSounds = warmUpBeat }
     }
     private var grooveArmed = false
     /// The opening the warm-up beat was last matched to: where it starts, and how much of it had been heard
@@ -391,6 +391,7 @@ final class DeckModel: ObservableObject {
         e.a.pitch = (mixMode ? pitchA : scratchPitch[0]) / 100
         e.b.pitch = (mixMode ? pitchB : scratchPitch[1]) / 100
         e.drumTune = Float(drumTune)
+        e.warmUpSounds = warmUpBeat
         e.beatOn = beatOn
         e.rollDivision = rollDivision
         resetMix(e)
