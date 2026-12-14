@@ -516,7 +516,7 @@ function draw(now) {
     const on = { play: d.running, live: d.following, next: !wait && (ready || isReady(other(d.k))), spin: d.spinning, sync: d.lock, slip: d.slip, rev: d.rev, loop: d.loopOn, slower: d.bend < 0, faster: d.bend > 0 };
     for (const n in on) w.keys[n]?.classList.toggle('on', on[n]);
     text(w.keys.loop.children[1], d.loop === .5 ? '½' : String(d.loop));
-    w.keys.loop.children[2].style.width = d.loopOn ? clamp((d.pos - d.loopStart) / d.loopLen, 0, 1) * 18 + 'px' : 0;
+    w.keys.loop.children[2].style.width = d.loopOn ? `calc((100% - 16px) * ${clamp((d.pos - d.loopStart) / d.loopLen, 0, 1).toFixed(3)})` : 0;   // 8 in from either end, as in the app
     setFader(w.vol, d.volHold ?? d.vol);
     $$('[data-kill]', ui[0].u.parentNode).forEach(b => { if ('AB'[d.k] === b.dataset.kill[0]) b.classList.toggle('on', d.kill[b.dataset.kill[1]]); });
   }

@@ -135,7 +135,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .k,.pad{background:var(--key)}
 .k{color:#a8a8a8}.k.on{background:var(--t);color:#000000d9}.k.dim{opacity:.4}
 .k:active:not(.on),.pad:active,.kill:active{filter:brightness(1.3)}
-.k .run{position:absolute;left:7px;bottom:2px;height:1.5px;width:0;border-radius:1px;background:#000000a6}
+.k .run{position:absolute;left:8px;bottom:2.5px;height:1.5px;width:0;border-radius:1px;background:#0000008c}
 .pad{color:var(--label)}.pad.lit{color:var(--off)}.pad.lit .led{background:var(--c);box-shadow:0 0 4px var(--c)}
 .kill{background:var(--key);color:var(--label)}.kill.on{background:var(--t);color:#000000d9}
 .bpm{position:relative;color:var(--off)}
