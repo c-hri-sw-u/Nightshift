@@ -8,6 +8,8 @@ const part = (d, name) => ui[d.k].u.querySelector(`[data-key="${name}"]`);
 const letter = d => 'AB'[d.k];
 const tour = { steps: [], n: -1, over: true, doneAt: 0 };
 const DESK_TOUR = [
+  { at: () => $('pp'), over: () => $('player'), say: () => `First, some music. <b>Press play in ${APPS[app].name}</b>, as you would any day.`,
+    when: () => direct && !playing && playerShown(), done: () => playing, quick: true },
   { at: () => $('source'), say: () => `${APPS[app].name} is playing, the way it always does. <b>Click Choose source and pick it</b> to put it on the decks.`,
     when: () => direct, done: () => captured, quick: true },
   { at: () => $('delay'), say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> PLAY starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
@@ -68,11 +70,12 @@ function runTour(now) {
   if (tour.doneAt && now > tour.doneAt) return nextStep();
   const s = $('screen').getBoundingClientRect(), edge = isPhone.matches ? 6 : 9, X = s.left + edge, Y = s.top + edge, W = s.width - 2 * edge;
   const r = at?.getBoundingClientRect(), pad = 5, middle = r ? r.left + r.width / 2 - X : W / 2;
-  if (r) Object.assign(ring.style, { left: r.left - X - pad + 'px', top: r.top - Y - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', borderRadius: at.matches('.platter') ? '50%' : at.matches('.k') ? '99px' : '8px' });
+  if (r) Object.assign(ring.style, { left: r.left - X - pad + 'px', top: r.top - Y - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', borderRadius: at.matches('.platter,#pp') ? '50%' : at.matches('.k') ? '99px' : '8px' });
   // Below the whole panel, so it never covers a control, with its point under what it talks about
   const under = (isPhone.matches ? document.querySelector('.phone') : box.querySelector('.panel')).getBoundingClientRect().bottom - Y + 16;
-  const left = clamp(middle - coach.offsetWidth / 2, 12, W - coach.offsetWidth - 12);
-  Object.assign(coach.style, { left: left + 'px', top: under + 'px' });
+  const left = clamp(middle - coach.offsetWidth / 2, 12, W - coach.offsetWidth - 12), over = step.over?.().getBoundingClientRect();   // Or just above the player's window
+  Object.assign(coach.style, { left: left + 'px', top: (over ? over.top - Y - coach.offsetHeight - 14 : under) + 'px' });
+  coach.classList.toggle('down', !!over);
   coach.style.setProperty('--point', clamp(middle - left, 22, coach.offsetWidth - 22) + 'px');
   coach.classList.toggle('aims', !!at);
 }

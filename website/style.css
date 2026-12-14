@@ -174,6 +174,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .coach.show{opacity:1;visibility:visible}
 .coach.aims::before{content:"";position:absolute;left:var(--point);top:-7px;width:16px;height:16px;margin-left:-8px;border-radius:3px;background:inherit;transform:rotate(45deg)}
 .coach em{display:block;margin-top:6px;font-style:normal;font-size:14px;color:#6b6b69}.coach button{white-space:nowrap}
+.coach.down::before{top:auto;bottom:-7px}
 .coach small{grid-column:1/-1;font-size:12.5px;color:#6b6b69}.coach small:empty{display:none}
 .coach.did small::after{content:"  ✓ Got it";color:#131314;font-weight:600}
 .coach button{padding:5px 0;color:#6b6b69;font-size:14px}.coach button:hover{color:#131314}

@@ -74,7 +74,9 @@ const load = i => loading[i] ??= (async () => {
 })().catch(e => { loading[i] = null; throw e; });
 const hand = i => { const { L, R } = SONGS[i]; if (L) { send('song', i, L, R); } };
 
-async function start(i = 0, how = isPhone.matches ? 'play' : 'direct') {
+// The music itself is the visitor's to start, in the player's own window (`play` false), where there is one to press
+const playerShown = () => $('player').getClientRects().length > 0;
+async function start(i = 0, how = isPhone.matches ? 'play' : 'direct', play = how !== 'direct' || !playerShown()) {
   if (started) return;
   started = true;
   const button = $('start');
@@ -90,7 +92,7 @@ async function start(i = 0, how = isPhone.matches ? 'play' : 'direct') {
     hand(i);
     pushMix(); decks.forEach(d => { pushTone(d); pushVol(d); });
     begin(i, how);
-    setPlaying(true);
+    setPlaying(play);
     button.disabled = false;
     button.querySelector('span').textContent = 'Play the demo';
     tip('');
@@ -136,7 +138,7 @@ function setPlaying(on) {
   if (on && !direct) captured = true;
   document.body.classList.toggle('playing', captured || direct);
   send('pause', !on);
-  if (captured || direct) say(!on ? `${APPS[app].name} is paused` : direct ? '' : LATE());
+  if (captured || direct) say(direct ? '' : on ? LATE() : `${APPS[app].name} is paused`);
   drawPlayer();
 }
 const LATE = () => `${APPS[app].name} is playing. You hear it a minute late: time to mix.`;
@@ -347,12 +349,12 @@ function drawPlayer() {
   $('stop').hidden = $('delay').hidden = !captured;
   $$('[data-key="pause"]').forEach(b => { b.textContent = playing ? 'PAUSE' : 'PLAY'; });
 }
-const playSong = i => load(i).then(() => { hand(i); begin(i, direct ? 'direct' : 'play'); setPlaying(true); }).catch(() => say('That song didn’t load'));
+const playSong = (i, play = true) => load(i).then(() => { hand(i); begin(i, direct ? 'direct' : 'play'); setPlaying(play); }).catch(() => say('That song didn’t load'));
 // Another app: its window comes to the front, and the decks have what it plays
 function setApp(i) {
-  if (i === app && started) { if (!playing) setPlaying(true); return; }
+  if (i === app && started) { if (!playing && !direct) setPlaying(true); return; }
   app = i;
-  if (started) { drawPlayer(); playSong(i); } else { set(i); drawPlayer(); start(i); }
+  if (started) { drawPlayer(); playSong(i, playing || !direct); } else { set(i); drawPlayer(); start(i); }
   showPlayer();
 }
 function showPlayer() {
@@ -634,9 +636,9 @@ $('screen').addEventListener('click', e => {
   if (!el) { if (e.target.closest('.island')) open(true); return; }
   const d = el.dataset;
   if (el.id === 'start') wake();
-  else if (el.id === 'pp') started ? setPlaying(!playing) : start(app);
+  else if (el.id === 'pp') started ? setPlaying(!playing) : start(app, undefined, true);
   else if (d.app) setApp(+d.app);
-  else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song); } }
+  else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song, undefined, true); } }
   else if (el.id === 'stop') stopCapture();
   else if (el.id === 'pin') { setPinned(!pinned); }
   else if (el.id === 'curve') { mix.cut = !mix.cut; pushMix(); }
