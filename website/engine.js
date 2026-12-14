@@ -170,6 +170,7 @@ class Engine extends AudioWorkletProcessor {
       case 'spin': d.beginSlip(); d.following = false; d.vel = -20; d.spinning = true; d.halted = false; break;
       case 'live': d.fadeFrom(d.pos); d.pos = this.live; d.vel = 1; d.motorOn = true; d.halted = d.spinning = d.slipping = d.wasTouch = false; d.following = true; break;
       case 'seek': { const h = d.halted; d.jump(a); d.halted = h; break; }
+      case 'nudge': d.jump(d.pos + a); break;              // By, not to: the page's idea of where it is runs a little late
       case 'cue': if (d.cues[a] < 0) d.cues[a] = d.pos; else d.jump(d.cues[a]); break;
       case 'setcue': d.cues[a] = b; break;
     }

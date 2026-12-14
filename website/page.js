@@ -245,7 +245,7 @@ function sync(d) {
     let shift = phase(o) - phase(d);
     if (shift >= .5) shift--;
     if (shift < -.5) shift++;
-    if (Math.abs(shift) > .01) { d.pos += shift * period(d); act('seek', d.k, d.pos); }
+    if (Math.abs(shift) > .01) { d.pos += shift * period(d); act('nudge', d.k, shift * period(d)); }
   }
 }
 const FACTORS = [1, 2, .5];
