@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nightshift</title>
+<meta name="description" content="A pair of DJ decks in your Mac's notch, for whatever is already playing. Try it in the browser, then get the app: free and open source.">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <!-- The pretend Mac: a screen, a menu bar, a notch with Nightshift in it -->
+  <section class="mac" aria-label="Nightshift, running on a pretend Mac">
+    <div class="screen" id="screen">
+      <svg class="wallpaper" id="wallpaper" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+      <div class="menubar" aria-hidden="true">
+        <span><b>Jukebox</b><span>File</span><span>Edit</span><span>Controls</span><span>Window</span></span>
+        <span id="menuright"></span>
+      </div>
+      <div class="notchbox" id="notchbox"></div>
+
+      <div class="pitch">
+        <h1>DJ decks in your Mac’s notch</h1>
+        <p>Nightshift puts two turntables on whatever is already playing. Go on, grab a record.</p>
+        <p class="get">
+          <a class="btn" href="https://github.com/c-hri-sw-u/Nightshift/releases/latest">Download for Mac</a>
+          <a class="btn quiet" href="https://github.com/c-hri-sw-u/Nightshift">View on GitHub</a>
+        </p>
+      </div>
+
+      <aside class="player" id="player" aria-label="Jukebox, the pretend music player"></aside>
+    </div>
+  </section>
+
+  <section class="band moves">
+    <h2>Things to try up there</h2>
+    <ul id="moves"></ul>
+  </section>
+
+  <section class="band install">
+    <img src="icon.png" width="168" height="168" alt="Nightshift's icon: a record with a lit arc around its rim">
+    <div>
+      <h2>Now try it on your own music</h2>
+      <p>The app works on the sound of Spotify, Apple Music, a browser tab, or any other app that’s playing. Nothing to import, and no library to build.</p>
+      <p class="get">
+        <a class="btn" href="https://github.com/c-hri-sw-u/Nightshift/releases/latest">Download for Mac</a>
+        <code>brew install --cask c-hri-sw-u/nightshift/nightshift</code>
+      </p>
+      <p class="fine">macOS 14.2 or later. Signed and notarized. Free, and open source under the GPL.</p>
+    </div>
+  </section>
+</main>
+<footer class="band">
+  <span>The songs in the demo were made in code for this page.</span>
+  <a href="https://github.com/c-hri-sw-u/Nightshift">Source on GitHub</a>
+</footer>
+<script src="console.js"></script>
+<script src="page.js"></script>
+</body>
+</html>
