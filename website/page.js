@@ -265,10 +265,10 @@ function touch(d, on) {
   act('touch', d.k, on);
   if (on && !scratched && started) { scratched = true; setTimeout(() => tip(isPhone.matches ? '' : 'Nice. Hold ← or → to cut with the crossfader, and press ? for every key', 9000), 2500); }
 }
-const scratch = (d, points) => send('move', d.k, points * 3 / 1000 * SR);
+const scratch = (d, points) => send('move', d.k, (backward ? -points : points) * 3 / 1000 * SR);
 
 // ── The screen ──
-$('menuright').innerHTML = `${mark(20)}<svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span>${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
+$('menuright').innerHTML = `<button id="tray" aria-haspopup="menu" aria-label="Nightshift" title="Nightshift">${mark(20)}</button><svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span aria-hidden="true">${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
 // While the wallpaper is being chosen: ?pick shows them all to click through, ?wall=name opens one
 const WALLS = ['graphite', 'petrol', 'cobalt', 'ember', 'ivory', 'pleats', 'silk'], query = new URLSearchParams(location.search);
 const setWall = w => { $('screen').style.setProperty('--wall', `url(img/${w}.jpg)`); $('screen').classList.toggle('light', w === 'ivory'); };
@@ -384,6 +384,18 @@ const sourceMenu = () => [
   ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && playing, run: () => i !== app ? setApp(i) : started ? setPlaying(true) : start(i) })),
   null, { label: 'On your Mac: any app that plays sound', off: true },
 ];
+// The menu bar icon's own menu, as in the app
+let backward = false;
+const trayMenu = () => {
+  const shown = box.classList.contains('open');
+  return [
+    ...isPhone.matches ? [] : [{ label: shown ? 'Hide Deck' : 'Show Deck', run() { setPinned(!shown); open(!shown); } }, null],
+    { label: 'Source', off: true }, ...sourceMenu().slice(0, APPS.length),
+    ...playing ? [{ label: 'Stop Capturing', run: () => setPlaying(false) }] : [],
+    null, { label: 'Reverse Scratch Direction', on: backward, run() { backward = !backward; } },
+    ...isPhone.matches ? [] : [null, { label: 'Keyboard Shortcuts…', run() { open(true); setPinned(true); card(true); } }],
+  ];
+};
 const modeMenu = () => [
   { label: 'MIX', on: true, run() {} }, { label: 'SCRATCH', on: false, off: true, hint: 'in the app' },
   null, { label: 'Auto hand-off', on: autoHandoff, run() { autoHandoff = !autoHandoff; if (started) refresh(); } },
@@ -503,7 +515,7 @@ function grab(e) {
       if (e.pointerType === 'mouse') { const [x, y] = by(ev); return scratch(d, x - y); }
       const b = angle(ev); let t = b - a; a = b;
       if (t > Math.PI) t -= 2 * Math.PI; else if (t < -Math.PI) t += 2 * Math.PI;
-      send('move', d.k, t / (2 * Math.PI) * TURN);
+      send('move', d.k, (backward ? -t : t) / (2 * Math.PI) * TURN);
     } };
   } else if (el.matches('[data-knob]')) {
     const k = el.knob;
@@ -532,7 +544,7 @@ function grab(e) {
 }
 const drop = e => { if (dragging && dragging.id === e.pointerId) { dragging.up?.(); dragging = null; } };
 $('screen').addEventListener('pointerdown', e => { if (!dragging) grab(e); });
-$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel')) e.preventDefault(); });
+$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.apps,.player,.start')) e.preventDefault(); });   // Or Space would press the last button again
 addEventListener('pointermove', e => { if (dragging?.id === e.pointerId) for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) dragging.move?.(ev); });
 addEventListener('pointerup', drop);
 addEventListener('pointercancel', drop);
@@ -569,6 +581,7 @@ $('screen').addEventListener('click', e => {
   else if (el.id === 'pin') { setPinned(!pinned); }
   else if (el.id === 'curve') { mix.cut = !mix.cut; pushMix(); }
   else if (el.id === 'source') openMenu(el, sourceMenu(), !e.detail);
+  else if (el.id === 'tray') openMenu(el, trayMenu(), !e.detail);
   else if (el.id === 'mode') openMenu(el, modeMenu(), !e.detail);
   else if (el.id === 'cardclose') card(false);
   else if (!e.detail) {

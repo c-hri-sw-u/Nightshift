@@ -23,6 +23,10 @@ a{color:inherit}
 .menubar>span{display:flex;gap:20px;align-items:center}
 .menubar>span:last-child{gap:13px}
 .menubar svg{display:block}
+.menubar>span:last-child{height:100%}
+#tray{height:100%;padding:0 8px;margin:0 -6px;border-radius:5px;cursor:default}
+#tray:hover{background:#ffffff1f}#tray[aria-expanded=true]{background:#ffffff3d}
+.screen.light #tray:hover{background:#0000001a}.screen.light #tray[aria-expanded=true]{background:#00000029}
 .notchbox{position:absolute;top:0;left:50%;transform-origin:top center;transform:translateX(-50%) scale(var(--s))}
 .pitch{position:absolute;left:clamp(20px,4vw,64px);bottom:clamp(24px,4.4vh,52px);width:min(620px,56%)}
 .pitch p{margin-top:12px;max-width:46ch;font-size:18px;text-wrap:balance}
@@ -207,7 +211,7 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
   .phone .k{height:42px;border-radius:21px;font:600 13px/1 var(--mono);touch-action:none}
   .phone div{display:flex;gap:8px;margin-top:12px}
   .notchbox .panel{display:none}
-  .pitch{position:relative;left:auto;right:auto;bottom:auto;width:auto;padding:calc(74px + min(74vw,42vh) + 138px) 20px 28px}
+  .pitch{position:relative;left:auto;right:auto;bottom:auto;width:auto;margin-top:calc(74px + min(74vw,42vh) + 138px);padding:0 20px 28px}
   .start,.tip{top:calc(74px + min(74vw,42vh) + 70px)}
   .start{height:50px;font-size:17px}
   .tip{font-size:14.5px;padding:8px 16px}
