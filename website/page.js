@@ -107,7 +107,7 @@ function begin(i) {
   const a = Math.round(order[0].from * 4 * order[0].beat), [A, B] = decks;
   for (const d of decks) Object.assign(d, { vel: 0, running: false, following: false, spinning: false, parked: null, loopOn: false, lock: false, at: null, has: d === A });
   leader = 0; A.pos = a; live = a + DELAY; A.running = true;
-  setPitch(A, 0); setPitch(B, 0); setCross(.5);
+  setPitch(A, 0); setPitch(B, 0); A.shown = B.shown = 0; setCross(.5);
   act('load', { songs: order.map(s => ({ id: s.id, len: s.len })), pos: [a, order[0].len], live });
   A.at = songAt(a);
   presetCues(A);
@@ -153,7 +153,7 @@ function refresh() {
     if (!idle.has) park(idle, songAt(from).end);
   }
   for (const d of decks) {
-    const stop = d.has && d.at ? d.at.end : Infinity, ready = isReady(d);
+    const stop = d.has && d.at ? d.at.end : Infinity, ready = autoHandoff && isReady(d);
     if (d.sentStop !== stop || d.sentReady !== ready) { d.sentStop = stop; d.sentReady = ready; send('deck', d.k, { stopAt: stop, handoff: ready }); }
     if (d.lock) { const p = syncPitch(d); if (p === null) d.lock = false; else if (p !== d.pitch) setPitch(d, p, true); }
   }
@@ -191,7 +191,7 @@ function setPitch(d, p, fromSync) {
 }
 function setBend(d, dir) { d.bend = dir * .04; d.shown = performance.now() + 1200; send('deck', d.k, { bend: d.bend }); }
 function setCross(x) { mix.cross = clamp(x, 0, 1); pushMix(); }
-let gliding = 0;
+let gliding = 0, autoHandoff = true;
 function glide(to) {
   const from = mix.cross, began = performance.now(), me = ++gliding;
   const step = () => { if (me !== gliding) return; const t = Math.min(1, (performance.now() - began) / 400); setCross(from + (to - from) * t); if (t < 1) setTimeout(step, 16); };
@@ -312,7 +312,7 @@ function drawPlayer() {
   $('appname').textContent = a.menu;
   $('appline').textContent = a.name;
   $$('[data-app]').forEach((b, i) => { b.classList.toggle('on', i === app); b.setAttribute('aria-pressed', i === app); });
-  $('source').classList.toggle('on', playing);
+  $('source').firstElementChild.innerHTML = playing ? logo(a) : '';
   $('source').querySelector('span').textContent = a.name;
   $('stop').textContent = playing ? 'Stop' : 'Start';
   $$('[data-key="pause"]').forEach(b => { b.textContent = playing ? 'STOP' : 'PLAY'; });
@@ -337,15 +337,67 @@ $('card').innerHTML = `<button aria-label="Close" id="cardclose">×</button>` + 
   ['KNOBS AND FADERS', [['Drag, scroll', 'Turn or slide (⇧ for fine steps)'], ['Double-click', 'Back to the default']]],
   ['PANEL', [['?', 'This card'], ['Esc', 'Close the card, or the panel']]],
 ].map(([h, rows]) => `<section><h3>${h}</h3>${rows.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</section>`).join('');
+// A Mac menu under a button. Items: { label, icon, on, off, hint, run }, or null for a line between them
+let menu = null;
+function closeMenu(refocus) {
+  if (!menu) return;
+  const { el, from } = menu;
+  menu = null;
+  el.remove();
+  from.setAttribute('aria-expanded', 'false');
+  if (refocus) from.focus();
+}
+function openMenu(from, items, byKey) {
+  if (menu?.from === from) return closeMenu();
+  closeMenu();
+  const el = document.createElement('div'), ticks = items.some(i => i && 'on' in i);
+  el.className = 'menu';
+  el.setAttribute('role', 'menu');
+  el.innerHTML = items.map((i, n) => i ? `<button role="menuitem${'on' in i ? 'checkbox' : ''}" ${'on' in i ? `aria-checked="${i.on}"` : ''} data-item="${n}" tabindex="-1" ${i.off ? 'disabled' : ''}>${ticks ? `<b>${i.on ? '✓' : ''}</b>` : ''}${i.icon || ''}<span>${i.label}</span>${i.hint ? `<em>${i.hint}</em>` : ''}</button>` : '<hr>').join('');
+  const r = from.getBoundingClientRect(), box = $('screen').getBoundingClientRect();
+  $('screen').append(el);
+  el.style.left = clamp(r.left - box.left - 9, 6, box.width - el.offsetWidth - 24) + 'px';   // 9 is the screen's border
+  el.style.top = r.bottom - box.top - 4 + 'px';
+  from.setAttribute('aria-expanded', 'true');
+  menu = { el, from };
+  const all = $$('button:not(:disabled)', el);
+  el.onpointermove = e => e.target.closest('button:not(:disabled)')?.focus({ preventScroll: true });
+  el.onpointerleave = () => { if (el.contains(document.activeElement)) document.activeElement.blur(); };
+  el.onclick = e => { e.stopPropagation(); const b = e.target.closest('button'); if (b) { const { run } = items[b.dataset.item]; closeMenu(); run(); } };
+  el.move = by => { const at = all.indexOf(document.activeElement); all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length].focus({ preventScroll: true }); };
+  if (byKey) all[0].focus();
+}
+addEventListener('pointerdown', e => { if (menu && !e.target.closest('.menu') && !menu.from.contains(e.target)) closeMenu(); }, true);
+addEventListener('resize', () => closeMenu());
+addEventListener('keydown', e => {   // An open menu has the keyboard
+  if (!menu) return;
+  e.stopImmediatePropagation();
+  const c = e.code;
+  if (/^(Enter|Space)$/.test(c)) return;   // The focused item's own click
+  e.preventDefault();
+  if (c === 'Escape') closeMenu(true);
+  else if (c === 'ArrowDown') menu.el.move(1);
+  else if (c === 'ArrowUp') menu.el.move(-1);
+  else if (c === 'Tab') closeMenu();
+});
+const sourceMenu = () => [
+  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && playing, run: () => i !== app ? setApp(i) : started ? setPlaying(true) : start(i) })),
+  null, { label: 'On your Mac: any app that plays sound', off: true },
+];
+const modeMenu = () => [
+  { label: 'MIX', on: true, run() {} }, { label: 'SCRATCH', on: false, off: true, hint: 'in the app' },
+  null, { label: 'Auto hand-off', on: autoHandoff, run() { autoHandoff = !autoHandoff; if (started) refresh(); } },
+  null, { label: 'Keyboard Shortcuts', hint: '?', run: () => card(true) },
+];
 const card = on => { $('card').hidden = !(on ?? $('card').hidden); };
 
 // The island: opens on a short hover, closes a moment after the pointer leaves, unless pinned
 let pinned = true, dwell;
-const open = on => { box.classList.toggle('open', on); if (!on) card(false); };
+const open = on => { if (!on) closeMenu(); box.classList.toggle('open', on); if (!on) card(false); };
 const setPinned = on => { pinned = on; $('pin').classList.toggle('on', on); };
 setPinned(true); open(!new URLSearchParams(location.search).has('collapsed'));
 box.addEventListener('pointerenter', () => { clearTimeout(dwell); dwell = setTimeout(() => open(true), 200); }, true);
-$('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (!pinned) dwell = setTimeout(() => { if (!decks.some(d => d.touching) && !dragging) open(false); }, 450); });
+$('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (!pinned) dwell = setTimeout(() => { if (!decks.some(d => d.touching) && !dragging && !menu) open(false); }, 450); });
 
 // ── Drawing, once a frame ──
 const ui = [0, 1].map(k => { const u = document.querySelector(`[data-unit="${k}"]`); return { u, plat: u.querySelector('.platter'), left: u.querySelector('[data-left]'), bpm: u.querySelector('[data-bpm]'), strip: u.querySelector('[data-strip]'), pads: $$('.pad', u), keys: Object.fromEntries($$('[data-key]', u).map(b => [b.dataset.key, b])), vol: document.querySelector(`[data-fader="${k}"]`) }; });
@@ -516,8 +568,8 @@ $('screen').addEventListener('click', e => {
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song); } }
   else if (el.id === 'pin') { setPinned(!pinned); }
   else if (el.id === 'curve') { mix.cut = !mix.cut; pushMix(); }
-  else if (el.id === 'source') setApp((app + 1) % APPS.length);
-  else if (el.id === 'mode') say('The demo has MIX. SCRATCH, with its sampler and drum machine, is in the app.');
+  else if (el.id === 'source') openMenu(el, sourceMenu(), !e.detail);
+  else if (el.id === 'mode') openMenu(el, modeMenu(), !e.detail);
   else if (el.id === 'cardclose') card(false);
   else if (!e.detail) {
     if (!started) start(app);
