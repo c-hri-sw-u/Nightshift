@@ -261,11 +261,17 @@ function touch(d, on) {
 const scratch = (d, points) => send('move', d.k, points * 3 / 1000 * SR);
 
 // ── The screen ──
-$('menuright').innerHTML = `${mark(20)}<svg width="18" height="14" viewBox="0 0 18 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M1.5 5.2a11 11 0 0 1 15 0M4.2 8.2a7 7 0 0 1 9.6 0M7 11.2a3 3 0 0 1 4 0"/></svg><span>${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
-const wall = new URLSearchParams(location.search).get('wall');
-if (['vinyl', 'silk', 'ridges'].includes(wall)) $('screen').style.setProperty('--wall', `url(img/${wall}.jpg)`);
-// As big as fits, leaving room under it for the words
-const scale = () => innerWidth < 820 ? 1 : Math.max(1, Math.min((innerWidth - 80) / 798, (Math.min(innerHeight, 1028) - 70) / 620, 1.7));
+$('menuright').innerHTML = `${mark(20)}<svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span>${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
+// While the wallpaper is being chosen: ?pick shows them all to click through, ?wall=name opens one
+const WALLS = ['graphite', 'petrol', 'cobalt', 'ember', 'ivory', 'pleats', 'silk'], query = new URLSearchParams(location.search);
+const setWall = w => { $('screen').style.setProperty('--wall', `url(img/${w}.jpg)`); $('screen').classList.toggle('light', w === 'ivory'); };
+if (WALLS.includes(query.get('wall'))) setWall(query.get('wall'));
+if (query.has('pick')) {
+  document.body.insertAdjacentHTML('beforeend', `<div class="pick">${WALLS.map(w => `<button data-wall="${w}" style="background-image:url(img/${w}.jpg)"><span>${w}</span></button>`).join('')}</div>`);
+  document.querySelector('.pick').onclick = e => { const b = e.target.closest('button'); if (b) setWall(b.dataset.wall); };
+}
+// About as much of the screen as on a real Mac, as long as it can be read
+const scale = () => innerWidth < 820 ? 1 : clamp((innerWidth - 46) * .62 / 778, 1, Math.max(1, Math.min(1.5, (Math.min(innerHeight, 1028) - 70) / 620)));
 const fit = () => document.documentElement.style.setProperty('--s', scale().toFixed(3));
 addEventListener('resize', fit);
 fit();
@@ -280,7 +286,7 @@ function drawPlayer() {
   const now = songAt(live).song;
   $('player').innerHTML = `<header><i></i><i></i><i></i><span>${APPS[app]}</span></header>
     <div class="sources" role="group" aria-label="Where the music plays">${APPS.map((a, i) => `<button data-app="${i}" class="${i === app ? 'on' : ''}" aria-pressed="${i === app}">${a}</button>`).join('')}</div>
-    <div class="now">${thumb(now)}<div><b>${now.title}</b>${now.artist}</div><button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#1b1826">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button></div>
+    <div class="now">${thumb(now)}<div><b>${now.title}</b>${now.artist}</div><button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button></div>
     <div class="bar"><i></i></div>
     <ul class="list">${SONGS.map((s, i) => `<li><button data-song="${i}" class="${s === now ? 'on' : ''}">${thumb(s)}<span>${s.title}</span>${clock(s.len / SR)}</button></li>`).join('')}</ul>
     <p class="note">A stand-in for your own player, running a minute ahead of the decks.</p>`;
