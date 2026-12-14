@@ -149,19 +149,25 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .tip{position:absolute;left:50%;top:calc(286px*var(--s) + 26px);transform:translateX(-50%);padding:10px 20px;border-radius:22px;background:#161617f0;font-size:16px;line-height:1.4;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;width:max-content;max-width:clamp(250px,100% - 800px,560px)}
 .tip.show{opacity:1}
 .playing .start{display:none}
-.sources{display:flex;gap:4px;margin:0 10px 8px;padding:3px;border-radius:9px;background:#0b0b0c}
-.sources button{flex:1;height:30px;border-radius:7px;color:var(--soft);font:500 13px/1 var(--ui)}
-.sources button.on{background:#47474b;color:var(--ink)}
+.apps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px;font-size:16px}
+.apps button{display:flex;gap:9px;align-items:center;height:42px;padding:0 16px 0 12px;border-radius:21px;background:#131314b3;box-shadow:inset 0 0 0 1px #ffffff2e;font:500 16px/1 var(--ui)}
+.apps button:hover{background:#2a2a2c}.apps button.on{background:#3a3a3d;box-shadow:inset 0 0 0 1.5px #ffffff8c}
+.apps span{padding-left:4px}
+.logo{width:20px;height:20px;flex:none}
+.player header .logo{width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:6px}
+.player header .url{flex:1;margin:0 49px 0 12px;padding:3px 0;border-radius:6px;background:#0b0b0c;color:var(--soft)}
+.sleeve{padding:4px 14px 12px}.sleeve svg{display:block;width:196px;height:196px;margin:0 auto;border-radius:10px;box-shadow:0 8px 24px #00000080}
+.video{position:relative;margin-bottom:12px}.video>svg{display:block;width:100%;aspect-ratio:16/9}.video .bar{position:absolute;inset:auto 0 0;margin:0;border-radius:0;background:#ffffff59}.video .bar i{border-radius:0;background:#fff}
 .bar{height:3px;margin:0 14px 10px;border-radius:2px;background:#ffffff1c}.bar i{display:block;height:100%;width:0;border-radius:2px;background:var(--off)}
 .list button{display:flex;gap:10px;align-items:center;width:100%;padding:6px;border-radius:7px;color:var(--soft);font:inherit;text-align:left}
 .list button:hover{background:#ffffff0c}.list button.on{background:#ffffff12;color:var(--ink)}
-.note{padding:0 14px 12px;color:var(--soft);font-size:12.5px}
 
 /* A pale wallpaper takes dark words */
 .screen.light{--fade:#f4f2ed;color:#131314}
 .screen.light .menubar{background:#ffffff40}
 .screen.light .pitch .btn{background:#131314;color:#f0efeb}
 .screen.light .pitch .btn.quiet{background:#ffffffa6;color:#131314;box-shadow:inset 0 0 0 1px #0000002e}
+.screen.light .apps button{background:#ffffffa6;box-shadow:inset 0 0 0 1px #0000002e}.screen.light .apps button.on{background:#fff;box-shadow:inset 0 0 0 1.5px #131314}
 .screen.light .start{background:#131314;color:#f0efeb}
 .screen.light .tip,.screen.light .player{color:var(--ink)}
 .pick{position:fixed;z-index:9;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:8px;padding:8px;border-radius:14px;background:#000000cc}
@@ -181,18 +187,19 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 .fine,footer{color:var(--soft);font-size:15px}
 footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;padding-block:26px 40px;border-top:1px solid #ffffff1a}
 
-@media(max-height:800px){.note{display:none}.player .list{padding-bottom:6px}}
+@media(max-height:800px){.sleeve svg{width:130px;height:130px}.player .list{padding-bottom:6px}}
 @media(max-width:1000px){.tip{max-width:min(560px,90%)}.moves ul{grid-template-columns:1fr 1fr}.player{display:none}.pitch{width:auto;right:20px}}
 /* A phone: no room for the console, so one record to scratch */
 @media(max-width:819px){
   .mac{padding:8px 8px 0}
-  .screen{height:max(640px,calc(100svh - 16px));border-width:6px;border-radius:30px}
+  .screen{height:auto;min-height:calc(100svh - 16px);border-width:6px;border-radius:30px}
   .menubar>span:first-child span{display:none}
   .phone{position:absolute;top:74px;left:50%;transform:translateX(-50%);width:min(74vw,42vh)}
   .phone .platter{width:100%;height:auto}
   .phone .k{height:42px;border-radius:21px;font:600 13px/1 var(--mono);touch-action:none}
   .phone div{display:flex;gap:8px;margin-top:12px}
   .notchbox .panel{display:none}
+  .pitch{position:relative;left:auto;right:auto;bottom:auto;width:auto;padding:calc(74px + min(74vw,42vh) + 138px) 20px 28px}
   .start,.tip{top:calc(74px + min(74vw,42vh) + 70px)}
   .start{height:50px;font-size:17px}
   .tip{font-size:14.5px;padding:8px 16px}

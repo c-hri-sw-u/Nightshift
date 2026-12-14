@@ -3,7 +3,14 @@
 const $ = id => document.getElementById(id), $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const SR = 48000, DELAY = 60 * SR, TURN = 1.8 * SR;   // A minute behind the player; 33⅓ rpm
-const APPS = ['Spotify', 'Apple Music', 'YouTube'];
+// Where the music can be playing: each has a window of its own shape and starts with its own song (the one with
+// the same number below). Marks from Simple Icons (CC0), unaltered; the names and marks are their owners'.
+const APPS = [
+  { name: 'Spotify', menu: 'Spotify', color: '#1ed760', icon: 'M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z' },
+  { name: 'Apple Music', menu: 'Music', color: '#fa243c', icon: 'M23.994 6.124a9.23 9.23 0 00-.24-2.19c-.317-1.31-1.062-2.31-2.18-3.043a5.022 5.022 0 00-1.877-.726 10.496 10.496 0 00-1.564-.15c-.04-.003-.083-.01-.124-.013H5.986c-.152.01-.303.017-.455.026-.747.043-1.49.123-2.193.4-1.336.53-2.3 1.452-2.865 2.78-.192.448-.292.925-.363 1.408-.056.392-.088.785-.1 1.18 0 .032-.007.062-.01.093v12.223c.01.14.017.283.027.424.05.815.154 1.624.497 2.373.65 1.42 1.738 2.353 3.234 2.801.42.127.856.187 1.293.228.555.053 1.11.06 1.667.06h11.03a12.5 12.5 0 001.57-.1c.822-.106 1.596-.35 2.295-.81a5.046 5.046 0 001.88-2.207c.186-.42.293-.87.37-1.324.113-.675.138-1.358.137-2.04-.002-3.8 0-7.595-.003-11.393zm-6.423 3.99v5.712c0 .417-.058.827-.244 1.206-.29.59-.76.962-1.388 1.14-.35.1-.706.157-1.07.173-.95.045-1.773-.6-1.943-1.536a1.88 1.88 0 011.038-2.022c.323-.16.67-.25 1.018-.324.378-.082.758-.153 1.134-.24.274-.063.457-.23.51-.516a.904.904 0 00.02-.193c0-1.815 0-3.63-.002-5.443a.725.725 0 00-.026-.185c-.04-.15-.15-.243-.304-.234-.16.01-.318.035-.475.066-.76.15-1.52.303-2.28.456l-2.325.47-1.374.278c-.016.003-.032.01-.048.013-.277.077-.377.203-.39.49-.002.042 0 .086 0 .13-.002 2.602 0 5.204-.003 7.805 0 .42-.047.836-.215 1.227-.278.64-.77 1.04-1.434 1.233-.35.1-.71.16-1.075.172-.96.036-1.755-.6-1.92-1.544-.14-.812.23-1.685 1.154-2.075.357-.15.73-.232 1.108-.31.287-.06.575-.116.86-.177.383-.083.583-.323.6-.714v-.15c0-2.96 0-5.922.002-8.882 0-.123.013-.25.042-.37.07-.285.273-.448.546-.518.255-.066.515-.112.774-.165.733-.15 1.466-.296 2.2-.444l2.27-.46c.67-.134 1.34-.27 2.01-.403.22-.043.442-.088.663-.106.31-.025.523.17.554.482.008.073.012.148.012.223.002 1.91.002 3.822 0 5.732z' },
+  { name: 'YouTube', menu: 'Safari', color: '#ff0000', icon: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z' },
+];
+const logo = a => `<svg class="logo" viewBox="0 0 24 24" fill="${a.color}" aria-hidden="true"><path d="${a.icon}"/></svg>`;
 const isPhone = matchMedia('(max-width:819px)');
 
 // The demo's songs (tools/make-songs.mjs), with covers drawn here (100 x 100). Each starts on its first beat and
@@ -67,7 +74,7 @@ const load = i => loading[i] ??= (async () => {
 })().catch(e => { loading[i] = null; throw e; });
 const hand = i => { const { L, R } = SONGS[i]; if (L) { send('song', i, L, R); } };
 
-async function start() {
+async function start(i = 0) {
   if (started) return;
   started = true;
   const button = $('start');
@@ -76,17 +83,17 @@ async function start() {
   try {
     ctx = new AudioContext({ sampleRate: SR, latencyHint: 'interactive' });
     const resumed = ctx.resume();   // Inside the click, as browsers ask
-    await Promise.all([load(0), ctx.audioWorklet.addModule('engine.js'), resumed]);
+    await Promise.all([load(i), ctx.audioWorklet.addModule('engine.js'), resumed]);
     node = new AudioWorkletNode(ctx, 'nightshift', { numberOfInputs: 0, outputChannelCount: [2] });
     node.port.onmessage = e => heard(e.data);
     node.connect(ctx.destination);
-    hand(0);
+    hand(i);
     pushMix(); decks.forEach(d => { pushTone(d); pushVol(d); });
-    begin(0);
+    begin(i);
     setPlaying(true);
     document.body.classList.add('playing');
     tip(isPhone.matches ? 'Put a finger on the record and spin it' : 'Now grab a record: drag it, or swipe with two fingers');
-    for (const i of [1, 2]) load(i).then(() => hand(i)).catch(() => say(`Couldn't load ${SONGS[i].title}`));
+    for (const { id } of SONGS) if (id !== i) load(id).then(() => hand(id)).catch(() => say(`Couldn't load ${SONGS[id].title}`));
   } catch (e) {
     console.error(e);
     started = false; button.disabled = false;
@@ -105,7 +112,7 @@ function begin(i) {
   A.at = songAt(a);
   presetCues(A);
   refresh();
-  say(`${APPS[app]} is playing. You hear it a minute late, so there is time to mix.`);
+  say(`${APPS[app].name} is playing. You hear it a minute late: time to mix.`);
 }
 function setPlaying(on) { playing = on; if (on) ctx?.resume(); send('pause', !on); drawPlayer(); }
 
@@ -282,22 +289,42 @@ box.innerHTML = island() + consolePanel([blank, blank]);
 $('screen').insertAdjacentHTML('beforeend', `<div class="phone">${platter('lead', blank).replace(/Deck undefined/, 'The playing deck')}<div>${key('spin', 'lead', 'SPIN', 'var(--orange)', 'Backspin')}${key('rev', 'lead', 'REV', 'var(--orange)', 'Hold to play backward')}${key('loop', 'lead', 'LOOP', 'var(--orange)', 'Loop four beats')}${key('pause', 'lead', 'STOP', 'var(--orange)', 'Stop the music')}</div></div>`);
 const deckOf = el => el.dataset.deck === 'lead' ? decks[leader] : decks[+el.dataset.deck];
 
+$('apps').innerHTML = APPS.map((a, i) => `<button data-app="${i}">${logo(a)}${a.name}</button>`).join('') + '<span>or any other app</span>';
+
+// The player's window: what you hear, in the window it would be in
+const nowPlaying = () => decks[leader].at || songAt(decks[leader].pos);
 function drawPlayer() {
-  const now = songAt(live).song;
-  $('player').innerHTML = `<header><i></i><i></i><i></i><span>${APPS[app]}</span></header>
-    <div class="sources" role="group" aria-label="Where the music plays">${APPS.map((a, i) => `<button data-app="${i}" class="${i === app ? 'on' : ''}" aria-pressed="${i === app}">${a}</button>`).join('')}</div>
-    <div class="now">${thumb(now)}<div><b>${now.title}</b>${now.artist}</div><button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button></div>
-    <div class="bar"><i></i></div>
-    <ul class="list">${SONGS.map((s, i) => `<li><button data-song="${i}" class="${s === now ? 'on' : ''}">${thumb(s)}<span>${s.title}</span>${clock(s.len / SR)}</button></li>`).join('')}</ul>
-    <p class="note">A stand-in for your own player, running a minute ahead of the decks.</p>`;
+  const { song: now } = nowPlaying(), next = order[(order.indexOf(now) + 1) % order.length], a = APPS[app];
+  const pp = `<button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button>`;
+  const words = `<div><b>${now.title}</b>${now.artist}</div>`, bar = '<div class="bar"><i></i></div>';
+  const row = s => `<li><button data-song="${s.id}" class="${s === now ? 'on' : ''}">${thumb(s)}<span>${s.title}</span>${clock(s.len / SR)}</button></li>`;
+  const lights = '<i></i><i></i><i></i>';
+  $('player').className = 'player w' + app;
+  $('player').innerHTML = [
+    // A list, with what is playing on top
+    () => `<header>${lights}<span>${logo(a)}${a.name}</span></header><div class="now">${thumb(now)}${words}${pp}</div>${bar}<ul class="list">${order.map(row).join('')}</ul>`,
+    // A big sleeve
+    () => `<header>${lights}<span>${logo(a)}${a.name}</span></header><div class="sleeve">${thumb(now)}</div><div class="now">${words}${pp}</div>${bar}<ul class="list">${row(next)}</ul>`,
+    // A video in a browser
+    () => `<header>${lights}<span class="url">${logo(a)}youtube.com</span></header><div class="video"><svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><svg y="-35" width="160" height="160" viewBox="0 0 100 100">${now.cover}</svg></svg>${bar}</div><div class="now">${words}${pp}</div><ul class="list">${row(next)}</ul>`,
+  ][app]();
   drawPlayer.now = now;
-  $('appname').textContent = $('appline').textContent = APPS[app];
+  $('appname').textContent = a.menu;
+  $('appline').textContent = a.name;
+  $$('[data-app]').forEach((b, i) => { b.classList.toggle('on', i === app); b.setAttribute('aria-pressed', i === app); });
   $('source').classList.toggle('on', playing);
-  $('source').querySelector('span').textContent = APPS[app];
+  $('source').querySelector('span').textContent = a.name;
   $('stop').textContent = playing ? 'Stop' : 'Start';
   $$('[data-key="pause"]').forEach(b => { b.textContent = playing ? 'STOP' : 'PLAY'; });
 }
-function setApp(i) { app = i; drawPlayer(); if (started) say(`Now listening to ${APPS[app]}`); }
+const playSong = i => load(i).then(() => { hand(i); begin(i); setPlaying(true); }).catch(() => say('That song didn’t load'));
+// Another app: its window comes to the front, and the decks have what it plays
+function setApp(i) {
+  if (i === app && started) return;
+  app = i;
+  if (started) { drawPlayer(); playSong(i); } else { set(i); drawPlayer(); start(i); }
+  $('player').animate?.([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
+}
 let tipTimer;
 function tip(text, ms) { clearTimeout(tipTimer); const t = $('tip'); if (text) t.textContent = text; t.classList.toggle('show', !!text); if (ms) tipTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
@@ -390,9 +417,9 @@ function draw(now) {
   text($('delay'), `DELAY ${delay.toFixed(0)}s`);
   if (box.classList.contains('open') && !isPhone.matches) drawWave(document.querySelector('.wave'), decks.map(d => d.at && { at: d.pos / SR, speed: Math.max(.5, 1 + d.pitch / 100 + d.bend), beat: period(d) / SR, origin: d.at.start / SR, loop: d.loopOn && [d.loopStart / SR, d.loopLen / SR], peak: peakOf(d.at) }));
   else { const m = $('islandmark'), s = lead.at?.song; if (m.song !== s) { m.song = s; m.innerHTML = mark(22, s?.cover); } m.querySelector('g')?.setAttribute('transform', `rotate(${(lead.pos % TURN) / TURN * 360} 7.3 9)`); }
-  const p = songAt(live);
+  const p = nowPlaying();
   if (p.song !== drawPlayer.now) drawPlayer();
-  document.querySelector('.bar i').style.width = (live - p.start) / (p.end - p.start) * 100 + '%';
+  document.querySelector('.bar i').style.width = clamp((lead.pos - p.start) / (p.end - p.start), 0, 1) * 100 + '%';
 }
 
 // ── Pointer ──
@@ -410,7 +437,7 @@ function grab(e) {
   if (!el || e.button) return;
   e.preventDefault();   // Keeps the focus, and so Space and the arrows, off the buttons
   document.activeElement?.blur();
-  if (!started) { start(); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
+  if (!started) { start(app); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
   const again = lastDown.el === el && performance.now() - lastDown.t < 350 || e.altKey;
   lastDown.el = el; lastDown.t = performance.now();
   const s = scale(), by = ev => { const d = [(ev.clientX - at[0]) / s, (ev.clientY - at[1]) / s]; at = [ev.clientX, ev.clientY]; return d; };
@@ -483,17 +510,17 @@ $('screen').addEventListener('click', e => {
   const el = e.target.closest('button');
   if (!el) { if (e.target.closest('.island')) open(true); return; }
   const d = el.dataset;
-  if (el.id === 'start') start();
-  else if (el.id === 'pp' || el.id === 'stop') started ? setPlaying(!playing) : start();
+  if (el.id === 'start') start(app);
+  else if (el.id === 'pp' || el.id === 'stop') started ? setPlaying(!playing) : start(app);
   else if (d.app) setApp(+d.app);
-  else if (d.song) { if (!started) { start(); } else load(+d.song).then(() => { hand(+d.song); begin(+d.song); setPlaying(true); }).catch(() => say('That song didn’t load')); }
+  else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song); } }
   else if (el.id === 'pin') { setPinned(!pinned); }
   else if (el.id === 'curve') { mix.cut = !mix.cut; pushMix(); }
   else if (el.id === 'source') setApp((app + 1) % APPS.length);
   else if (el.id === 'mode') say('The demo has MIX. SCRATCH, with its sampler and drum machine, is in the app.');
   else if (el.id === 'cardclose') card(false);
   else if (!e.detail) {
-    if (!started) start();
+    if (!started) start(app);
     else if (d.key) { const k = deckOf(el); if (hold[d.key]) { hold[d.key](k, true); setTimeout(() => hold[d.key](k, false), 500); } else press[d.key](k); }
     else if (d.cue) cue(deckOf(el), +d.cue, e.shiftKey);
     else if (d.kill) { const [k, i] = killOf(el); setKill(el, !k.kill[i]); }
@@ -569,12 +596,14 @@ addEventListener('blur', () => {   // Nothing stays held when the window loses t
 });
 
 // ── Before the first press: the decks as they will be, waveforms and all ──
-{
+function set(i) {
   const [A, B] = decks;
-  A.pos = SONGS[0].from * 4 * SONGS[0].beat; live = A.pos + DELAY; A.at = songAt(A.pos);
-  B.parked = SONGS[0].len; B.at = songAt(B.parked + 100); B.pos = B.parked - .02 * SR;
+  order = SONGS.map((_, j) => SONGS[(i + j) % SONGS.length]);
+  A.pos = order[0].from * 4 * order[0].beat; live = A.pos + DELAY; A.at = songAt(A.pos);
+  B.parked = order[0].len; B.at = songAt(B.parked + 100); B.pos = B.parked - .02 * SR;
   A.cues = [0, 1, -1, -1]; B.cues = [0, 1, -1, -1];
 }
+set(0);
 drawPlayer();
 say('Press play to start the music');
 load(0).then(() => load(1)).catch(() => {});
