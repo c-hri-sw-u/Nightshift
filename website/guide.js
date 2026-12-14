@@ -8,6 +8,10 @@ const part = (d, name) => ui[d.k].u.querySelector(`[data-key="${name}"]`);
 const letter = d => 'AB'[d.k];
 const tour = { steps: [], n: -1, over: true, doneAt: 0 };
 const DESK_TOUR = [
+  { at: () => $('source'), say: () => `${APPS[app].name} is playing, the way it always does. <b>Click Choose source and pick it</b> to put it on the decks.`,
+    when: () => direct, done: () => captured, quick: true },
+  { at: () => $('delay'), say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> PLAY starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
+    when: () => !!wait, done: () => !wait, skip: ['Skip the wait', () => endWait()], quick: true },
   { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Drag it back and forth</b> to scratch, or swipe it with two fingers.',
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
   { at: () => cross, say: () => '<b>Hold <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
@@ -40,23 +44,27 @@ function nextStep() {
   coach.classList.remove('did');
   coach.children[0].textContent = step.last ? '' : `${tour.n + 1} of ${tour.steps.length - 1}`;
   coach.children[1].innerHTML = step.say();
-  coach.children[2].textContent = step.last ? 'Done' : 'Skip';
+  coach.children[2].textContent = step.last ? 'Done' : step.skip?.[0] || 'Skip';
   if (step.last) tour.doneAt = performance.now() + 9000;
 }
-function endTour() { tour.over = true; coach.classList.remove('show'); ring.classList.remove('show'); }
-$('skip').onclick = e => { e.stopPropagation(); endTour(); };
+function endTour() {
+  if (direct) capture(app, 'play');   // Skipped, or the window got too small for it: straight to the decks
+  tour.over = true; coach.classList.remove('show'); ring.classList.remove('show');
+}
+$('skip').onclick = e => { e.stopPropagation(); const skip = tour.steps[tour.n]?.skip; skip ? skip[1]() : endTour(); };
 
 function runTour(now) {
   requestAnimationFrame(runTour);
   if (tour.over) return;
   if (!!tour.steps.length && (tour.steps === PHONE_TOUR) !== isPhone.matches) return endTour();
   // Out of the way while the decks are closed, stopped, or under a menu or the shortcuts
-  const visible = captured && !menu && $('card').hidden && (isPhone.matches || box.classList.contains('open'));
+  const visible = (captured || direct) && !menu && $('card').hidden && (isPhone.matches || box.classList.contains('open'));
   const step = tour.steps[tour.n], at = step.at?.();
+  if (direct && tour.app !== app) { tour.app = app; coach.children[1].innerHTML = step.say(); }
   coach.classList.toggle('show', visible);
   ring.classList.toggle('show', visible && !!at && !tour.doneAt);
   if (!visible) return;
-  if (step.done && !tour.doneAt && step.done()) { tour.doneAt = now + 900; coach.classList.add('did'); }
+  if (step.done && !tour.doneAt && step.done()) { if (step.quick) return nextStep(); tour.doneAt = now + 900; coach.classList.add('did'); }
   if (tour.doneAt && now > tour.doneAt) return nextStep();
   const s = $('screen').getBoundingClientRect(), edge = isPhone.matches ? 6 : 9, X = s.left + edge, Y = s.top + edge, W = s.width - 2 * edge;
   const r = at?.getBoundingClientRect(), pad = 5, middle = r ? r.left + r.width / 2 - X : W / 2;
@@ -87,11 +95,11 @@ const HINTS = [   // [what, name, text, key]
   ['[data-kill]', el => [`Kill ${el.textContent}`, 'Takes this band out completely. Click again to bring it back.']],
   ['[data-cue]', el => { const i = +el.dataset.cue, set = decks[+el.dataset.deck].cues[i] >= 0, n = i + 1 + el.dataset.deck * 4; return [`Hot cue ${n}`, set ? 'Jumps to the moment marked here. Shift-click to clear it.' : 'Marks this moment, so you can jump back to it.', n]; }],
   ['[data-bpm]', () => ['Tempo', 'Beats per minute, at this deck’s pitch. Click if it reads double or half.']],
-  ['[data-left]', el => [el.textContent === 'NEXT READY' ? 'Next song' : el.textContent.includes('LIVE') ? 'Live' : 'Time left', el.textContent === 'NEXT READY' ? 'Waiting at its first beat. Press PLAY to bring it in, or it starts by itself when the other song ends.' : el.textContent.includes('LIVE') ? 'This deck plays what the player plays, as it plays it.' : 'Until the song on this deck ends.']],
+  ['[data-left]', el => wait ? +el.closest('[data-unit]').dataset.unit ? ['Waiting', 'This deck gets the next song as soon as the player starts it.'] : ['Starts in', 'Deck A starts by itself once a minute of music has built up. PLAY starts it now; LIVE plays the player as it is.'] : [el.textContent === 'NEXT READY' ? 'Next song' : el.textContent.includes('LIVE') ? 'Live' : 'Time left', el.textContent === 'NEXT READY' ? 'Waiting at its first beat. Press PLAY to bring it in, or it starts by itself when the other song ends.' : el.textContent.includes('LIVE') ? 'This deck plays what the player plays, as it plays it.' : 'Until the song on this deck ends.']],
   ['.wave', () => ['Waveforms', 'Deck A above deck B. The line in the middle is now, and what is coming is on the right. Ticks are beats.']],
   ['.mt', () => ['Levels', 'How loud deck A, the mix (M) and deck B are.']],
   ['#curve', () => ['Crossfader curve', 'SMOOTH blends the two songs. CUT switches sharply, for scratching.']],
-  ['#delay', () => ['Delay', 'How far what you hear is behind the player. That is the room you have to mix in.']],
+  ['#delay', () => wait ? ['Building', 'A minute of music is building up, so you have room to mix.'] : ['Delay', 'How far what you hear is behind the player. That is the room you have to mix in.']],
   ['#stop', () => ['Stop', 'Lets go of the player.']],
   ['#pin', () => ['Pin', pinned ? 'On: the decks stay open. Click, and they tuck into the notch when the pointer leaves.' : 'Keeps the decks open when the pointer leaves.']],
   ['#source', () => ['Source', 'The app whose music is on the decks.']],

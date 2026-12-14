@@ -56,8 +56,9 @@ a{color:inherit}
 .shape{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .island .ear{transition:opacity .2s}.island.bare .ear{opacity:0}
 .meter3{display:flex;gap:2px;align-items:center}.meter3 i{width:2px;border-radius:1px;background:var(--orange)}
+.meter3 b{font:600 9px/1 var(--mono);color:var(--orange)}.meter3 b:empty,.meter3.counting i{display:none}
 .meter3.live i{background:var(--off)}
-.meter3.paused i{height:9px;background:var(--off);opacity:.8}.meter3.paused i:last-child{display:none}
+.meter3.paused i{height:9px;background:var(--off);opacity:.8}.meter3.paused i:nth-child(3){display:none}
 .panel{position:relative;width:778px;height:286px;padding:0 12px 12px;font:500 7px/9px var(--mono);color:var(--off);user-select:none;-webkit-user-select:none;filter:drop-shadow(0 8px 14px #0000008c)}
 .head{position:relative;height:34px;display:flex;justify-content:space-between;align-items:center;font-family:var(--ui)}
 .head>div{display:flex;align-items:center;gap:8px}
@@ -116,8 +117,9 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .head .out{font:500 9.5px/17px var(--mono);padding:0 7px;color:var(--label)}
 .head .out,.read .out{background:var(--recess)}
 .head>div{width:calc(50% - 108px)}.head>div:last-child{justify-content:flex-end}
-.status{flex:1;line-height:1.25;max-height:2.5em;overflow:hidden}
+.status{flex:1;white-space:pre-line;line-height:1.25;max-height:2.5em;overflow:hidden}
 .src{white-space:nowrap}.src i:has(.logo){width:13px;height:13px;border-radius:0;background:none}.src .logo{display:block;width:13px;height:13px}
+.status.wait{white-space:pre;overflow:visible}
 .head .src:hover{background:#333}.head .src[aria-expanded=true]{background:#3f3f42}
 .menu{position:absolute;z-index:5;min-width:190px;padding:5px;border-radius:9px;background:#2b2b2deb;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);box-shadow:0 0 0 .5px #000,inset 0 0 0 1px #ffffff26,0 12px 34px #00000099;color:#f0efeb;font:14px/1 var(--ui)}
 .menu button{display:flex;gap:8px;align-items:center;width:100%;height:27px;padding:0 10px 0 6px;border-radius:5px;text-align:left;white-space:nowrap;outline:0;cursor:default}
@@ -171,6 +173,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .coach{position:absolute;z-index:4;display:grid;grid-template-columns:1fr auto;gap:4px 18px;align-items:end;width:min(360px,100% - 24px);padding:13px 16px 13px 18px;border-radius:14px;background:#f0efeb;color:#131314;box-shadow:0 14px 40px #00000080;font-size:16px;line-height:1.4;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
 .coach.show{opacity:1;visibility:visible}
 .coach.aims::before{content:"";position:absolute;left:var(--point);top:-7px;width:16px;height:16px;margin-left:-8px;border-radius:3px;background:inherit;transform:rotate(45deg)}
+.coach em{display:block;margin-top:6px;font-style:normal;font-size:14px;color:#6b6b69}.coach button{white-space:nowrap}
 .coach small{grid-column:1/-1;font-size:12.5px;color:#6b6b69}.coach small:empty{display:none}
 .coach.did small::after{content:"  ✓ Got it";color:#131314;font-weight:600}
 .coach button{padding:5px 0;color:#6b6b69;font-size:14px}.coach button:hover{color:#131314}

@@ -123,7 +123,7 @@ function consolePanel(decks) {
 }
 
 // While an app is captured the island has an ear either side of the notch (34 points each); otherwise it is the notch
-const island = () => `<div class="island">${notchShape(222, 34, 6, 10)}<span class="ear" id="islandmark"></span><span class="ear meter3" id="islandmeter"><i></i><i></i><i></i></span></div>`;
+const island = () => `<div class="island">${notchShape(222, 34, 6, 10)}<span class="ear" id="islandmark"></span><span class="ear meter3" id="islandmeter"><i></i><i></i><i></i><b id="islandtime"></b></span></div>`;
 
 // Both decks' waveforms, as WaveformView draws them: 6 seconds across at the deck's speed, the playhead in the
 // middle, what has been played dimmer than what is coming. A lane: { at, speed, beat, origin, loop, peak(t0, t1) }, in seconds

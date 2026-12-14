@@ -139,6 +139,81 @@ class Tape {
 const hermite = (a, b, c, d, t) => (((.5 * (d - a) + 1.5 * (b - c)) * t + a - 2.5 * b + 2 * c - .5 * d) * t + .5 * (c - a)) * t + b;
 const soft = x => { const a = Math.abs(x); if (a <= .8) return x; const y = .8 + .2 * Math.tanh((a - .8) / .2); return x < 0 ? -y : y; };
 
+// Four drum-machine sounds made from sines, square waves and noise: kick, snare, closed hi-hat, clap (synthesizeDrums)
+function makeDrums() {
+  const sr = sampleRate, noise = () => Math.random() * 2 - 1, TAU = 2 * Math.PI;
+  const rbj = (f, q, band) => {
+    const w = TAU * Math.min(f, .45 * sr) / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), x = new Filter();
+    if (band) x.set(al, 0, -al, 1 + al, -2 * c, 1 - al); else x.set((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
+    return x;
+  };
+  const make = (seconds, level, sample) => {
+    const n = Math.floor(seconds * sr), out = new Float32Array(n);
+    let peak = 1e-9;
+    for (let i = 0; i < n; i++) { out[i] = sample(i / sr); peak = Math.max(peak, Math.abs(out[i])); }
+    for (let i = 0; i < n; i++) out[i] *= level / peak * Math.min(1, (n - i) / 256);
+    return out;
+  };
+  let phase = 0;
+  const wires = rbj(1800, .7), hatBand = rbj(9000, 1.2, true), hatHigh = rbj(7000, .7), clapBand = rbj(1300, 1.6, true);
+  return [
+    make(.6, .85, t => { phase += TAU * (48 + 105 * Math.exp(-t / .035)) / sr; return Math.sin(phase) * Math.exp(-t / .17) + .25 * noise() * Math.exp(-t / .002); }),
+    make(.32, .7, t => .55 * (Math.sin(TAU * 185 * t) + .6 * Math.sin(TAU * 330 * t)) * Math.exp(-t / .045) + wires.left(noise()) * Math.exp(-t / .075)),
+    make(.12, .4, t => { let s = 0; for (const f of [205.3, 304.4, 369.6, 522.7, 540, 800]) s += (f * 4 * t) % 1 < .5 ? 1 : -1; return hatHigh.left(hatBand.left(s) + .3 * s) * Math.exp(-t / .028); }),
+    make(.36, .65, t => { let e = 0; for (const s of [0, .011, .022]) if (t >= s) e = Math.max(e, Math.exp(-(t - s) / .004)); if (t >= .033) e = Math.max(e, .9 * Math.exp(-(t - .033) / .07)); return clapBand.left(noise()) * e; }),
+  ];
+}
+
+// While Deck A waits for the delay to build: a needle drop, vinyl crackle, then a warm-up beat at the song's tempo that
+// builds up to the moment the deck starts, and fades out under the song over two bars (grooveStep, recordNoise)
+const WARM = .75;   // The beat's level: about 4 dB under how loud the songs are where they come in
+class Wait {
+  constructor({ from, beat, listen, warm, minute }, drums) {
+    Object.assign(this, { from, beat, minute, drums, n: Math.round((listen + warm) * beat), first: -warm * 4, voices: [] });
+    this.t = -this.n; this.step = this.first;
+    this.crackle = 0; this.drop = 0; this.phase = this.pop = this.amp = this.tone = this.hiss = this.r1 = this.r2 = 0;
+  }
+  get waiting() { return this.t < 0; }
+  get left() { return this.waiting ? -this.t / this.n : 0; }   // 1 … 0
+  get heard() { return this.t >= this.first * this.beat / 4; }
+  hit(drum, gain) { this.voices.push({ a: this.drums[drum], i: 0, gain: gain * WARM }); }
+  play(step) {
+    const inBar = ((step % 16) + 16) % 16, progress = (step - this.first) / -this.first;
+    if (step >= 0) {
+      if (inBar % 4 === 0 && step < 16) this.hit(0, .7 * (1 - step / 16) * .5);   // These songs have a kick of their own
+      if (inBar % 4 === 2) this.hit(2, .5 * (1 - step / 32));
+    } else if (step >= -16) {
+      if (inBar % 4 === 0) this.hit(0, .7);
+      if (step >= -8 || inBar % 2 === 0) this.hit(1, .2 + .25 * (16 + step) / 16);
+    } else {
+      if (inBar % 4 === 2) this.hit(2, .5);
+      if (progress > .33 && inBar % 4 === 0) this.hit(0, .7);
+      if (progress > .66 && (inBar === 4 || inBar === 12)) this.hit(3, .55);
+    }
+  }
+  // One frame, into l and r
+  frame() {
+    if (this.step < 32 && this.t >= Math.round(this.step * this.beat / 4)) this.play(this.step++);
+    const sr = sampleRate, white = Math.random() * 2 - 1, want = !this.waiting ? 0 : this.heard ? .3 : 1, k = 1 / (.6 * sr);
+    this.crackle += Math.max(-k, Math.min(k, want - this.crackle));
+    if (Math.random() < 14 / sr) { this.amp = .012 + .06 * Math.random() ** 3; this.pop = 1; this.tone = Math.random() < .5 ? 1 : -1; }
+    const p = this.amp * this.pop * (.6 * this.tone + .4 * white);
+    this.pop *= .93;
+    this.hiss += .25 * (white - this.hiss); this.r1 += .002 * (white - this.r1); this.r2 += .002 * (this.r1 - this.r2);
+    let x = (p + .004 * this.hiss + .25 * this.r2) * this.crackle;
+    if (this.drop >= 0) {
+      const t = this.drop++ / sr;
+      this.phase += 2 * Math.PI * (55 + 40 * Math.exp(-t / .02)) / sr;
+      x += .22 * Math.sin(this.phase) * Math.exp(-t / .09) + .05 * white * Math.exp(-t / .06);
+      if (t > .6) this.drop = -1;
+    }
+    for (let i = this.voices.length; i--;) { const v = this.voices[i]; x += v.a[v.i++] * v.gain; if (v.i >= v.a.length) this.voices.splice(i, 1); }
+    this.t++;
+    return x;
+  }
+  get done() { return this.step >= 32 && !this.voices.length; }
+}
+
 class Engine extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -150,6 +225,7 @@ class Engine extends AudioWorkletProcessor {
     this.live = 0; this.paused = true; this.g = [0, 0]; this.cutLeft = 0; this.wet = 0; this.peak = 0; this.tick = 0;
     this.cap = Math.ceil(2.2 * sampleRate); this.eL = new Float32Array(this.cap); this.eR = new Float32Array(this.cap); this.eW = 0;
     this.master = 1; this.next = null; this.later = [];
+    this.wait = null; this.direct = false; this.own = 0; this.drums = makeDrums();   // direct: not captured, so the player is heard as it is
     this.port.onmessage = e => this.on(e.data);
   }
   on(m) {
@@ -158,7 +234,7 @@ class Engine extends AudioWorkletProcessor {
     const d = this.decks[k];
     switch (what) {
       case 'song': this.audio[k] = { L: a, R: b }; for (const x of this.decks) for (const s of x.tape.songs) if (s.id === k) { s.L = a; s.R = b; } break;
-      case 'load': this.next = k; break;                       // { songs, pos: [a, b], live }: after a short fade
+      case 'load': this.next = k; break;                       // { songs, pos: [a, b], live, run, direct, wait }: after a short fade
       case 'seq': this.seq = k; break;                         // Echoed back, so the page can tell old news from new
       case 'pause': this.paused = k; break;
       case 'player': this.live = k; break;
@@ -166,9 +242,10 @@ class Engine extends AudioWorkletProcessor {
       case 'deck': Object.assign(d, a); break;                 // gain, filter, eq, kill, slip, reverse, pitch, bend, cut, stopAt, handoff, loop…
       case 'touch': d.touching = a; break;
       case 'move': d.accum += a; break;
-      case 'motor': d.motorOn = a; d.halted = d.spinning = false; break;
+      case 'unwait': if (this.wait?.waiting) { this.wait = null; this.begin(); } break;
+      case 'motor': if (k === 0) this.wait = null; d.motorOn = a; d.halted = d.spinning = false; break;
       case 'spin': d.beginSlip(); d.following = false; d.vel = -20; d.spinning = true; d.halted = false; break;
-      case 'live': d.fadeFrom(d.pos); d.pos = this.live; d.vel = 1; d.motorOn = true; d.halted = d.spinning = d.slipping = d.wasTouch = false; d.following = true; break;
+      case 'live': this.wait = null; d.fadeFrom(d.pos); d.pos = this.live; d.vel = 1; d.motorOn = true; d.halted = d.spinning = d.slipping = d.wasTouch = false; d.following = true; break;
       case 'seek': { const h = d.halted; d.jump(a); d.halted = h; break; }
       case 'nudge': d.jump(d.pos + a); break;              // By, not to: the page's idea of where it is runs a little late
       case 'cue': if (d.cues[a] < 0) d.cues[a] = d.pos; else d.jump(d.cues[a]); break;
@@ -178,11 +255,12 @@ class Engine extends AudioWorkletProcessor {
   process(_, [out]) {
     const L = out[0], R = out[1] || L, n = L.length, [A, B] = this.decks, K = this.K, m = this.mix;
     if (this.next && this.master <= 0) {
-      const { songs, pos, live } = this.next;
+      const { songs, pos, live, run, direct, wait } = this.next;
       this.next = null; this.live = live;
+      this.direct = direct; this.own = direct ? 1 : 0; this.wait = wait ? new Wait({ ...wait, from: pos[0] }, this.drums) : null;
       this.decks.forEach((d, i) => {
         d.tape.arrange(songs.map(s => ({ ...s, ...this.audio[s.id] })));
-        Object.assign(d, { pos: pos[i], vel: 0, motorOn: i === 0, halted: false, following: false, spinning: false, slipping: false, loopOn: false, wasLoop: false, wasTouch: false, xfLeft: 0, gate: 0, stopAt: Infinity, handoff: false, cues: [-1, -1, -1, -1] });
+        Object.assign(d, { pos: pos[i], vel: 0, motorOn: i === 0 && run, halted: false, following: false, spinning: false, slipping: false, loopOn: false, wasLoop: false, wasTouch: false, xfLeft: 0, gate: 0, stopAt: Infinity, handoff: false, cues: [-1, -1, -1, -1] });
       });
       this.eL.fill(0); this.eR.fill(0);
       for (const m of this.later.splice(0)) this.on(m);
@@ -194,7 +272,8 @@ class Engine extends AudioWorkletProcessor {
     const tB = B.cut ? 0 : B.gain * (m.curve ? Math.min(1, x / .1) : Math.sin(x * Math.PI / 2));
     const delay = clamp(Math.round(m.time * sampleRate), 1, this.cap - 1), step = 1 / (.03 * sampleRate);
     for (let i = 0; i < n; i++) {
-      const ea = A.ends, eb = B.ends;
+      const ea = A.ends, eb = B.ends, w = this.paused ? null : this.wait;
+      if (w && w.t === 0) this.begin();   // On the beat, to the frame
       A.frame(K);
       if (A.ends !== ea && B.handoff && !B.running) this.take(B);   // B comes in on this very frame
       B.frame(K);
@@ -208,18 +287,24 @@ class Engine extends AudioWorkletProcessor {
       if (++this.eW === this.cap) this.eW = 0;
       this.master = this.next ? Math.max(0, this.master - step) : Math.min(1, this.master + step);
       L[i] = l = soft((l + wl * this.wet) * this.master); R[i] = r = soft((r + wr * this.wet) * this.master);
+      if (w) { const x = w.frame() * this.master; L[i] = l = soft(l + x); R[i] = r = soft(r + x); }
+      this.own += ((this.direct && !this.paused ? 1 : 0) - this.own) * K.gain;
+      if (this.own > 1e-4) { A.tape.read(this.live + (this.paused ? 0 : i)); L[i] += A.tape.l * this.own * this.master; R[i] += A.tape.r * this.own * this.master; }
       const p = Math.max(Math.abs(l), Math.abs(r));
       if (p > this.peak) this.peak = p;
     }
     if (!this.paused) this.live += n;
+    if (this.wait?.waiting) this.live = this.wait.from + (1 - this.wait.left) * this.wait.minute;   // The minute goes by faster here
+    else if (this.wait?.done) this.wait = null;
     for (const d of this.decks) if (d.following) d.vel = 1;
     this.peaks = [Math.max(this.peaks?.[0] || 0, A.peak), Math.max(this.peaks?.[1] || 0, B.peak)];
     if (++this.tick % 5 === 0) {
-      this.port.postMessage({ seq: this.seq || 0, live: this.live, peak: this.peak, peaks: this.peaks, loading: !!this.next, decks: this.decks.map(d => ({ pos: d.pos, vel: d.vel, running: d.running, following: d.following, spinning: d.spinning, ends: d.ends, handoffs: d.handoffs, cues: d.cues.slice() })) });
+      this.port.postMessage({ seq: this.seq || 0, live: this.live, wait: this.wait?.waiting ? { left: this.wait.left, heard: this.wait.heard } : null, peak: this.peak, peaks: this.peaks, loading: !!this.next, decks: this.decks.map(d => ({ pos: d.pos, vel: d.vel, running: d.running, following: d.following, spinning: d.spinning, ends: d.ends, handoffs: d.handoffs, cues: d.cues.slice() })) });
       this.peak = 0; this.peaks = [0, 0];
     }
     return true;
   }
+  begin() { const A = this.decks[0]; A.pos = this.wait?.from ?? A.pos; A.motorOn = A.motor = true; A.halted = A.spinning = false; A.vel = 1; }
   take(d) { d.motorOn = true; d.halted = d.spinning = false; d.vel = 1; d.gate = 1; d.handoffs++; }
 }
 registerProcessor('nightshift', Engine);

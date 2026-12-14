@@ -44,7 +44,7 @@ const deck = k => ({ k, pos: 0, vel: 0, running: false, following: false, spinni
 const decks = [deck(0), deck(1)];
 const mix = { cross: .5, keys: [], hold: null, press: null, cut: true, echo: 0, time: 315 / 940, fdbk: .5, level: 0 };
 let live = 0, leader = 0, hover = 0, seenEnds = [0, 0], seenHandoffs = [0, 0], app = 0;
-let ctx, node, started = false, playing = false, captured = false, seq = 0, moved = 0;   // moved: points of scratching, for the tour
+let ctx, node, started = false, playing = false, captured = false, direct = false, wait = null, seq = 0, moved = 0;   // moved: points of scratching, for the tour
 
 const send = (...m) => node?.port.postMessage(m);
 // For what moves a deck: states the engine sent before it got this are old news
@@ -74,7 +74,7 @@ const load = i => loading[i] ??= (async () => {
 })().catch(e => { loading[i] = null; throw e; });
 const hand = i => { const { L, R } = SONGS[i]; if (L) { send('song', i, L, R); } };
 
-async function start(i = 0) {
+async function start(i = 0, how = isPhone.matches ? 'play' : 'direct') {
   if (started) return;
   started = true;
   const button = $('start');
@@ -89,7 +89,7 @@ async function start(i = 0) {
     node.connect(ctx.destination);
     hand(i);
     pushMix(); decks.forEach(d => { pushTone(d); pushVol(d); });
-    begin(i);
+    begin(i, how);
     setPlaying(true);
     button.disabled = false;
     button.querySelector('span').textContent = 'Play the demo';
@@ -103,28 +103,44 @@ async function start(i = 0) {
   }
 }
 
-// Play from a song: the player is a minute into the tape past the decks, as if it had been going a while
-function begin(i) {
+// Play from a song. As in real use, the player plays by itself first ('direct': not captured yet); then it is
+// captured, and Deck A waits while a minute of it builds up ('wait'). 'play' is when all that has been done: the
+// player is a minute into the tape past the decks, as if it had been going a while
+const LISTEN = 4, WARMUP = 16;   // Beats of the wait: about ten seconds for the app's sixty
+function begin(i, how = 'play') {
+  direct = how === 'direct'; wait = how === 'wait' ? { left: 1, heard: false } : null;
   order = SONGS.map((_, j) => SONGS[(i + j) % SONGS.length]);
   const a = Math.round(order[0].from * 4 * order[0].beat), [A, B] = decks;
   for (const d of decks) Object.assign(d, { vel: 0, running: false, following: false, spinning: false, parked: null, loopOn: false, lock: false, at: null, has: d === A });
-  leader = 0; A.pos = a; live = a + DELAY; A.running = true;
+  leader = 0; A.pos = a; live = how === 'play' ? a + DELAY : a; A.running = how === 'play';
   setPitch(A, 0); setPitch(B, 0); A.shown = B.shown = 0; setCross(.5);
-  act('load', { songs: order.map(s => ({ id: s.id, len: s.len })), pos: [a, order[0].len], live });
+  act('load', { songs: order.map(s => ({ id: s.id, len: s.len })), pos: [a, order[0].len], live, run: A.running, direct, wait: wait && { beat: order[0].beat, listen: LISTEN, warm: WARMUP, minute: DELAY } });
   A.at = songAt(a);
   presetCues(A);
   refresh();
 }
 // The player pauses and plays; Stop is the app letting go of the player altogether
+// Nightshift takes the player's sound, and the wait begins
+function capture(i = app, how = 'wait') {
+  const other = i !== app;
+  app = i;
+  load(i).then(() => { hand(i); begin(i, how); setPlaying(true); }).catch(() => say('That song didn’t load'));
+  if (other) showPlayer();
+}
+function endWait() { if (!wait) return; wait = null; decks[0].running = true; act('unwait'); keepAhead(decks[0]); refresh(); }
+// Something was pressed with nothing on the decks yet
+const wake = () => !started ? start(app) : direct ? capture() : setPlaying(true);
 function setPlaying(on) {
   playing = on;
-  if (on) { captured = true; ctx?.resume(); }
-  document.body.classList.toggle('playing', captured);
+  if (on) ctx?.resume();
+  if (on && !direct) captured = true;
+  document.body.classList.toggle('playing', captured || direct);
   send('pause', !on);
-  if (captured) say(on ? `${APPS[app].name} is playing. You hear it a minute late: time to mix.` : `${APPS[app].name} is paused`);
+  if (captured || direct) say(!on ? `${APPS[app].name} is paused` : direct ? '' : LATE());
   drawPlayer();
 }
-function stopCapture() { captured = false; setPlaying(false); tip(''); say(''); }
+const LATE = () => `${APPS[app].name} is playing. You hear it a minute late: time to mix.`;
+function stopCapture() { captured = direct = false; setPlaying(false); tip(''); say(''); }
 
 // ── News from the engine, about 75 times a second ──
 let lastRefresh = 0;
@@ -133,6 +149,8 @@ function heard(m) {
   mix.level = Math.max(mix.level, m.peak);
   if (m.seq < seq || m.loading) return;
   live = m.live;
+  if (wait && !m.wait) say(LATE());
+  wait = m.wait;
   m.decks.forEach((d, k) => Object.assign(decks[k], d));
   const now = performance.now();
   if (now - lastRefresh > 45) { lastRefresh = now; refresh(); }
@@ -209,12 +227,15 @@ function glide(to) {
 }
 // Nobody has to wait for the web's pretend player: if a deck gets too close to it, it skips ahead
 const keepAhead = d => { if (d.running && !d.following && live - d.pos < DELAY) { live = d.pos + DELAY; act('player', live); } };
-const toggleMotor = d => { d.running = !d.running; if (d.running) d.parked = null; act('motor', d.k, d.running); keepAhead(d); refresh(); };
+const toggleMotor = d => {
+  if (wait) return d.k ? say('Deck B gets the next song as soon as the player starts it') : endWait();
+  d.running = !d.running; if (d.running) d.parked = null; act('motor', d.k, d.running); keepAhead(d); refresh();
+};
 const backspin = d => act('spin', d.k);
 const toggleSlip = d => { d.slip = !d.slip; send('deck', d.k, { slip: d.slip }); };
 const setReverse = (d, on) => { d.rev = on; send('deck', d.k, { reverse: on }); };
 const setCut = (d, on) => send('deck', d.k, { cut: on });
-function goLive() { const d = decks[0]; if (d.loopOn) loopOff(d); d.parked = null; d.has = true; d.pos = live; d.running = d.following = true; d.at = songAt(live); act('live', 0); refresh(); say('Deck A is live: what the player plays, as it plays it'); }
+function goLive() { const d = decks[0]; wait = null; if (d.loopOn) loopOff(d); d.parked = null; d.has = true; d.pos = live; d.running = d.following = true; d.at = songAt(live); act('live', 0); refresh(); say('Deck A is live: what the player plays, as it plays it'); }
 function nextSong() {
   const idle = other(leader);
   if (idle.running) return say('Both decks are playing: stop one, and it can take the next song');
@@ -301,7 +322,7 @@ const deckOf = el => el.dataset.deck === 'lead' ? decks[leader] : decks[+el.data
 $('apps').innerHTML = APPS.map((a, i) => `<button data-app="${i}">${logo(a)}${a.name}</button>`).join('') + '<span>or any other app</span>';
 
 // The player's window: what you hear, in the window it would be in
-const nowPlaying = () => decks[leader].at || songAt(decks[leader].pos);
+const nowPlaying = () => direct || wait ? songAt(live) : decks[leader].at || songAt(decks[leader].pos);
 function drawPlayer() {
   const { song: now } = nowPlaying(), next = order[(order.indexOf(now) + 1) % order.length], a = APPS[app];
   const pp = `<button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button>`;
@@ -326,12 +347,15 @@ function drawPlayer() {
   $('stop').hidden = $('delay').hidden = !captured;
   $$('[data-key="pause"]').forEach(b => { b.textContent = playing ? 'PAUSE' : 'PLAY'; });
 }
-const playSong = i => load(i).then(() => { hand(i); begin(i); setPlaying(true); }).catch(() => say('That song didn’t load'));
+const playSong = i => load(i).then(() => { hand(i); begin(i, direct ? 'direct' : 'play'); setPlaying(true); }).catch(() => say('That song didn’t load'));
 // Another app: its window comes to the front, and the decks have what it plays
 function setApp(i) {
   if (i === app && started) { if (!playing) setPlaying(true); return; }
   app = i;
   if (started) { drawPlayer(); playSong(i); } else { set(i); drawPlayer(); start(i); }
+  showPlayer();
+}
+function showPlayer() {
   $('player').animate?.([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
 }
 let tipTimer;
@@ -390,7 +414,7 @@ addEventListener('keydown', e => {   // An open menu has the keyboard
   else if (c === 'Tab') closeMenu();
 });
 const sourceMenu = () => [
-  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && captured, run: () => setApp(i) })),
+  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && captured, run: () => direct ? capture(i) : started ? setApp(i) : (app = i, set(i), drawPlayer(), showPlayer(), start(i, isPhone.matches ? 'play' : 'wait')) })),
   null, { label: 'On your Mac: any app that plays sound', off: true },
 ];
 // The menu bar icon's own menu, as in the app; what only makes sense there is dimmed
@@ -423,13 +447,14 @@ $('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (
 
 // ── Drawing, once a frame ──
 const ui = [0, 1].map(k => { const u = document.querySelector(`[data-unit="${k}"]`); return { u, plat: u.querySelector('.platter'), left: u.querySelector('[data-left]'), bpm: u.querySelector('[data-bpm]'), strip: u.querySelector('[data-strip]'), pads: $$('.pad', u), keys: Object.fromEntries($$('[data-key]', u).map(b => [b.dataset.key, b])), vol: document.querySelector(`[data-fader="${k}"]`) }; });
-const phone = document.querySelector('.phone .platter'), knobs = $$('[data-knob]'), meters = $$('[data-meter]').map(m => [...m.children]), ears = [...$('islandmeter').children], cross = document.querySelector('[data-cross]');
+const phone = document.querySelector('.phone .platter'), knobs = $$('[data-knob]'), meters = $$('[data-meter]').map(m => [...m.children]), ears = $$('i', $('islandmeter')), cross = document.querySelector('[data-cross]');
 const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+const minute = () => { const s = Math.ceil(wait.left * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // The wait, as the app counts it
 function drawPlatter(svg, d, song) {
   const face = svg.querySelector('.face');
   if (svg.song !== song) { svg.song = song; face.innerHTML = recordFace(song?.cover); }
   face.setAttribute('transform', `rotate(${(d.pos % TURN) / TURN * 360} 88 88)`);
-  svg.querySelector('.posarc').setAttribute('d', d.at ? arc(88, 84.5, 0, clamp((d.pos - d.at.start) / (d.at.end - d.at.start), 0, 1)) : '');
+  svg.querySelector('.posarc').setAttribute('d', wait ? d.k ? '' : arc(88, 84.5, 0, 1 - wait.left) : d.at ? arc(88, 84.5, 0, clamp((d.pos - d.at.start) / (d.at.end - d.at.start), 0, 1)) : '');   // Waiting: it fills up, and the deck starts
 }
 const peakOf = at => (t0, t1) => {
   const p = at.song.peaks, a = (t0 * SR - at.start) / 240, b = (t1 * SR - at.start) / 240;
@@ -468,7 +493,9 @@ function drawIsland() {
   isle.classList.toggle('bare', !captured);
   if (m.song !== song) { m.song = song; m.innerHTML = mark(20.7, song?.cover); }
   m.querySelector('g')?.setAttribute('transform', `rotate(${(lead.pos % TURN) / TURN * 360} 7.3 9)`);
-  $('islandmeter').className = `ear meter3${playing ? '' : ' paused'}${decks[0].following ? ' live' : ''}`;
+  const counting = wait && playing;
+  text($('islandtime'), counting ? minute() : '');
+  $('islandmeter').className = `ear meter3${counting ? ' counting' : playing ? '' : ' paused'}${decks[0].following ? ' live' : ''}`;
   ears.forEach((e, i) => { e.style.height = playing ? 3 + 10 * Math.min(1, mix.level * [1, 1.4, .8][i]) + 'px' : ''; });
 }
 
@@ -477,15 +504,16 @@ function draw(now) {
   for (const d of decks) {
     const w = ui[d.k], song = d.at?.song, left = d.at ? (d.at.end - d.pos) / SR : 0, ready = isReady(d);
     drawPlatter(w.plat, d, song);
-    text(w.left, !d.at ? 'WAITING' : ready ? 'NEXT READY' : d.following ? '● LIVE' : clock(Math.max(0, left)) + ' LEFT');
-    w.left.style.color = !d.at ? 'var(--label)' : ready || d.following ? 'var(--green)' : left < 30 ? 'var(--orange)' : 'var(--off)';
+    const waits = wait && !d.k;
+    text(w.left, waits ? 'STARTS ' + minute() : !d.at || wait ? 'WAITING' : ready ? 'NEXT READY' : d.following ? '● LIVE' : clock(Math.max(0, left)) + ' LEFT');
+    w.left.style.color = !d.at || wait ? 'var(--label)' : ready || d.following ? 'var(--green)' : left < 30 ? 'var(--orange)' : 'var(--off)';
     const p = d.pitch + d.bend * 100;
-    text(w.bpm.children[1], d.at ? (tempo(d) * (1 + p / 100)).toFixed(1) + ' BPM' : '--.- BPM');
+    text(w.bpm.children[1], d.at && !(waits && !wait.heard) ? (tempo(d) * (1 + p / 100)).toFixed(1) + ' BPM' : '--.- BPM');
     text(w.bpm.children[0], (p < 0 ? '−' : '+') + Math.abs(p).toFixed(1) + '%');
     w.bpm.classList.toggle('show', !!d.bend || now < d.shown);
     if (w.song !== song) { w.song = song; w.strip.innerHTML = song ? `${song.title} <span>${song.artist}</span>` : ''; }
     w.pads.forEach((b, i) => b.classList.toggle('lit', d.cues[i] >= 0));
-    const on = { play: d.running, live: d.following, next: ready || isReady(other(d.k)), spin: d.spinning, sync: d.lock, slip: d.slip, rev: d.rev, loop: d.loopOn, slower: d.bend < 0, faster: d.bend > 0 };
+    const on = { play: d.running, live: d.following, next: !wait && (ready || isReady(other(d.k))), spin: d.spinning, sync: d.lock, slip: d.slip, rev: d.rev, loop: d.loopOn, slower: d.bend < 0, faster: d.bend > 0 };
     for (const n in on) w.keys[n]?.classList.toggle('on', on[n]);
     text(w.keys.loop.children[1], d.loop === .5 ? '½' : String(d.loop));
     w.keys.loop.children[2].style.width = d.loopOn ? clamp((d.pos - d.loopStart) / d.loopLen, 0, 1) * 18 + 'px' : 0;
@@ -507,11 +535,13 @@ function draw(now) {
   for (const d of decks) d.level *= .88;
   mix.level *= .88;
   const heardDecks = decks.filter(d => d.running), delay = Math.max(0, Math.min(...(heardDecks.length ? heardDecks : [decks[0]]).map(d => live - d.pos)) / SR);
-  text($('delay'), `DELAY ${delay.toFixed(0)}s`);
+  text($('delay'), wait ? 'BUILDING ' + minute() : `DELAY ${delay.toFixed(0)}s`);
+  $('status').classList.toggle('wait', !!wait && playing);
+  if (wait && playing) text($('status'), wait.heard ? `Warm-up beat · ${SONGS[order[0].id].bpm} BPM\nDeck A comes in on the beat in ${minute()}` : 'Listening for the beat\nThe warm-up beat starts once it’s found');
   if (box.classList.contains('open') && !isPhone.matches) drawWave(document.querySelector('.wave'), decks.map(d => d.at && { at: d.pos / SR, speed: Math.max(.5, 1 + d.pitch / 100 + d.bend), beat: period(d) / SR, origin: d.at.start / SR, loop: d.loopOn && [d.loopStart / SR, d.loopLen / SR], peak: peakOf(d.at) }));
   const p = nowPlaying();
   if (p.song !== drawPlayer.now) drawPlayer();
-  document.querySelector('.bar i').style.width = clamp((lead.pos - p.start) / (p.end - p.start), 0, 1) * 100 + '%';
+  document.querySelector('.bar i').style.width = clamp(((direct || wait ? live : lead.pos) - p.start) / (p.end - p.start), 0, 1) * 100 + '%';
 }
 
 // ── Pointer ──
@@ -529,7 +559,7 @@ function grab(e) {
   if (!el || e.button) return;
   e.preventDefault();   // Keeps the focus, and so Space and the arrows, off the buttons
   document.activeElement?.blur();
-  if (!captured) { started ? setPlaying(true) : start(app); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
+  if (!captured) { wake(); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
   const again = lastDown.el === el && performance.now() - lastDown.t < 350 || e.altKey;
   lastDown.el = el; lastDown.t = performance.now();
   const s = scale(), by = ev => { const d = [(ev.clientX - at[0]) / s, (ev.clientY - at[1]) / s]; at = [ev.clientX, ev.clientY]; return d; };
@@ -585,7 +615,7 @@ box.addEventListener('wheel', e => {
   const el = e.target.closest('.platter,[data-knob],[data-fader],[data-cross],[data-key="loop"]');
   if (!el || e.ctrlKey) return;
   e.preventDefault();
-  if (!captured) return tip('Press play first', 2500);
+  if (!captured) return direct ? null : tip('Press play first', 2500);
   const unit = e.deltaMode ? 16 : 1, dx = -e.deltaX * unit, dy = -e.deltaY * unit, points = dx - dy;   // Where the fingers went
   if (el.matches('.platter')) {
     const d = deckOf(el);
@@ -603,7 +633,7 @@ $('screen').addEventListener('click', e => {
   const el = e.target.closest('button');
   if (!el) { if (e.target.closest('.island')) open(true); return; }
   const d = el.dataset;
-  if (el.id === 'start') started ? setPlaying(true) : start(app);
+  if (el.id === 'start') wake();
   else if (el.id === 'pp') started ? setPlaying(!playing) : start(app);
   else if (d.app) setApp(+d.app);
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song); } }
@@ -615,7 +645,7 @@ $('screen').addEventListener('click', e => {
   else if (el.id === 'mode') openMenu(el, modeMenu(), !e.detail);
   else if (el.id === 'cardclose') card(false);
   else if (!e.detail) {
-    if (!captured) started ? setPlaying(true) : start(app);
+    if (!captured) wake();
     else if (d.key) { const k = deckOf(el); if (hold[d.key]) { hold[d.key](k, true); setTimeout(() => hold[d.key](k, false), 500); } else press[d.key](k); }
     else if (d.cue) cue(deckOf(el), +d.cue, e.shiftKey);
     else if (d.kill) { const [k, i] = killOf(el); setKill(el, !k.kill[i]); }
