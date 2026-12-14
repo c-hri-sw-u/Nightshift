@@ -14,14 +14,14 @@ const logo = a => `<svg class="logo" viewBox="0 0 24 24" fill="${a.color}" aria-
 const isPhone = matchMedia('(max-width:819px)');
 
 // The demo's songs (tools/make-songs.mjs), with covers drawn here (100 x 100). Each starts on its first beat and
-// is a whole number of bars; `from` is the bar the demo starts it at, late
-// enough that the player is already on the next one; `cues` are the bars of the two cues a deck gets with it.
+// is a whole number of bars; `from` is the bar the demo starts it at, in full
+// swing, with a minute and a half to go; `cues` are the bars of the two cues a deck gets with it.
 const SONGS = [
-  { file: 'vending', title: 'Vending Machine Glow', artist: 'Aisle Nine', bpm: 122, bars: 64, from: 40, cues: [8, 40],
+  { file: 'vending', title: 'Vending Machine Glow', artist: 'Aisle Nine', bpm: 122, bars: 64, from: 16, cues: [8, 40],
     cover: '<rect width="100" height="100" fill="#1f6f78"/><rect x="24" y="10" width="52" height="80" rx="5" fill="#f3e3c3"/><rect x="30" y="17" width="40" height="46" rx="2" fill="#123f4a"/><g fill="#ff8a5c"><circle cx="38" cy="27" r="4.5"/><circle cx="50" cy="41" r="4.5"/><circle cx="62" cy="55" r="4.5"/></g><g fill="#ffd27a"><circle cx="50" cy="27" r="4.5"/><circle cx="62" cy="41" r="4.5"/><circle cx="38" cy="55" r="4.5"/></g><g fill="#8fd6c8"><circle cx="62" cy="27" r="4.5"/><circle cx="38" cy="41" r="4.5"/><circle cx="50" cy="55" r="4.5"/></g><rect x="34" y="72" width="32" height="10" rx="2" fill="#123f4a"/>' },
-  { file: 'bus', title: 'Last Bus, Window Seat', artist: 'Mara Okafor', bpm: 126, bars: 68, from: 44, cues: [0, 20],
+  { file: 'bus', title: 'Last Bus, Window Seat', artist: 'Mara Okafor', bpm: 126, bars: 68, from: 20, cues: [0, 20],
     cover: '<rect width="100" height="100" fill="#d94f4f"/><path d="M0 62L100 34V100H0Z" fill="#7c2748"/><circle cx="68" cy="30" r="15" fill="#ffd9a0"/><path d="M0 78L100 52v7L0 85ZM0 92L100 68v4L0 96Z" fill="#ffb27a"/>' },
-  { file: 'laundry', title: 'Rooftop Laundry', artist: 'Slow Elevator', bpm: 118, bars: 62, from: 38, cues: [0, 16],
+  { file: 'laundry', title: 'Rooftop Laundry', artist: 'Slow Elevator', bpm: 118, bars: 62, from: 16, cues: [0, 16],
     cover: '<rect width="100" height="100" fill="#efc65b"/><path d="M0 24Q50 38 100 20" stroke="#3b2f5c" stroke-width="2" fill="none"/><path d="M12 28l24 3-2 38-22-2Z" fill="#f7f0e0"/><path d="M42 32l22-2 3 30-24 3Z" fill="#5a64c8"/><path d="M71 28l19-4 2 44-18 2Z" fill="#e8663f"/><path d="M0 88h100v12H0Z" fill="#3b2f5c"/>' },
 ];
 SONGS.forEach((s, i) => Object.assign(s, { id: i, beat: 60 / s.bpm * SR, factor: 1, len: Math.round(s.bars * 4 * 60 / s.bpm * SR) }));
@@ -44,7 +44,7 @@ const deck = k => ({ k, pos: 0, vel: 0, running: false, following: false, spinni
 const decks = [deck(0), deck(1)];
 const mix = { cross: .5, keys: [], hold: null, press: null, cut: true, echo: 0, time: 315 / 940, fdbk: .5, level: 0 };
 let live = 0, leader = 0, hover = 0, seenEnds = [0, 0], seenHandoffs = [0, 0], app = 0;
-let ctx, node, started = false, playing = false, captured = false, seq = 0, scratched = false;
+let ctx, node, started = false, playing = false, captured = false, seq = 0, moved = 0;   // moved: points of scratching, for the tour
 
 const send = (...m) => node?.port.postMessage(m);
 // For what moves a deck: states the engine sent before it got this are old news
@@ -93,7 +93,8 @@ async function start(i = 0) {
     setPlaying(true);
     button.disabled = false;
     button.querySelector('span').textContent = 'Play the demo';
-    tip(isPhone.matches ? 'Put a finger on the record and spin it' : 'Now grab a record: drag it, or swipe with two fingers');
+    tip('');
+    startTour();
     for (const { id } of SONGS) if (id !== i) load(id).then(() => hand(id)).catch(() => say(`Couldn't load ${SONGS[id].title}`));
   } catch (e) {
     console.error(e);
@@ -272,9 +273,8 @@ function touch(d, on) {
   if (d.touching === on) return;
   d.touching = on;
   act('touch', d.k, on);
-  if (on && !scratched && started) { scratched = true; setTimeout(() => tip(isPhone.matches ? '' : 'Nice. Hold ← or → to cut with the crossfader, and press ? for every key', 9000), 2500); }
 }
-const scratch = (d, points) => send('move', d.k, (backward ? -points : points) * 3 / 1000 * SR);
+const scratch = (d, points) => { moved += Math.abs(points); send('move', d.k, (backward ? -points : points) * 3 / 1000 * SR); };
 
 // ── The screen ──
 $('menuright').innerHTML = `<button id="tray" aria-haspopup="menu" aria-label="Nightshift" title="Nightshift">${mark(20)}</button><svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span aria-hidden="true">${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
@@ -543,6 +543,7 @@ function grab(e) {
       if (e.pointerType === 'mouse') { const [x, y] = by(ev); return scratch(d, x - y); }
       const b = angle(ev); let t = b - a; a = b;
       if (t > Math.PI) t -= 2 * Math.PI; else if (t < -Math.PI) t += 2 * Math.PI;
+      moved += Math.abs(t) * 80;
       send('move', d.k, (backward ? -t : t) / (2 * Math.PI) * TURN);
     } };
   } else if (el.matches('[data-knob]')) {
@@ -572,7 +573,7 @@ function grab(e) {
 }
 const drop = e => { if (dragging && dragging.id === e.pointerId) { dragging.up?.(); dragging = null; } };
 $('screen').addEventListener('pointerdown', e => { if (!dragging) grab(e); });
-$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.apps,.player,.start')) e.preventDefault(); });   // Or Space would press the last button again
+$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.apps,.player,.start,.coach')) e.preventDefault(); });   // Or Space would press the last button again
 addEventListener('pointermove', e => { if (dragging?.id === e.pointerId) for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) dragging.move?.(ev); });
 addEventListener('pointerup', drop);
 addEventListener('pointercancel', drop);

@@ -164,6 +164,23 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .start:hover{background:#fff}.start:disabled{opacity:.75;cursor:progress}
 .tip{position:absolute;left:50%;top:calc(286px*var(--s) + 26px);transform:translateX(-50%);padding:10px 20px;border-radius:22px;background:#161617f0;font-size:16px;line-height:1.4;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;width:max-content;max-width:clamp(250px,100% - 800px,560px)}
 .tip.show{opacity:1}
+/* The tour: a ring on the control, and what to do with it under the panel */
+.ring{position:absolute;z-index:3;border:2px solid #fff;box-shadow:0 0 0 1px #00000080,0 0 18px #ffffff73;opacity:0;pointer-events:none;transition:opacity .25s}
+.ring.show{opacity:1;animation:ring 1.5s ease-in-out infinite}
+@keyframes ring{50%{opacity:.35}}
+.coach{position:absolute;z-index:4;display:grid;grid-template-columns:1fr auto;gap:4px 18px;align-items:end;width:min(360px,100% - 24px);padding:13px 16px 13px 18px;border-radius:14px;background:#f0efeb;color:#131314;box-shadow:0 14px 40px #00000080;font-size:16px;line-height:1.4;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+.coach.show{opacity:1;visibility:visible}
+.coach.aims::before{content:"";position:absolute;left:var(--point);top:-7px;width:16px;height:16px;margin-left:-8px;border-radius:3px;background:inherit;transform:rotate(45deg)}
+.coach small{grid-column:1/-1;font-size:12.5px;color:#6b6b69}.coach small:empty{display:none}
+.coach.did small::after{content:"  ✓ Got it";color:#131314;font-weight:600}
+.coach button{padding:5px 0;color:#6b6b69;font-size:14px}.coach button:hover{color:#131314}
+.coach kbd,.hint kbd{padding:2px 6px;font-size:.82em}
+.coach kbd{background:#131314;color:#f0efeb}
+.hint{position:absolute;z-index:6;width:max-content;max-width:250px;padding:8px 11px 9px;border-radius:8px;background:#2b2b2df5;box-shadow:0 0 0 .5px #000,inset 0 0 0 1px #ffffff26,0 8px 24px #00000080;color:#f0efeb;font:13px/1.38 var(--ui);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s}
+.hint.show{opacity:1;visibility:visible}
+.hint b{margin-right:8px;font-weight:600}.hint kbd{margin-right:3px;background:#4a4a4d}
+.hint p{margin-top:2px;color:#bdbdbb;text-wrap:pretty}
+@media(prefers-reduced-motion:reduce){.ring.show{animation:none}}
 .playing .start{display:none}
 .apps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:18px;font-size:16px}
 .apps button{display:flex;gap:9px;align-items:center;height:42px;padding:0 16px 0 12px;border-radius:21px;background:#131314b3;box-shadow:inset 0 0 0 1px #ffffff2e;font:500 16px/1 var(--ui)}
@@ -224,3 +241,5 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
 }
 @media(min-width:820px){.phone{display:none}}
 @media(max-width:560px){.moves ul{grid-template-columns:1fr}.moves svg{max-width:240px}}
+/* On a phone the tour's card sits where the headline starts: make room for it */
+@media(max-width:819px){.pitch{transition:padding .25s}.screen:has(.coach.show) .pitch{padding-top:64px}}
