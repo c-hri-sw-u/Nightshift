@@ -24,8 +24,8 @@ a{color:inherit}
 .menubar>span:last-child{gap:13px}
 .menubar svg{display:block}
 .menubar>span:last-child{height:100%}
-#tray{height:calc(100% - 6px);padding:0 6px;margin:0 -6px;border-radius:6px;cursor:default}
-#tray:hover,#tray[aria-expanded=true]{background:#ffffff38}
+#tray{height:25px;padding:0 10px;margin:0 -8px;border-radius:13px;cursor:default}
+#tray:hover,#tray[aria-expanded=true]{background:#ffffff29}
 .screen.light #tray:hover,.screen.light #tray[aria-expanded=true]{background:#00000024}
 .notchbox{position:absolute;top:0;left:50%;transform-origin:top center;transform:translateX(-50%) scale(var(--s))}
 .pitch{position:absolute;left:clamp(20px,4vw,64px);bottom:clamp(24px,4.4vh,52px);width:min(620px,56%)}
