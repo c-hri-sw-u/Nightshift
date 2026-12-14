@@ -8,9 +8,9 @@ const part = (d, name) => ui[d.k].u.querySelector(`[data-key="${name}"]`);
 const letter = d => 'AB'[d.k];
 const tour = { steps: [], n: -1, over: true, doneAt: 0 };
 const DESK_TOUR = [
-  { at: () => $('pp'), over: () => $('player'), say: () => `First, some music. <b>Press play in ${APPS[app].name}</b>, as you would any day.`,
+  { at: () => $('pp'), sides: ['above', 'left', 'below'], say: () => `First, some music. <b>Press play in ${APPS[app].name}</b>, as you would any day.`,
     when: () => direct && !playing && playerShown(), done: () => playing, quick: true },
-  { at: () => $('source'), say: () => `${APPS[app].name} is playing, the way it always does. <b>Click Choose source and pick it</b> to put it on the decks.`,
+  { at: () => $('source'), say: () => `${APPS[app].name} is playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
     when: () => direct, done: () => captured, quick: true },
   { at: () => $('delay'), say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> PLAY starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
     when: () => !!wait, done: () => !wait, skip: ['Skip the wait', () => endWait()], quick: true },
@@ -18,13 +18,13 @@ const DESK_TOUR = [
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
   { at: () => cross, say: () => '<b>Hold <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
     begin: () => { tour.held = false; tour.from = mix.cross; }, done: () => { if (mix.hold !== null) tour.held = true; return tour.held && mix.hold === null || Math.abs(mix.cross - tour.from) > .3; } },
-  { at: () => part(tour.next, 'play'), say: () => `The next song is waiting on deck ${letter(tour.next)}. <b>Press its PLAY</b> to bring it in on top.`,
+  { at: () => part(tour.next, 'play'), sides: ['right', 'below', 'left'], say: () => `The next song is waiting on deck ${letter(tour.next)}. <b>Press its PLAY</b> to bring it in on top.`,
     begin: () => { if (Math.abs(mix.cross - .5) > .05) glide(.5); }, when: () => { tour.next = other(leader); return !decks.every(d => d.running); }, done: () => tour.next.running },
-  { at: () => part(tour.next, 'sync'), say: () => 'Two songs, two tempos. <b>Press SYNC</b> and the beats fall into line.',
+  { at: () => part(tour.next, 'sync'), sides: ['right', 'below', 'left'], say: () => 'Two songs, two tempos. <b>Press SYNC</b> and the beats fall into line.',
     when: () => decks.every(d => d.running), done: () => decks.some(d => d.lock) },
   { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, and the first song is gone.`,
     when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging },
-  { say: () => 'That was a mix. Rest the pointer on anything to see what it does, or press <kbd>?</kbd> for every key.', last: true },
+  { say: () => 'That was a mix. <b>Hover over any control</b> to see what it does.', last: true },
 ];
 const PHONE_TOUR = [
   { at: () => phone, say: () => 'This record is the song you hear. <b>Put a finger on it and spin it.</b>', begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
@@ -44,6 +44,7 @@ function nextStep() {
   tour.doneAt = 0;
   step.begin?.();
   coach.classList.remove('did');
+  coach.classList.toggle('wide', !!step.skip);
   coach.children[0].textContent = step.last ? '' : `${tour.n + 1} of ${tour.steps.length - 1}`;
   coach.children[1].innerHTML = step.say();
   coach.children[2].textContent = step.last ? 'Done' : step.skip?.[0] || 'Skip';
@@ -71,13 +72,23 @@ function runTour(now) {
   const s = $('screen').getBoundingClientRect(), edge = isPhone.matches ? 6 : 9, X = s.left + edge, Y = s.top + edge, W = s.width - 2 * edge;
   const r = at?.getBoundingClientRect(), pad = 5, middle = r ? r.left + r.width / 2 - X : W / 2;
   if (r) Object.assign(ring.style, { left: r.left - X - pad + 'px', top: r.top - Y - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', borderRadius: at.matches('.platter,#pp') ? '50%' : at.matches('.k') ? '99px' : '8px' });
-  // Below the whole panel, so it never covers a control, with its point under what it talks about
-  const under = (isPhone.matches ? document.querySelector('.phone') : box.querySelector('.panel')).getBoundingClientRect().bottom - Y + 16;
-  const left = clamp(middle - coach.offsetWidth / 2, 12, W - coach.offsetWidth - 12), over = step.over?.().getBoundingClientRect();   // Or just above the player's window
-  Object.assign(coach.style, { left: left + 'px', top: (over ? over.top - Y - coach.offsetHeight - 14 : under) + 'px' });
-  coach.classList.toggle('down', !!over);
-  coach.style.setProperty('--point', clamp(middle - left, 22, coach.offsetWidth - 22) + 'px');
-  coach.classList.toggle('aims', !!at);
+  const w = coach.offsetWidth, h = coach.offsetHeight;
+  if (!r || isPhone.matches && at === phone) {   // About nothing in particular, or the phone's big record, whose keys are right under it
+    const under = (isPhone.matches ? document.querySelector('.phone') : box.querySelector('.panel')).getBoundingClientRect().bottom - Y + 16;
+    Object.assign(coach.style, { left: clamp(middle - w / 2, 12, W - w - 12) + 'px', top: under + 'px' });
+    coach.dataset.side = '';
+    return;
+  }
+  // Right beside the control, its point touching the ring: on the first side with room for it
+  const a = { l: r.left - X, t: r.top - Y, r: r.right - X, b: r.bottom - Y }, gap = pad + 11, floor = Math.min(s.bottom, innerHeight) - Y - 8;
+  const room = { below: a.b + gap + h < floor, above: a.t - gap - h > 40, right: a.r + gap + w < W - 4, left: a.l - gap - w > 4 };
+  const sides = step.sides || ['below', 'above', 'right', 'left'], side = sides.find(x => room[x]) || 'below', beside = side === 'left' || side === 'right';
+  const cy = (a.t + a.b) / 2;
+  const left = side === 'right' ? a.r + gap : side === 'left' ? a.l - gap - w : clamp(middle - w / 2, 6, W - w - 6);
+  const top = side === 'below' ? a.b + gap : side === 'above' ? a.t - gap - h : Math.max(44, Math.min(cy - h / 2, floor - h));
+  Object.assign(coach.style, { left: left + 'px', top: top + 'px' });
+  coach.style.setProperty('--point', (beside ? clamp(cy - top, 18, h - 18) : clamp(middle - left, 20, w - 20)) + 'px');
+  coach.dataset.side = side;
 }
 requestAnimationFrame(runTour);
 

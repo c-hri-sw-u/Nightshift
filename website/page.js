@@ -129,7 +129,7 @@ function capture(i = app, how = 'wait') {
   load(i).then(() => { hand(i); begin(i, how); setPlaying(true); }).catch(() => say('That song didn’t load'));
   if (other) showPlayer();
 }
-function endWait() { if (!wait) return; wait = null; decks[0].running = true; act('unwait'); keepAhead(decks[0]); refresh(); }
+function endWait() { if (!wait) return; wait = null; decks[0].running = true; act('unwait'); keepAhead(decks[0]); refresh(); say(LATE()); }
 // Something was pressed with nothing on the decks yet
 const wake = () => !started ? start(app) : direct ? capture() : setPlaying(true);
 function setPlaying(on) {
@@ -372,7 +372,7 @@ $('card').innerHTML = `<button aria-label="Close" id="cardclose">×</button>` + 
   ['KNOBS AND FADERS', [['Drag, scroll', 'Turn or slide (⇧ for fine steps)'], ['Double-click', 'Back to the default']]],
   ['PANEL', [['?', 'This card'], ['Esc', 'Close the card, or the panel']]],
 ].map(([h, rows]) => `<section><h3>${h}</h3>${rows.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</section>`).join('');
-// A Mac menu under a button. Items: { label, icon, on, off, hint, run }, or null for a line between them
+// A Mac menu under a button. Items: { label, icon, on, mark, off, hint, run }, or null for a line between them
 let menu = null;
 function closeMenu(refocus) {
   if (!menu) return;
@@ -388,7 +388,7 @@ function openMenu(from, items, byKey) {
   const el = document.createElement('div'), ticks = items.some(i => i && 'on' in i);
   el.className = 'menu';
   el.setAttribute('role', 'menu');
-  el.innerHTML = items.map((i, n) => i ? `<button role="menuitem${'on' in i ? 'checkbox' : ''}" ${'on' in i ? `aria-checked="${i.on}"` : ''} data-item="${n}" tabindex="-1" ${i.off ? 'disabled' : ''}>${ticks ? `<b>${i.on ? '✓' : ''}</b>` : ''}${i.icon || ''}<span>${i.label}</span>${i.hint ? `<em>${i.hint}</em>` : ''}</button>` : '<hr>').join('');
+  el.innerHTML = items.map((i, n) => i ? `<button role="menuitem${'on' in i ? 'checkbox' : ''}" ${'on' in i ? `aria-checked="${i.on}"` : ''} data-item="${n}" tabindex="-1" ${i.off ? 'disabled' : ''}>${ticks ? `<b>${i.on ? '✓' : i.mark || ''}</b>` : ''}${i.icon || ''}<span>${i.label}</span>${i.hint ? `<em>${i.hint}</em>` : ''}</button>` : '<hr>').join('');
   const r = from.getBoundingClientRect(), box = $('screen').getBoundingClientRect();
   $('screen').append(el);
   el.style.left = clamp(r.left - box.left - 9, 6, box.width - el.offsetWidth - 24) + 'px';   // 9 is the screen's border
@@ -415,9 +415,10 @@ addEventListener('keydown', e => {   // An open menu has the keyboard
   else if (c === 'ArrowUp') menu.el.move(-1);
   else if (c === 'Tab') closeMenu();
 });
+// As the app's: a tick on the source, which lets go of it when picked again, and a note on what is making sound
 const sourceMenu = () => [
-  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && captured, run: () => direct ? capture(i) : started ? setApp(i) : (app = i, set(i), drawPlayer(), showPlayer(), start(i, isPhone.matches ? 'play' : 'wait')) })),
-  null, { label: 'On your Mac: any app that plays sound', off: true },
+  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && captured, mark: i === app && playing ? '♪' : '', run: () => i === app && captured ? stopCapture() : direct ? capture(i) : started ? setApp(i) : (app = i, set(i), drawPlayer(), showPlayer(), start(i, isPhone.matches ? 'play' : 'wait')) })),
+  null, { label: 'Refresh', run() {} },
 ];
 // The menu bar icon's own menu, as in the app; what only makes sense there is dimmed
 let backward = false;
@@ -425,7 +426,7 @@ const trayMenu = () => {
   const shown = box.classList.contains('open');
   return [
     ...isPhone.matches ? [] : [{ label: shown ? 'Hide Deck' : 'Show Deck', run() { setPinned(!shown); open(!shown); } }, null],
-    { label: 'Source', off: true }, ...sourceMenu().slice(0, APPS.length),
+    { label: 'Source', off: true }, ...sourceMenu().slice(0, APPS.length).map(i => ({ ...i, mark: '' })),
     ...captured ? [{ label: 'Stop Capturing', run: stopCapture }] : [],
     null, { label: 'Island', off: true, hint: '▸' }, { label: 'Scratch Sensitivity', off: true, hint: '▸' }, { label: 'Reverse Scratch Direction', on: backward, run() { backward = !backward; } },
     ...isPhone.matches ? [] : [null, { label: 'Keyboard Shortcuts…', run() { open(true); setPinned(true); card(true); } }],

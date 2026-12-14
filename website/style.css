@@ -170,11 +170,14 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .ring{position:absolute;z-index:3;border:2px solid #fff;box-shadow:0 0 0 1px #00000080,0 0 18px #ffffff73;opacity:0;pointer-events:none;transition:opacity .25s}
 .ring.show{opacity:1;animation:ring 1.5s ease-in-out infinite}
 @keyframes ring{50%{opacity:.35}}
-.coach{position:absolute;z-index:4;display:grid;grid-template-columns:1fr auto;gap:4px 18px;align-items:end;width:min(360px,100% - 24px);padding:13px 16px 13px 18px;border-radius:14px;background:#f0efeb;color:#131314;box-shadow:0 14px 40px #00000080;font-size:16px;line-height:1.4;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+.coach{position:absolute;z-index:4;display:grid;grid-template-columns:1fr auto;gap:4px 18px;align-items:end;width:min(300px,100% - 24px);padding:13px 16px 13px 18px;border-radius:14px;background:#f0efeb;color:#131314;box-shadow:0 14px 40px #00000080;font-size:16px;line-height:1.4;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+.coach.wide{width:min(380px,100% - 24px)}
 .coach.show{opacity:1;visibility:visible}
-.coach.aims::before{content:"";position:absolute;left:var(--point);top:-7px;width:16px;height:16px;margin-left:-8px;border-radius:3px;background:inherit;transform:rotate(45deg)}
+.coach::before{content:"";position:absolute;width:16px;height:16px;margin:-8px;border-radius:3px;background:inherit;transform:rotate(45deg)}
+.coach[data-side=""]::before{display:none}
+.coach[data-side=below]::before{left:var(--point);top:1px}.coach[data-side=above]::before{left:var(--point);top:calc(100% - 1px)}
+.coach[data-side=right]::before{top:var(--point);left:1px}.coach[data-side=left]::before{top:var(--point);left:calc(100% - 1px)}
 .coach em{display:block;margin-top:6px;font-style:normal;font-size:14px;color:#6b6b69}.coach button{white-space:nowrap}
-.coach.down::before{top:auto;bottom:-7px}
 .coach small{grid-column:1/-1;font-size:12.5px;color:#6b6b69}.coach small:empty{display:none}
 .coach.did small::after{content:"  ✓ Got it";color:#131314;font-weight:600}
 .coach button{padding:5px 0;color:#6b6b69;font-size:14px}.coach button:hover{color:#131314}
