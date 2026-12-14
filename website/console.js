@@ -21,7 +21,7 @@ function mark(size, cover, angle = 0) {
   const ring = [6.8, 4.9, 4.2, 1.4].map(r => `M${7.3 - r} 9a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`).join('');
   const id = 'm' + uid++;
   const disc = cover
-    ? `<clipPath id="${id}"><circle cx="7.3" cy="9" r="6.8"/></clipPath><g transform="rotate(${angle} 7.3 9)"><svg x=".5" y="2.2" width="13.6" height="13.6" viewBox="0 0 100 100"><clipPath id="${id}b"><circle cx="50" cy="50" r="50"/></clipPath><g clip-path="url(#${id}b)">${cover}</g></svg></g><circle cx="7.3" cy="9" r="4.5" fill="none" stroke="#000" stroke-opacity=".5" stroke-width=".7"/><circle cx="7.3" cy="9" r="6.5" fill="none" stroke="${OFF}" stroke-opacity=".55" stroke-width=".6"/><circle cx="7.3" cy="9" r="1.4"/>`
+    ? `<clipPath id="${id}"><circle cx="7.3" cy="9" r="6.8"/></clipPath><g transform="rotate(${angle} 7.3 9)"><svg x=".5" y="2.2" width="13.6" height="13.6" viewBox="0 0 100 100"><clipPath id="${id}b"><circle cx="50" cy="50" r="50"/></clipPath><g clip-path="url(#${id}b)">${cover}</g></svg><path d="M7.3 2.05v2.2" stroke="#000" stroke-width="1.04"/></g><circle cx="7.3" cy="9" r="4.5" fill="none" stroke="#000" stroke-opacity=".5" stroke-width=".7"/><circle cx="7.3" cy="9" r="6.5" fill="none" stroke="${OFF}" stroke-opacity=".55" stroke-width=".6"/><circle cx="7.3" cy="9" r="1.4"/>`
     : `<path fill-rule="evenodd" fill="currentColor" d="${ring}"/>`;
   return `<svg width="${size}" height="${size}" viewBox="0 0 18 18" aria-hidden="true">${disc}<path d="M15.3 5.4Q17 9 15.3 12.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>`;
 }
@@ -122,6 +122,7 @@ function consolePanel(decks) {
     <div class="row3">${deckUnit(0, decks[0])}${mixer()}${deckUnit(1, decks[1])}<div class="card" id="card" hidden></div></div></div>`;
 }
 
+// While an app is captured the island has an ear either side of the notch (34 points each); otherwise it is the notch
 const island = () => `<div class="island">${notchShape(222, 34, 6, 10)}<span class="ear" id="islandmark"></span><span class="ear meter3" id="islandmeter"><i></i><i></i><i></i></span></div>`;
 
 // Both decks' waveforms, as WaveformView draws them: 6 seconds across at the deck's speed, the playhead in the

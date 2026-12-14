@@ -24,9 +24,9 @@ a{color:inherit}
 .menubar>span:last-child{gap:13px}
 .menubar svg{display:block}
 .menubar>span:last-child{height:100%}
-#tray{height:100%;padding:0 8px;margin:0 -6px;border-radius:5px;cursor:default}
-#tray:hover{background:#ffffff1f}#tray[aria-expanded=true]{background:#ffffff3d}
-.screen.light #tray:hover{background:#0000001a}.screen.light #tray[aria-expanded=true]{background:#00000029}
+#tray{height:calc(100% - 6px);padding:0 6px;margin:0 -6px;border-radius:6px;cursor:default}
+#tray:hover,#tray[aria-expanded=true]{background:#ffffff38}
+.screen.light #tray:hover,.screen.light #tray[aria-expanded=true]{background:#00000024}
 .notchbox{position:absolute;top:0;left:50%;transform-origin:top center;transform:translateX(-50%) scale(var(--s))}
 .pitch{position:absolute;left:clamp(20px,4vw,64px);bottom:clamp(24px,4.4vh,52px);width:min(620px,56%)}
 .pitch p{margin-top:12px;max-width:46ch;font-size:18px;text-wrap:balance}
@@ -54,12 +54,15 @@ a{color:inherit}
 .island{position:relative;display:flex;justify-content:space-between;align-items:center;width:222px;height:34px;color:var(--off)}
 .island .ear{position:relative;width:34px;display:flex;justify-content:center}
 .shape{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.island .ear{transition:opacity .2s}.island.bare .ear{opacity:0}
 .meter3{display:flex;gap:2px;align-items:center}.meter3 i{width:2px;border-radius:1px;background:var(--orange)}
+.meter3.live i{background:var(--off)}
+.meter3.paused i{height:9px;background:var(--off);opacity:.8}.meter3.paused i:last-child{display:none}
 .panel{position:relative;width:778px;height:286px;padding:0 12px 12px;font:500 7px/9px var(--mono);color:var(--off);user-select:none;-webkit-user-select:none;filter:drop-shadow(0 8px 14px #0000008c)}
 .head{position:relative;height:34px;display:flex;justify-content:space-between;align-items:center;font-family:var(--ui)}
 .head>div{display:flex;align-items:center;gap:8px}
 .src{display:flex;align-items:center;gap:5px;height:20px;padding:0 8px;border-radius:10px;background:#292929;box-shadow:inset 0 0 0 1px #ffffff24;font-size:10px}
-.src i{width:6px;height:6px;border-radius:50%;background:var(--red)}
+.src i{width:6px;height:6px;border-radius:50%;background:#4d4d4d}
 .status{font-size:9px;color:#808080}
 .row3{position:relative;display:flex;gap:8px;height:240px}
 .plate{position:relative;border-radius:18px;padding:10px;background:linear-gradient(var(--bodytop),var(--body));box-shadow:0 3px 6px #00000073}
@@ -123,6 +126,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .menu b{width:13px;font-size:12px;text-align:center}.menu span{flex:1}.menu em{font-style:normal;color:#9a9a9c;padding-left:18px}
 .menu .logo{width:16px;height:16px}.menu button:focus em{color:inherit}
 .menu hr{height:1px;margin:5px 9px;border:0;background:#ffffff24}
+[hidden]{display:none!important}
 .stop{color:var(--red);font:500 9px/17px var(--mono)}
 .pin{width:18px;height:18px;display:grid;place-items:center}
 .pin.on path{stroke:var(--orange);fill:var(--orange)}
@@ -151,7 +155,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 
 /* The island opens into the panel */
 .notchbox{width:778px;height:286px;pointer-events:none}
-.notchbox .island{position:absolute;top:0;left:50%;margin-left:-111px;pointer-events:auto;cursor:pointer;transition:opacity .15s .12s}
+.notchbox .island{position:absolute;top:0;left:50%;transform:translateX(-50%);pointer-events:auto;cursor:pointer;transition:opacity .15s .12s}
 .notchbox .panel{pointer-events:auto;transform-origin:50% 0;transition:transform .3s cubic-bezier(.2,.9,.3,1),opacity .18s,visibility .3s}
 .notchbox:not(.open) .panel{transform:scale(.33,.12);opacity:0;visibility:hidden;pointer-events:none}
 .notchbox.open .island{opacity:0;pointer-events:none;transition:opacity .08s}

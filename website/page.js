@@ -44,7 +44,7 @@ const deck = k => ({ k, pos: 0, vel: 0, running: false, following: false, spinni
 const decks = [deck(0), deck(1)];
 const mix = { cross: .5, keys: [], hold: null, press: null, cut: true, echo: 0, time: 315 / 940, fdbk: .5, level: 0 };
 let live = 0, leader = 0, hover = 0, seenEnds = [0, 0], seenHandoffs = [0, 0], app = 0;
-let ctx, node, started = false, playing = false, seq = 0, scratched = false;
+let ctx, node, started = false, playing = false, captured = false, seq = 0, scratched = false;
 
 const send = (...m) => node?.port.postMessage(m);
 // For what moves a deck: states the engine sent before it got this are old news
@@ -91,7 +91,8 @@ async function start(i = 0) {
     pushMix(); decks.forEach(d => { pushTone(d); pushVol(d); });
     begin(i);
     setPlaying(true);
-    document.body.classList.add('playing');
+    button.disabled = false;
+    button.querySelector('span').textContent = 'Play the demo';
     tip(isPhone.matches ? 'Put a finger on the record and spin it' : 'Now grab a record: drag it, or swipe with two fingers');
     for (const { id } of SONGS) if (id !== i) load(id).then(() => hand(id)).catch(() => say(`Couldn't load ${SONGS[id].title}`));
   } catch (e) {
@@ -112,9 +113,17 @@ function begin(i) {
   A.at = songAt(a);
   presetCues(A);
   refresh();
-  say(`${APPS[app].name} is playing. You hear it a minute late: time to mix.`);
 }
-function setPlaying(on) { playing = on; if (on) ctx?.resume(); send('pause', !on); drawPlayer(); }
+// The player pauses and plays; Stop is the app letting go of the player altogether
+function setPlaying(on) {
+  playing = on;
+  if (on) { captured = true; ctx?.resume(); }
+  document.body.classList.toggle('playing', captured);
+  send('pause', !on);
+  if (captured) say(on ? `${APPS[app].name} is playing. You hear it a minute late: time to mix.` : `${APPS[app].name} is paused`);
+  drawPlayer();
+}
+function stopCapture() { captured = false; setPlaying(false); tip(''); say(''); }
 
 // ── News from the engine, about 75 times a second ──
 let lastRefresh = 0;
@@ -286,7 +295,7 @@ fit();
 const blank = { cover: '', arc: 0, angle: 0 };
 const box = $('notchbox');
 box.innerHTML = island() + consolePanel([blank, blank]);
-$('screen').insertAdjacentHTML('beforeend', `<div class="phone">${platter('lead', blank).replace(/Deck undefined/, 'The playing deck')}<div>${key('spin', 'lead', 'SPIN', 'var(--orange)', 'Backspin')}${key('rev', 'lead', 'REV', 'var(--orange)', 'Hold to play backward')}${key('loop', 'lead', 'LOOP', 'var(--orange)', 'Loop four beats')}${key('pause', 'lead', 'STOP', 'var(--orange)', 'Stop the music')}</div></div>`);
+$('screen').insertAdjacentHTML('beforeend', `<div class="phone">${platter('lead', blank).replace(/Deck undefined/, 'The playing deck')}<div>${key('spin', 'lead', 'SPIN', 'var(--orange)', 'Backspin')}${key('rev', 'lead', 'REV', 'var(--orange)', 'Hold to play backward')}${key('loop', 'lead', 'LOOP', 'var(--orange)', 'Loop four beats')}${key('pause', 'lead', 'PLAY', 'var(--orange)', 'Play or pause the music')}</div></div>`);
 const deckOf = el => el.dataset.deck === 'lead' ? decks[leader] : decks[+el.dataset.deck];
 
 $('apps').innerHTML = APPS.map((a, i) => `<button data-app="${i}">${logo(a)}${a.name}</button>`).join('') + '<span>or any other app</span>';
@@ -312,15 +321,15 @@ function drawPlayer() {
   $('appname').textContent = a.menu;
   $('appline').textContent = a.name;
   $$('[data-app]').forEach((b, i) => { b.classList.toggle('on', i === app); b.setAttribute('aria-pressed', i === app); });
-  $('source').firstElementChild.innerHTML = playing ? logo(a) : '';
-  $('source').querySelector('span').textContent = a.name;
-  $('stop').textContent = playing ? 'Stop' : 'Start';
-  $$('[data-key="pause"]').forEach(b => { b.textContent = playing ? 'STOP' : 'PLAY'; });
+  $('source').firstElementChild.innerHTML = captured ? logo(a) : '';
+  $('source').querySelector('span').textContent = captured ? a.name : 'Choose source';
+  $('stop').hidden = $('delay').hidden = !captured;
+  $$('[data-key="pause"]').forEach(b => { b.textContent = playing ? 'PAUSE' : 'PLAY'; });
 }
 const playSong = i => load(i).then(() => { hand(i); begin(i); setPlaying(true); }).catch(() => say('That song didn’t load'));
 // Another app: its window comes to the front, and the decks have what it plays
 function setApp(i) {
-  if (i === app && started) return;
+  if (i === app && started) { if (!playing) setPlaying(true); return; }
   app = i;
   if (started) { drawPlayer(); playSong(i); } else { set(i); drawPlayer(); start(i); }
   $('player').animate?.([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
@@ -381,19 +390,20 @@ addEventListener('keydown', e => {   // An open menu has the keyboard
   else if (c === 'Tab') closeMenu();
 });
 const sourceMenu = () => [
-  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && playing, run: () => i !== app ? setApp(i) : started ? setPlaying(true) : start(i) })),
+  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && captured, run: () => setApp(i) })),
   null, { label: 'On your Mac: any app that plays sound', off: true },
 ];
-// The menu bar icon's own menu, as in the app
+// The menu bar icon's own menu, as in the app; what only makes sense there is dimmed
 let backward = false;
 const trayMenu = () => {
   const shown = box.classList.contains('open');
   return [
     ...isPhone.matches ? [] : [{ label: shown ? 'Hide Deck' : 'Show Deck', run() { setPinned(!shown); open(!shown); } }, null],
     { label: 'Source', off: true }, ...sourceMenu().slice(0, APPS.length),
-    ...playing ? [{ label: 'Stop Capturing', run: () => setPlaying(false) }] : [],
-    null, { label: 'Reverse Scratch Direction', on: backward, run() { backward = !backward; } },
+    ...captured ? [{ label: 'Stop Capturing', run: stopCapture }] : [],
+    null, { label: 'Island', off: true, hint: '▸' }, { label: 'Scratch Sensitivity', off: true, hint: '▸' }, { label: 'Reverse Scratch Direction', on: backward, run() { backward = !backward; } },
     ...isPhone.matches ? [] : [null, { label: 'Keyboard Shortcuts…', run() { open(true); setPinned(true); card(true); } }],
+    null, { label: 'Quit Nightshift', off: true },
   ];
 };
 const modeMenu = () => [
@@ -443,6 +453,25 @@ function knobOf(el) {
 }
 for (const el of knobs) el.knob = knobOf(el);
 
+// The collapsed island (CollapsedIsland, IslandMeter): the record you hear, and a level meter, orange behind the
+// player and white on live, or two bars while the player is paused. With nothing captured, only the notch is left
+const isle = box.querySelector('.island'), shape = isle.querySelector('.shape'), EARS = 222, BARE = 148;
+let isleW = BARE;
+function drawIsland() {
+  const lead = decks[leader], m = $('islandmark'), song = lead.at?.song, want = captured ? EARS : BARE;
+  if (isleW !== want || !isle.style.width) {
+    isleW = Math.abs(want - isleW) < .5 ? want : isleW + (want - isleW) * .22;
+    isle.style.width = isleW + 'px';
+    shape.setAttribute('viewBox', `0 0 ${isleW} 34`);
+    shape.innerHTML = notchShape(isleW, 34, 6, 10).match(/<path.*?>/)[0];
+  }
+  isle.classList.toggle('bare', !captured);
+  if (m.song !== song) { m.song = song; m.innerHTML = mark(20.7, song?.cover); }
+  m.querySelector('g')?.setAttribute('transform', `rotate(${(lead.pos % TURN) / TURN * 360} 7.3 9)`);
+  $('islandmeter').className = `ear meter3${playing ? '' : ' paused'}${decks[0].following ? ' live' : ''}`;
+  ears.forEach((e, i) => { e.style.height = playing ? 3 + 10 * Math.min(1, mix.level * [1, 1.4, .8][i]) + 'px' : ''; });
+}
+
 function draw(now) {
   requestAnimationFrame(draw);
   for (const d of decks) {
@@ -474,13 +503,12 @@ function draw(now) {
   $('curve').classList.toggle('smooth', !mix.cut);
   $('curve').children[0].className = mix.cut ? '' : 'on'; $('curve').children[2].className = mix.cut ? 'on' : '';
   [decks[0].level, mix.level, decks[1].level].forEach((l, i) => { const n = lit(l); meters[i].forEach((b, j) => { b.className = j < n ? j > 14 ? 'hot' : 'on' : ''; }); });
-  ears.forEach((e, i) => { e.style.height = 3 + 13 * Math.min(1, mix.level * [.7, 1.05, .55][i]) + 'px'; });
+  drawIsland();
   for (const d of decks) d.level *= .88;
   mix.level *= .88;
   const heardDecks = decks.filter(d => d.running), delay = Math.max(0, Math.min(...(heardDecks.length ? heardDecks : [decks[0]]).map(d => live - d.pos)) / SR);
   text($('delay'), `DELAY ${delay.toFixed(0)}s`);
   if (box.classList.contains('open') && !isPhone.matches) drawWave(document.querySelector('.wave'), decks.map(d => d.at && { at: d.pos / SR, speed: Math.max(.5, 1 + d.pitch / 100 + d.bend), beat: period(d) / SR, origin: d.at.start / SR, loop: d.loopOn && [d.loopStart / SR, d.loopLen / SR], peak: peakOf(d.at) }));
-  else { const m = $('islandmark'), s = lead.at?.song; if (m.song !== s) { m.song = s; m.innerHTML = mark(22, s?.cover); } m.querySelector('g')?.setAttribute('transform', `rotate(${(lead.pos % TURN) / TURN * 360} 7.3 9)`); }
   const p = nowPlaying();
   if (p.song !== drawPlayer.now) drawPlayer();
   document.querySelector('.bar i').style.width = clamp((lead.pos - p.start) / (p.end - p.start), 0, 1) * 100 + '%';
@@ -501,7 +529,7 @@ function grab(e) {
   if (!el || e.button) return;
   e.preventDefault();   // Keeps the focus, and so Space and the arrows, off the buttons
   document.activeElement?.blur();
-  if (!started) { start(app); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
+  if (!captured) { started ? setPlaying(true) : start(app); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
   const again = lastDown.el === el && performance.now() - lastDown.t < 350 || e.altKey;
   lastDown.el = el; lastDown.t = performance.now();
   const s = scale(), by = ev => { const d = [(ev.clientX - at[0]) / s, (ev.clientY - at[1]) / s]; at = [ev.clientX, ev.clientY]; return d; };
@@ -556,7 +584,7 @@ box.addEventListener('wheel', e => {
   const el = e.target.closest('.platter,[data-knob],[data-fader],[data-cross],[data-key="loop"]');
   if (!el || e.ctrlKey) return;
   e.preventDefault();
-  if (!started) return tip('Press play first', 2500);
+  if (!captured) return tip('Press play first', 2500);
   const unit = e.deltaMode ? 16 : 1, dx = -e.deltaX * unit, dy = -e.deltaY * unit, points = dx - dy;   // Where the fingers went
   if (el.matches('.platter')) {
     const d = deckOf(el);
@@ -574,10 +602,11 @@ $('screen').addEventListener('click', e => {
   const el = e.target.closest('button');
   if (!el) { if (e.target.closest('.island')) open(true); return; }
   const d = el.dataset;
-  if (el.id === 'start') start(app);
-  else if (el.id === 'pp' || el.id === 'stop') started ? setPlaying(!playing) : start(app);
+  if (el.id === 'start') started ? setPlaying(true) : start(app);
+  else if (el.id === 'pp') started ? setPlaying(!playing) : start(app);
   else if (d.app) setApp(+d.app);
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song); } }
+  else if (el.id === 'stop') stopCapture();
   else if (el.id === 'pin') { setPinned(!pinned); }
   else if (el.id === 'curve') { mix.cut = !mix.cut; pushMix(); }
   else if (el.id === 'source') openMenu(el, sourceMenu(), !e.detail);
@@ -585,7 +614,7 @@ $('screen').addEventListener('click', e => {
   else if (el.id === 'mode') openMenu(el, modeMenu(), !e.detail);
   else if (el.id === 'cardclose') card(false);
   else if (!e.detail) {
-    if (!started) start(app);
+    if (!captured) started ? setPlaying(true) : start(app);
     else if (d.key) { const k = deckOf(el); if (hold[d.key]) { hold[d.key](k, true); setTimeout(() => hold[d.key](k, false), 500); } else press[d.key](k); }
     else if (d.cue) cue(deckOf(el), +d.cue, e.shiftKey);
     else if (d.kill) { const [k, i] = killOf(el); setKill(el, !k.kill[i]); }
@@ -641,7 +670,7 @@ function onKey(e, down) {
   return true;
 }
 // The keys belong to the decks while they are open, playing and on screen; a control focused with Tab keeps its own
-const ours = () => started && node && box.classList.contains('open') && !isPhone.matches && $('screen').getBoundingClientRect().bottom > innerHeight * .4;
+const ours = () => captured && node && box.classList.contains('open') && !isPhone.matches && $('screen').getBoundingClientRect().bottom > innerHeight * .4;
 addEventListener('keydown', e => {
   const f = document.activeElement;
   if (f?.matches('[role=slider]') && /^(Arrow|Home|End)/.test(e.code)) {
