@@ -1,0 +1,72 @@
+<!doctype html><meta charset="utf-8"><title>Wallpapers</title><style>body{margin:0;background:#000}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
+<!-- Draws the pretend Mac's wallpapers, entirely in a shader. ?w=vinyl, ?w=silk or ?w=ridges; screenshot it at the size you need. -->
+<script>
+const W = { vinyl: 0, silk: 1, ridges: 2 }[new URLSearchParams(location.search).get('w')] || 0;
+const c = document.getElementById('c'), g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio;
+const fs = `#version 300 es
+precision highp float; out vec4 o; uniform vec2 R; uniform int W;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<7;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;a*=.5;}return s;}
+vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
+// A record close up at night: light raking across the grooves
+vec3 vinyl(vec2 u){
+  vec2 c=vec2(.26,-1.46); vec2 d=(u-c)*vec2(1.,1.28); float r=length(d),a=atan(d.y,d.x);
+  float band=n(vec2(r*46.,3.))*.6+n(vec2(r*170.,8.))*.4;
+  float fine=.5+.5*sin(r*1500.+n(vec2(r*60.,a*2.))*2.5);
+  float gap=smoothstep(.012,.004,abs(r-1.62))+smoothstep(.009,.003,abs(r-2.02))+smoothstep(.009,.003,abs(r-1.27));
+  vec3 col=vec3(.010,.010,.016);
+  // Each lamp makes a bright wedge, as it does on real vinyl
+  for(int i=0;i<4;i++){
+    float at=i==0?1.18:i==1?2.02:i==2?1.62:.62; float w=i==0?.085:i==1?.12:i==2?.30:.16;
+    vec3 k=i==0?vec3(1.,.36,.13)*1.5:i==1?vec3(.26,.38,1.)*1.25:i==2?vec3(.42,.14,.40)*.34:vec3(.80,.20,.22)*.5;
+    float q=(a-at+(band-.5)*.10)/w; col+=k*exp(-q*q)*(.30+.75*band)*(.72+.28*fine)*smoothstep(3.2,.9,r);
+  }
+  col*=1.-.75*clamp(gap,0.,1.); col+=vec3(.02,.02,.035)*band;
+  return col*smoothstep(3.5,1.1,r)*1.15;
+}
+// Heavy folds of satin
+float fold(vec2 p){vec2 q=vec2(n(p*.9+1.3),n(p*.8+7.7));return n(p*vec2(.75,1.5)+2.1*q+vec2(q.y,-q.x)*.8)+.28*n(p*vec2(1.8,3.2)+3.*q);}
+vec3 silk(vec2 u){
+  vec2 p=mat2(.82,.57,-.57,.82)*u*1.15+vec2(4.2,1.7); float e=.006,f=fold(p);
+  vec3 N=normalize(vec3((f-fold(p+vec2(e,0)))/e,(f-fold(p+vec2(0,e)))/e,1.15));
+  vec3 L=normalize(vec3(-.5,.75,.55)),M=normalize(vec3(.9,-.15,.4)),V=vec3(0,0,1);
+  float d=max(dot(N,L),0.),m=max(dot(N,M),0.),s=pow(max(dot(N,normalize(L+V)),0.),26.),t=pow(max(dot(N,normalize(M+V)),0.),14.);
+  vec3 base=mix(vec3(.030,.034,.11),vec3(.17,.045,.16),smoothstep(-.9,1.1,u.x+.5*u.y));
+  return base*(.10+.62*d)+vec3(1.,.36,.18)*t*.17+vec3(.42,.52,1.)*s*.22+vec3(.5,.08,.14)*m*m*.05;
+}
+// Ridge behind ridge in the last light, the valleys full of mist
+vec3 ridges(vec2 u){
+  float y=u.y; vec3 sky=mix(vec3(1.05,.46,.25),vec3(.30,.20,.40),smoothstep(-.08,.42,y)); sky=mix(sky,vec3(.045,.07,.20),smoothstep(.28,1.05,y));
+  sky+=vec3(1.,.50,.22)*.55*exp(-dot((u-vec2(.42,.06))*vec2(.8,2.2),(u-vec2(.42,.06))*vec2(.8,2.2))*3.);
+  float cl=fbm(vec2(u.x*1.1+3.,y*5.5+u.x*.5)); sky=mix(sky,sky*1.18+vec3(.16,.05,.05),smoothstep(.52,.80,cl)*smoothstep(.05,.3,y)*.7);
+  if(y>.45){vec2 s=u*150.;float k=h(floor(s));sky+=step(.9965,k)*smoothstep(.45,1.,y)*smoothstep(.42,.0,length(fract(s)-.5))*.7;}
+  vec3 col=sky;
+  for(int i=0;i<8;i++){
+    float f=float(i)/7.,x=u.x*mix(2.1,.85,f)+float(i)*13.7;
+    float r=fbm(vec2(x,float(i)*5.)),rr=1.-abs(2.*fbm(vec2(x*1.7+9.,float(i)*3.))-1.);
+    float top=mix(.12,-.86,pow(f,.92))+(r-.5)*mix(.42,.62,f)+(rr-.7)*mix(.22,.16,f)+.05*sin(u.x*1.7+float(i));
+    top+=(fbm(vec2(x*18.,2.))-.5)*mix(.018,.05,f);
+    float m=smoothstep(0.,2.2/R.y,top-y);
+    vec3 k=mix(vec3(.50,.25,.30),vec3(.012,.016,.045),pow(f,.62));
+    float depth=top-y; vec3 fog=mix(vec3(.86,.42,.32),vec3(.11,.10,.23),pow(f,.6));
+    float mist=(1.-exp(-max(depth,0.)*mix(5.,2.1,f)))*mix(.85,.40,f)*(.65+.7*fbm(vec2(u.x*2.+float(i)*4.,y*5.)));
+    k+=vec3(1.,.45,.22)*.16*(1.-f)*exp(-depth*26.);
+    col=mix(col,mix(k,fog,clamp(mist,0.,1.)*(1.-.5*f)),m);
+  }
+  return col;
+}
+void main(){
+  vec3 s=vec3(0);
+  for(int i=0;i<4;i++){vec2 j=vec2(i&1,i>>1)*.5-.25;vec2 u=(2.*(gl_FragCoord.xy+j)-R)/R.y;s+=W==0?vinyl(u):W==1?silk(u):ridges(u);}
+  s=aces(s*.25*(W==2?.82:1.15)); s=pow(s,vec3(1./2.2)); s+=(h(gl_FragCoord.xy)-.5)/90.; o=vec4(s,1);
+}`;
+const sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) document.title = g.getShaderInfoLog(x); return x; };
+const p = g.createProgram();
+g.attachShader(p, sh(g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'));
+g.attachShader(p, sh(g.FRAGMENT_SHADER, fs));
+g.linkProgram(p); g.useProgram(p);
+g.uniform2f(g.getUniformLocation(p, 'R'), c.width, c.height); g.uniform1i(g.getUniformLocation(p, 'W'), W);
+g.viewport(0, 0, c.width, c.height); g.drawArrays(g.TRIANGLES, 0, 3);
+</script>

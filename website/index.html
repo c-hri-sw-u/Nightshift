@@ -13,23 +13,24 @@
   <!-- The pretend Mac: a screen, a menu bar, a notch with Nightshift in it -->
   <section class="mac" aria-label="Nightshift, running on a pretend Mac">
     <div class="screen" id="screen">
-      <svg class="wallpaper" id="wallpaper" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
       <div class="menubar" aria-hidden="true">
-        <span><b>Jukebox</b><span>File</span><span>Edit</span><span>Controls</span><span>Window</span></span>
+        <span><b id="appname">Spotify</b><span>File</span><span>Edit</span></span>
         <span id="menuright"></span>
       </div>
       <div class="notchbox" id="notchbox"></div>
 
       <div class="pitch">
-        <h1>DJ decks in your Mac’s notch</h1>
-        <p>Nightshift puts two turntables on whatever is already playing. Go on, grab a record.</p>
+        <h1>Scratch <span id="appline">Spotify</span>, live</h1>
+        <p>Nightshift puts two DJ decks in your Mac’s notch, on whatever is already playing: Spotify, Apple Music, YouTube or any other app.</p>
         <p class="get">
           <a class="btn" href="https://github.com/c-hri-sw-u/Nightshift/releases/latest">Download for Mac</a>
           <a class="btn quiet" href="https://github.com/c-hri-sw-u/Nightshift">View on GitHub</a>
         </p>
       </div>
 
-      <aside class="player" id="player" aria-label="Jukebox, the pretend music player"></aside>
+      <aside class="player" id="player" aria-label="The pretend music player"></aside>
+      <button class="start" id="start"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1.6v12.8L13 8Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Play the demo</span></button>
+      <p class="tip" id="tip" role="status"></p>
     </div>
   </section>
 
@@ -52,7 +53,7 @@
   </section>
 </main>
 <footer class="band">
-  <span>The songs in the demo were made in code for this page.</span>
+  <span>The demo’s songs and pictures were made in code for this page. Nightshift is an independent project, not affiliated with or endorsed by Spotify, Apple or YouTube; their names belong to them.</span>
   <a href="https://github.com/c-hri-sw-u/Nightshift">Source on GitHub</a>
 </footer>
 <script src="console.js"></script>
