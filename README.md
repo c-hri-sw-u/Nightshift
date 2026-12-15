@@ -21,9 +21,17 @@
 
 ## How it works
 
-![Play a song in any app. macOS hands that app’s sound to Nightshift and mutes the original. The last four minutes stay in memory, and to mix you play a minute behind the player. Two decks, EQ, filter, echo and a crossfader, then out to your speakers.](docs/images/how-it-works.png)
+<p><picture>
+  <source media="(max-width: 600px)" srcset="docs/images/how-it-works-phone.png">
+  <img src="docs/images/how-it-works.png" alt="Play a song in any app. macOS hands that app’s sound to Nightshift and mutes the original. The last four minutes stay in memory, and to mix you play a minute behind the player. Two decks, EQ, filter, echo and a crossfader, then out to your speakers.">
+</picture></p>
 
-There is no virtual sound card to install: Nightshift uses a Core Audio process tap, which is part of macOS. Because you play a minute behind the player, the next song is already there when this one ends. The sound stays in memory. It is never saved or sent anywhere.
+<p><picture>
+  <source media="(max-width: 600px)" srcset="docs/images/timeline-phone.png">
+  <img src="docs/images/timeline.png" alt="A timeline: the player ends song 1 at 2:45 and goes on to song 2. Deck A, a minute behind, plays song 1 until 3:45. Deck B is ready with song 2 from 2:45 and comes in at 3:15, and the two overlap for half a minute: the mix.">
+</picture></p>
+
+There is no virtual sound card to install: Nightshift uses a Core Audio process tap, which is part of macOS. The sound stays in memory. It is never saved or sent anywhere.
 
 ## What you can do
 

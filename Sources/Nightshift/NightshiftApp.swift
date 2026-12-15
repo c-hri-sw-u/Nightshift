@@ -281,7 +281,7 @@ enum Snapshot {
         let model = DeckModel()
         model.loadPreview(mix: true, seconds: 240, songs: [
             DeckModel.Song(art: art[0], title: "Vending Machine Glow — Aisle Nine"),
-            DeckModel.Song(art: art[1], title: "Last Bus, Window Seat — Mara Okafor"),
+            DeckModel.Song(art: art[1], title: "Rooftop Laundry — Slow Elevator"),
         ])
         let notch = CGSize(width: 190, height: 34)
         let state = PanelState()
