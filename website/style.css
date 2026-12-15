@@ -212,8 +212,8 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .coach small{grid-column:1/-1;font-size:.78em;color:#6b6b69}.coach small:empty{display:none}
 .coach.did small::after{content:"  ✓ Got it";color:#131314;font-weight:600}
 .coach button{margin-top:8px;font-size:.88em}
-#skip{justify-self:start;padding:8px 0;color:#6b6b69}#skip:hover{color:#131314}
-#next{grid-column:2;justify-self:end;min-width:5.6em;padding:8px 16px;border-radius:9px;background:#131314;color:#f0efeb;font-weight:600}#next:hover{background:#3a3a3d}
+/* Both quiet: the step itself is what to do */
+#skip,#next{padding:8px 0;color:#6b6b69}#skip{justify-self:start}#next{grid-column:2;justify-self:end}#skip:hover,#next:hover{color:#131314}
 /* In the source menu: the one to pick */
 .menu .cue:not(:focus){animation:cue 1.4s ease-in-out infinite}@keyframes cue{50%{background:#ffffff2b}}
 .nudge{position:absolute;z-index:6;transform:translateY(-50%);padding:8px 13px;border-radius:10px;background:#f0efeb;color:#131314;box-shadow:0 10px 30px #00000080;font:600 calc(14px*var(--u))/1.3 var(--ui);white-space:nowrap;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s}
@@ -223,7 +223,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .fingers{position:absolute;z-index:3;aspect-ratio:1;opacity:0;pointer-events:none;transition:opacity .3s}.fingers.show{opacity:1}
 .fingers path{fill:none;stroke:#fff;stroke-opacity:.6;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .fingers g{fill:#fff;opacity:calc(.95/(1 + var(--late)*2.2));animation:swipe 1.9s ease-in-out infinite;animation-delay:calc(var(--late)*70ms)}
-@keyframes swipe{0%,100%{transform:translateX(-13px)}50%{transform:translateX(13px)}}
+@keyframes swipe{0%,100%{transform:translateY(-15px)}50%{transform:translateY(15px)}}
 .coach kbd,.hint kbd{padding:2px 6px;font-size:.82em}
 .coach kbd{background:#131314;color:#f0efeb}
 .hint{position:absolute;z-index:6;width:max-content;max-width:250px;padding:8px 11px 9px;border-radius:8px;background:#2b2b2df5;box-shadow:0 0 0 .5px #000,inset 0 0 0 1px #ffffff26,0 8px 24px #00000080;color:#f0efeb;font:13px/1.38 var(--ui);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s}
@@ -253,16 +253,30 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .band{padding:clamp(48px,7vw,104px) max(5vw,20px);max-width:1380px;margin:0 auto}
 .moves ul{list-style:none;padding:0;margin-top:clamp(28px,3.4vw,48px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .band h2{font:800 clamp(28px,3.6vw,54px)/.98 var(--wide);font-stretch:125%;text-transform:uppercase;color:var(--off);max-width:15em;text-wrap:balance}
-.moves li{background:#191917;border-radius:14px;padding:14px 14px 22px}.moves h3,.moves p{padding:0 8px}
-.moves svg{display:block;width:100%;height:auto;margin-bottom:18px}
+#moves li{background:#191917;border-radius:14px;padding:14px 14px 22px}#moves h3,#moves p{padding:0 8px}
+#moves svg{display:block;width:100%;height:auto;margin-bottom:18px}
 .moves h3{margin:0 0 6px;font-size:20px;line-height:1.2;letter-spacing:-.01em}
 .moves p{color:var(--soft);font-size:16px}
 kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#333336;color:var(--ink);white-space:nowrap}
 .install{display:flex;gap:clamp(28px,5vw,72px);align-items:center;border-top:1px solid #ffffff1a}
 .install img{flex:none;width:clamp(120px,15vw,210px);height:auto}
 .install p{margin-top:14px;max-width:60ch}
-.install code{display:inline-flex;align-items:center;min-height:46px;padding:8px 18px;border-radius:12px;background:#0b0b0c;font:500 14.5px/1.4 var(--mono);overflow-wrap:anywhere}
-.fine,footer{color:var(--soft);font-size:15px}
+.brew{display:inline-flex;align-items:center;min-height:50px;padding:0 6px 0 18px;border-radius:12px;background:#191917}
+.brew code{padding:10px 0;font:500 14.5px/1.4 var(--mono);overflow-wrap:anywhere}
+.brew button{flex:none;min-width:82px;height:38px;margin-left:14px;border-radius:8px;background:#333336;color:var(--off);font-size:15px;font-weight:600}.brew button:hover{background:#444448}
+/* Everything else the decks do, a tile each */
+.band .more{margin-top:clamp(64px,8vw,120px)}
+.wall li{display:flex;flex-direction:column;min-height:clamp(230px,21vw,290px);padding:22px;border-radius:14px;background:#191917}
+.wall .two{grid-column:span 2}
+.wall svg{height:84px;width:auto;max-width:100%;align-self:flex-start}
+.wall h3{margin:auto 0 8px;padding-top:24px;font:800 clamp(19px,1.75vw,25px)/1 var(--wide);font-stretch:125%;text-transform:uppercase;letter-spacing:0;color:var(--off)}
+.wall strong{font:800 clamp(38px,4.1vw,60px)/84px var(--wide);font-stretch:112%;letter-spacing:-.03em;color:var(--off)}
+.wall .lit{background:radial-gradient(circle,#00000038 1.3px,transparent 1.7px) 0 0/6px 6px,#ff8a2b}.wall .lit *{color:#131314}
+.keys{display:flex;flex-wrap:wrap;gap:6px;max-width:430px}.keys kbd{display:grid;place-items:center;min-width:34px;height:34px;font-size:15px}
+.star{display:flex;flex-direction:column;align-items:center;gap:clamp(28px,3.5vw,48px);text-align:center;border-top:1px solid #ffffff1a}
+.band.star h2{font-size:clamp(25px,5.4vw,82px);line-height:.98;max-width:none}
+.star .btn{gap:12px;min-height:68px;padding:0 34px;border-radius:16px;font-size:21px}.star b{padding-left:14px;border-left:1px solid #00000030;font-weight:600}
+.fine,footer{color:var(--soft);font-size:15px}.fine{text-wrap:balance}
 footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;padding-block:26px 40px;border-top:1px solid #ffffff1a}
 
 @media(max-height:700px){.sleeve svg{width:96px!important;height:96px!important}}
@@ -288,7 +302,8 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
   .install{flex-direction:column;align-items:flex-start}
 }
 @media(min-width:820px){.phone{display:none}}
-@media(max-width:560px){.moves ul{grid-template-columns:1fr}.moves svg{max-width:240px}}
+@media(max-width:560px){.wall li{padding:16px;min-height:210px}.wall h3{font-size:16px}.wall p{font-size:15px}.wall strong{font-size:31px}.wall svg{height:auto;max-height:84px}.brew{padding-left:14px}.brew code{font-size:13px}}
+@media(max-width:560px){#moves{grid-template-columns:1fr!important}#moves svg{max-width:240px}}
 /* A phone: the records smaller and closer, the Mac right under them */
 @media(max-width:819px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:27vw;gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}
 /* Where the decks leave the menu bar little room, it says less */

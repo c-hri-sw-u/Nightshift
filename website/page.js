@@ -777,8 +777,8 @@ requestAnimationFrame(draw);
 // What to try, each with the control it talks about
 const pic = inner => `<svg viewBox="0 0 280 170" aria-hidden="true"><rect width="280" height="170" rx="20" fill="#2a2a2d"/>${inner}</svg>`;
 $('moves').innerHTML = [
-  ['Scratch it', 'Drag a record back and forth, or swipe it with two fingers. Hold <kbd>←</kbd> or <kbd>→</kbd> to cut the sound while you do.',
-    `<circle cx="140" cy="150" r="118" fill="#0e0e0e"/><g fill="none" stroke="#fff" stroke-opacity=".07">${[52, 62, 72, 82, 92, 102, 112].map(r => `<circle cx="140" cy="150" r="${r}"/>`).join('')}</g><circle cx="140" cy="150" r="42" fill="#ff6b3d"/><circle cx="140" cy="150" r="5" fill="#0e0e0e"/><path d="M60 84A100 100 0 0 1 220 84" fill="none" stroke="#e6e3db" stroke-width="5" stroke-linecap="round"/><path d="M204 82l17 3 1-18" fill="none" stroke="#e6e3db" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`],
+  ['Scratch it', 'Swipe up and down on a record with two fingers, or drag it. Hold <kbd>←</kbd> or <kbd>→</kbd> to cut the sound while you do.',
+    `<circle cx="140" cy="150" r="118" fill="#0e0e0e"/><g fill="none" stroke="#fff" stroke-opacity=".07">${[52, 62, 72, 82, 92, 102, 112].map(r => `<circle cx="140" cy="150" r="${r}"/>`).join('')}</g><circle cx="140" cy="150" r="42" fill="#ff6b3d"/><circle cx="140" cy="150" r="5" fill="#0e0e0e"/><g fill="none" stroke="#e6e3db" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M44 52v76M34 63l10-11 10 11M34 117l10 11 10-11"/></g><g fill="#fff"><g opacity=".25"><circle cx="76" cy="112" r="10"/><circle cx="101" cy="106" r="10"/></g><circle cx="76" cy="96" r="10"/><circle cx="101" cy="90" r="10"/></g>`],
   ['Mix into the next song', 'Deck B is waiting at its first beat. Point at it, press <kbd>Y</kbd> to match the tempo and <kbd>M</kbd> to start it, then slide the crossfader.',
     `<rect x="28" y="78" width="224" height="14" rx="7" fill="#0b0b0d"/><text x="28" y="58" fill="#ff6b3d" font-size="22" font-weight="600">A</text><text x="238" y="58" fill="#9ebdff" font-size="22" font-weight="600">B</text><rect x="150" y="54" width="34" height="62" rx="7" fill="#dcd9d1"/><path d="M167 62v46" stroke="#0b0b0d" stroke-opacity=".5" stroke-width="2"/>`],
   ['Loop four beats', 'Press <kbd>O</kbd> and four beats go round until you press it again. <kbd>[</kbd> and <kbd>]</kbd> halve and double it.',
@@ -786,3 +786,41 @@ $('moves').innerHTML = [
   ['Jump to a cue', 'Keys <kbd>1</kbd> to <kbd>8</kbd> mark a moment, then take you back to it. Two on each deck are set already.',
     `${[0, 1, 2, 3].map(i => `<rect x="${52 + (i % 2) * 92}" y="${22 + (i >> 1) * 66}" width="84" height="58" rx="15" fill="#3c3c41"/><text x="${94 + (i % 2) * 92}" y="${59 + (i >> 1) * 66}" fill="${i > 1 ? '#8a8a8a' : '#e6e3db'}" font-size="22" font-weight="500" text-anchor="middle">${i + 1}</text><circle cx="${124 + (i % 2) * 92}" cy="${34 + (i >> 1) * 66}" r="5" fill="${['#ff6b3d', '#f5cc6b', '#17171a', '#17171a'][i]}"/>`).join('')}`],
 ].map(([h, p, art]) => `<li>${pic(art)}<h3>${h}</h3><p>${p}</p></li>`).join('');
+
+// The rest of what is on the decks: [name, text, picture, class]
+const dial = (x, turn) => `<circle cx="${x}" cy="40" r="23" fill="#2c2c2f"/><path d="M${x} 40V22" stroke="#f0efeb" stroke-width="4" stroke-linecap="round" transform="rotate(${turn} ${x} 40)"/>`;
+const tile = (w, inner) => `<svg viewBox="0 0 ${w} 84" aria-hidden="true">${inner}</svg>`;
+const peaks = (y, color, amp) => Array.from({ length: 76 }, (_, i) => { const h = amp * Math.exp(-(i % 9) / 3) + 3 + (i * 7 % 5) * .6; return `<rect x="${i * 5.6}" y="${y - h}" width="3" height="${h * 2}" rx="1.5" fill="${color}" opacity="${i < 38 ? .4 : 1}"/>`; }).join('');
+$('wall').innerHTML = [
+  ['See it coming', 'Both songs as waveforms, three seconds either side of now. A drop shows before you hear it.', tile(425, peaks(20, '#ff6b3d', 15) + peaks(62, '#9ebdff', 15) + '<path d="M212 0v84" stroke="#f0efeb" stroke-width="2"/>'), 'two'],
+  ['EQ', 'High, mid and low on each deck, with a key to kill each one.', tile(190, dial(26, -40) + dial(88, 0) + dial(150, 55))],
+  ['Filter', 'One knob. Left takes away the highs, right the lows.', tile(190, '<path d="M3 22H88C120 22 122 78 160 80H187" fill="none" stroke="#f0efeb" stroke-width="4" stroke-linecap="round"/><path d="M3 22H88C120 22 122 78 160 80H3Z" fill="#ff6b3d" opacity=".3"/>')],
+  ['Pitch', 'Faster is higher, slower is lower, as on vinyl.', '<strong>±8%</strong>', 'lit'],
+  ['Tempo', 'Worked out from the sound itself, in a few seconds.', '<strong>124.0</strong>'],
+  ['Echo', 'Repeats that land on the beat, from an eighth of one to two.', tile(425, [1, .62, .4, .25, .15, .09].map((o, i) => `<circle cx="${42 + i * 68}" cy="42" r="${38 - i * 5}" fill="#f0efeb" opacity="${o}"/>`).join('')), 'two'],
+  ['Every key', 'Cut, cue, loop and spin from the keyboard, with one hand on the record. Press ? to see them all.', `<span class="keys">${[...'12345678', '←', '→', ...'BRELNOY', '[', ']', '?'].map(k => `<kbd>${k}</kbd>`).join('')}</span>`, 'two'],
+  ['Sync', 'Matches the tempo and lines up the beats.', tile(190, [0, 1].map(r => [0, 1, 2, 3, 4].map(i => `<rect x="${8 + i * 42}" y="${4 + r * 42}" width="6" height="34" rx="3" fill="${r ? '#9ebdff' : '#ff6b3d'}"/>`).join('')).join(''))],
+  ['Slip', 'Scratch all you like. The song comes back where it would have been.', tile(190, '<path d="M3 66H187" stroke="#f0efeb" stroke-opacity=".35" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 10"/><path d="M3 66H52C70 66 66 14 84 14S98 50 110 50 122 24 132 24 136 66 150 66H187" fill="none" stroke="#ff6b3d" stroke-width="4" stroke-linecap="round"/>')],
+  ['Backspin', 'Throw the record backward and let it run out.', tile(190, '<g transform="translate(0 6) scale(.92)"><path d="M44 8A34 34 0 1 0 78 42" fill="none" stroke="#f0efeb" stroke-width="5" stroke-linecap="round"/><path d="M56 0 43 8l11 11" fill="none" stroke="#f0efeb" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="44" cy="42" r="6" fill="#ff6b3d"/></g>')],
+  ['Reverse', 'Hold a key and the song runs backward.', tile(190, '<path d="M50 8 6 42l44 34ZM100 8 56 42l44 34Z" fill="#f0efeb"/>')],
+  ['Hands off', 'Leave it alone, and the next song comes in by itself when this one ends.', tile(425, '<path d="M4 14H190C230 14 226 70 270 70" fill="none" stroke="#ff6b3d" stroke-width="10" stroke-linecap="round"/><path d="M170 70C214 70 210 14 250 14H421" fill="none" stroke="#9ebdff" stroke-width="10" stroke-linecap="round"/>'), 'two'],
+  ['Grab a sound', 'In SCRATCH mode, deck B takes the last few seconds you heard, or plays as a drum machine.', tile(425, peaks(42, '#f0efeb', 26) + '<rect x="214" y="2" width="120" height="80" rx="10" fill="#ff6b3d" fill-opacity=".28" stroke="#ff6b3d" stroke-width="3"/>'), 'two'],
+  ['Out of the way', 'It lives in the notch. Rest the pointer there and the decks drop down. No notch? It draws one.', tile(425, '<path d="M0 2H425" stroke="#f0efeb" stroke-opacity=".3" stroke-width="3"/><path d="M122 2H303V14H352V62Q352 80 334 80H91Q73 80 73 62V14H122Z" fill="#000"/><circle cx="132" cy="46" r="22" fill="#2c2c2f"/><circle cx="132" cy="46" r="6" fill="#ff6b3d"/><circle cx="293" cy="46" r="22" fill="#2c2c2f"/><circle cx="293" cy="46" r="6" fill="#9ebdff"/><rect x="180" y="44" width="65" height="5" rx="2.5" fill="#f0efeb" opacity=".5"/>'), 'two'],
+].map(([h, p, pic, cls = '']) => `<li class="${cls}">${pic}<h3>${h}</h3><p>${p}</p></li>`).join('');
+
+$('copy').onclick = async () => {
+  const b = $('copy'), code = $('brew');
+  let done = true;
+  try { await navigator.clipboard.writeText(code.textContent); } catch { getSelection().selectAllChildren(code); done = document.execCommand('copy'); }
+  b.textContent = done ? 'Copied' : 'Press ⌘C';
+  clearTimeout(b.timer); b.timer = setTimeout(() => { b.textContent = 'Copy'; }, 1800);
+};
+// How many stars there are, once there are enough to say so; without an answer the button stands alone
+new IntersectionObserver(async (seen, watch) => {
+  if (!seen[0].isIntersecting) return;
+  watch.disconnect();
+  try {
+    const { stargazers_count: n } = await (await fetch('https://api.github.com/repos/c-hri-sw-u/Nightshift')).json();
+    if (n >= 10) { $('stars').textContent = n.toLocaleString('en-US'); $('stars').hidden = false; }
+  } catch {}
+}, { rootMargin: '300px' }).observe($('star'));

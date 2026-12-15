@@ -13,8 +13,8 @@ const DESK_TOUR = [
   { at: () => $('source'), say: () => `It’s playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
     when: () => direct, done: () => captured, next: () => { closeMenu(); capture(); }, quick: true, item: () => menu?.from.id === 'source' && menu.el.querySelector(`[data-item="${app}"]`) },
   { at: () => $('delay'), say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> PLAY starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
-    when: () => !!wait, done: () => !wait, next: () => endWait(), roomy: true, quick: true },
-  { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Drag it back and forth</b> to scratch, or swipe it with two fingers.', fingers: 2,
+    when: () => !!wait, done: () => !wait, next: () => endWait(), label: 'Skip waiting', roomy: true, quick: true },
+  { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Swipe up and down on it with two fingers</b> to scratch, or drag it.', fingers: 2,
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
   { at: () => cross, say: () => '<b>Hold <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
     begin: () => { tour.held = false; tour.from = mix.cross; }, done: () => { if (mix.hold !== null) tour.held = true; return tour.held && mix.hold === null || Math.abs(mix.cross - tour.from) > .3; } },
@@ -39,8 +39,8 @@ const PHONE_TOUR = [
 
 $('screen').insertAdjacentHTML('beforeend', '<div class="ring" id="ring"></div><div class="coach" id="coach" role="status"><small></small><p></p><button id="skip">Skip all</button><button id="next">Next</button></div><div class="nudge" id="nudge" role="status">This one’s playing. Click it</div><svg class="fingers" id="fingers" viewBox="0 0 100 100" aria-hidden="true"></svg><div class="hint" id="hint" role="tooltip"></div>');
 const coach = $('coach'), ring = $('ring'), hint = $('hint'), nudge = $('nudge'), fingers = $('fingers');
-// Fingertips going back and forth over the record, each with two fainter ones a moment behind it
-const fingertips = n => { fingers.innerHTML = '<path d="M27 84H73M32 79.5 27 84l5 4.5M68 79.5 73 84l-5 4.5"/>' + [2, 1, 0].map(i => `<g style="--late:${i}">${n > 1 ? '<circle cx="43.5" cy="68" r="5.6"/><circle cx="57.5" cy="71" r="5.6"/>' : '<circle cx="50" cy="70" r="6"/>'}</g>`).join(''); };
+// Fingertips going up and down on the record, where it moves that way too, each with two fainter ones a moment behind it
+const fingertips = n => { fingers.innerHTML = '<path d="M13 30V70M8.5 35 13 30l4.5 5M8.5 65 13 70l4.5-5"/>' + [2, 1, 0].map(i => `<g style="--late:${i}">${n > 1 ? '<circle cx="24.5" cy="51.5" r="5.6"/><circle cx="38" cy="48.5" r="5.6"/>' : '<circle cx="29" cy="50" r="6"/>'}</g>`).join(''); };
 
 function startTour() { tour.steps = isPhone.matches ? PHONE_TOUR : DESK_TOUR; tour.n = -1; tour.over = false; nextStep(); }
 function nextStep() {
@@ -55,7 +55,7 @@ function nextStep() {
   coach.children[0].textContent = step.last ? '' : `${tour.n + 1} of ${tour.steps.length - 1}`;
   coach.children[1].innerHTML = step.say();
   $('skip').hidden = !!step.last;
-  $('next').textContent = step.last ? 'Done' : 'Next';
+  $('next').textContent = step.last ? 'Done' : step.label || 'Next';
   if (step.last) tour.doneAt = performance.now() + 9000;
 }
 function endTour() {
@@ -128,7 +128,7 @@ const KNOBS = {
   fdbk: () => ['Feedback', 'How many times the echo comes back.'],
 };
 const HINTS = [   // [what, name, text, key]
-  ['.platter', el => ['Record', `Drag to scratch, or swipe with two fingers. Press and hold to stop it.`]],
+  ['.platter', el => ['Record', `Swipe up and down with two fingers to scratch, or drag it. Press and hold to stop it.`]],
   ['[data-knob]', el => { const [, n, c, b] = el.dataset.knob.match(/^([a-z]+)([AB]?)(\d?)$/); return KNOBS[n](c, b); }],
   ['[data-fader]', el => +el.dataset.fader ? ['Volume, deck B', 'Double-click to reset.', '↑ ↓'] : ['Volume, deck A', 'Double-click to reset.', 'W S']],
   ['[data-cross]', () => ['Crossfader', 'Left is deck A, right is deck B, the middle is both. Hold a key to cut, let go to come back.', '← →']],
