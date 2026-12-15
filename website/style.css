@@ -22,9 +22,10 @@ a{color:inherit}
 /* Scrolling towards the Mac comes to rest on it, once; page.js lets go again, so leaving it takes no effort */
 html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
 .mac{scroll-snap-align:center;scroll-snap-stop:always}
-/* The Mac: small enough that the decks, at their own size, fill most of its width. 16:10 where there is room; in a low
-   window it goes wide and flat, as if the rest of the screen were below. --tall is how tall it may be */
-:root{--tall:max(600px,100vh - 24px);--mac:min(100vw - 28px,clamp(1060px,700px + 26vw,1240px));--u:1}
+/* The Mac: as large as the window lets it be, up to a 16-inch MacBook's 1728 points. What is on it keeps its real size in
+   points, so the decks take about half the width, as they do on a real one. In a low window it goes wide and flat, as if
+   the rest of the screen were below. --tall is how tall it may be */
+:root{--tall:max(600px,100vh - 24px);--mac:min(100vw - 28px,1728px,var(--tall)*1.9);--u:1}
 .wide{font-family:var(--wide);font-stretch:125%;text-transform:uppercase}
 
 /* ── One scene: the line, the records, and the Mac rising in front of them ── */
@@ -292,8 +293,8 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
 @media(max-width:819px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:27vw;gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}
 /* Where the decks leave the menu bar little room, it says less */
 @media(min-width:820px){.screen{container-type:inline-size}
-@container (max-width:1800px){#menuright i{display:none}}
-@container (max-width:1270px){#menuright>span{display:none}}
+@container (max-width:1260px){#menuright i{display:none}}
+@container (max-width:1190px){#menuright>span{display:none}}
 @container (max-width:1130px){.menubar>span:first-child span{display:none}}
 @container (max-width:1010px){#menuright>svg:first-of-type{display:none}}
 @container (max-width:960px){.menubar>span{visibility:hidden}}}
