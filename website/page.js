@@ -13,16 +13,16 @@ const APPS = [
 const logo = a => `<svg class="logo" viewBox="0 0 24 24" fill="${a.color}" aria-hidden="true"><path d="${a.icon}"/></svg>`;
 const isPhone = matchMedia('(max-width:819px)');
 
-// The demo's songs (tools/make-songs.mjs), with covers drawn here (100 x 100). Each starts on its first beat and
+// The demo's songs (tools/make-songs.mjs), with their sleeves (tools/covers.html). Each starts on its first beat and
 // is a whole number of bars; `from` is the bar the demo starts it at, in full
 // swing, with under 80 seconds to go: the player, a minute ahead, is soon on the next one; `cues` are the bars of the two cues a deck gets with it.
 const SONGS = [
   { file: 'vending', title: 'Vending Machine Glow', artist: 'Aisle Nine', bpm: 122, bars: 64, from: 24, cues: [8, 40],
-    cover: '<rect width="100" height="100" fill="#1f6f78"/><rect x="24" y="10" width="52" height="80" rx="5" fill="#f3e3c3"/><rect x="30" y="17" width="40" height="46" rx="2" fill="#123f4a"/><g fill="#ff8a5c"><circle cx="38" cy="27" r="4.5"/><circle cx="50" cy="41" r="4.5"/><circle cx="62" cy="55" r="4.5"/></g><g fill="#ffd27a"><circle cx="50" cy="27" r="4.5"/><circle cx="62" cy="41" r="4.5"/><circle cx="38" cy="55" r="4.5"/></g><g fill="#8fd6c8"><circle cx="62" cy="27" r="4.5"/><circle cx="38" cy="41" r="4.5"/><circle cx="50" cy="55" r="4.5"/></g><rect x="34" y="72" width="32" height="10" rx="2" fill="#123f4a"/>' },
+    cover: '<image href="img/covers/0.jpg" width="100" height="100"/>' },
   { file: 'bus', title: 'Last Bus, Window Seat', artist: 'Mara Okafor', bpm: 126, bars: 68, from: 28, cues: [0, 20],
-    cover: '<rect width="100" height="100" fill="#d94f4f"/><path d="M0 62L100 34V100H0Z" fill="#7c2748"/><circle cx="68" cy="30" r="15" fill="#ffd9a0"/><path d="M0 78L100 52v7L0 85ZM0 92L100 68v4L0 96Z" fill="#ffb27a"/>' },
+    cover: '<image href="img/covers/1.jpg" width="100" height="100"/>' },
   { file: 'laundry', title: 'Rooftop Laundry', artist: 'Slow Elevator', bpm: 118, bars: 62, from: 24, cues: [0, 16],
-    cover: '<rect width="100" height="100" fill="#efc65b"/><path d="M0 24Q50 38 100 20" stroke="#3b2f5c" stroke-width="2" fill="none"/><path d="M12 28l24 3-2 38-22-2Z" fill="#f7f0e0"/><path d="M42 32l22-2 3 30-24 3Z" fill="#5a64c8"/><path d="M71 28l19-4 2 44-18 2Z" fill="#e8663f"/><path d="M0 88h100v12H0Z" fill="#3b2f5c"/>' },
+    cover: '<image href="img/covers/2.jpg" width="100" height="100"/>' },
 ];
 SONGS.forEach((s, i) => Object.assign(s, { id: i, beat: 60 / s.bpm * SR, factor: 1, len: Math.round(s.bars * 4 * 60 / s.bpm * SR) }));
 const thumb = s => `<svg viewBox="0 0 100 100" aria-hidden="true">${s.cover}</svg>`;
@@ -93,6 +93,7 @@ async function start(i = 0, how = isPhone.matches ? 'play' : 'direct', play = ho
     pushMix(); decks.forEach(d => { pushTone(d); pushVol(d); });
     begin(i, how);
     setPlaying(play);
+    open(true); setPinned(true);
     button.disabled = false;
     button.querySelector('span').textContent = 'Play the demo';
     tip('');
@@ -458,7 +459,8 @@ const card = on => { $('card').hidden = !(on ?? $('card').hidden); };
 let pinned = true, dwell;
 const open = on => { if (!on) closeMenu(); box.classList.toggle('open', on); if (!on) card(false); };
 const setPinned = on => { pinned = on; $('pin').classList.toggle('on', on); };
-setPinned(true); open(!new URLSearchParams(location.search).has('collapsed'));
+// Folded into the notch until the demo starts, as the app sits before anything plays
+setPinned(false); open(false);
 box.addEventListener('pointerenter', () => { clearTimeout(dwell); dwell = setTimeout(() => open(true), 200); }, true);
 $('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (!pinned) dwell = setTimeout(() => { if (!decks.some(d => d.touching) && !dragging && !menu) open(false); }, 450); });
 
@@ -764,3 +766,9 @@ $('moves').innerHTML = [
   ['Jump to a cue', 'Keys <kbd>1</kbd> to <kbd>8</kbd> mark a moment, then take you back to it. Two on each deck are set already.',
     `${[0, 1, 2, 3].map(i => `<rect x="${52 + (i % 2) * 92}" y="${22 + (i >> 1) * 66}" width="84" height="58" rx="15" fill="#3c3c41"/><text x="${94 + (i % 2) * 92}" y="${59 + (i >> 1) * 66}" fill="${i > 1 ? '#8a8a8a' : '#e6e3db'}" font-size="22" font-weight="500" text-anchor="middle">${i + 1}</text><circle cx="${124 + (i % 2) * 92}" cy="${34 + (i >> 1) * 66}" r="5" fill="${['#ff6b3d', '#f5cc6b', '#17171a', '#17171a'][i]}"/>`).join('')}`],
 ].map(([h, p, art]) => `<li>${pic(art)}<h3>${h}</h3><p>${p}</p></li>`).join('');
+
+// The stars on GitHub, beside the buttons that go there: shown once there are a few, and not at all if GitHub doesn’t answer
+fetch('https://api.github.com/repos/c-hri-sw-u/Nightshift').then(r => r.ok ? r.json() : null).then(j => {
+  const n = j?.stargazers_count;
+  if (typeof n === 'number' && n >= 10) $$('.stars').forEach(b => { b.textContent = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : n; b.hidden = false; });
+}).catch(() => {});

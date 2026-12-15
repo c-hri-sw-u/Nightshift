@@ -1,0 +1,171 @@
+<!doctype html><meta charset="utf-8"><title>Covers</title>
+<style>body{margin:0;background:#000}canvas{display:block}</style>
+<!-- Draws the demo songs' sleeves, entirely in code: a photograph made in a shader, the type, and then the print and the
+     years: offset grain, ink that has faded and shifted, paper, a ring worn in by the record, scuffed edges and corners.
+     ?c=0 (Vending Machine Glow), 1 (Last Bus, Window Seat), 2 (Rooftop Laundry); ?size= the side in pixels; ?plain hides
+     the type. tools/make-covers.mjs screenshots them into img/covers/. -->
+<canvas id="c"></canvas>
+<script>
+const Q = new URLSearchParams(location.search), C = +Q.get('c') || 0, S = +Q.get('size') || 1200;
+const c = document.getElementById('c'); c.width = c.height = S; c.style.width = c.style.height = S / devicePixelRatio + 'px';
+const g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+
+const COMMON = `#version 300 es
+precision highp float;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+17.1;a*=.5;}return s;}
+`;
+
+// The photographs. u runs 0…1 across and up the sleeve
+const PHOTO = COMMON + `
+uniform int C; out vec4 o; uniform vec2 R;
+// A soft disc of light, as an out-of-focus lamp
+float bokeh(vec2 u,vec2 at,float r,float soft){float d=length(u-at);return smoothstep(r,r*(1.-soft),d)*(.75+.25*smoothstep(r*.55,r,d));}
+
+// A vending machine at night, out of focus, on wet tarmac: rows of lit buttons, a bright panel, its glow on the ground
+vec3 vending(vec2 u){
+  vec3 col=vec3(.004,.007,.012)+vec3(.0,.015,.022)*fbm(u*3.);
+  vec2 m=u-vec2(.64,.58); float bx=abs(m.x)-.12, by=abs(m.y)-.27;
+  float box=1.-smoothstep(-.025,.035,max(bx,by)+.01*fbm(u*12.));                 // Out of focus: no hard edge
+  float glow=exp(-length(max(vec2(bx,by),0.))*9.);
+  col+=vec3(.05,.36,.42)*glow*.5+vec3(.03,.25,.30)*exp(-length(m*vec2(1.2,.8))*2.6)*.8;
+  col+=mix(vec3(.42,.70,.72),vec3(.78,.90,.86),smoothstep(-.2,.25,m.y))*box*.30;
+  for(int r=0;r<3;r++)for(int k=0;k<4;k++){
+    vec2 at=vec2(.565+.05*float(k)+.012*float(r&1),.72-.085*float(r)); float hue=h(vec2(r,k)*3.1);
+    vec3 tint=hue<.3?vec3(1.,.32,.20):hue<.55?vec3(1.,.78,.30):hue<.8?vec3(.30,.95,.62):vec3(1.);
+    col+=tint*bokeh(u,at,.034,.85)*.42*box;
+  }
+  col+=vec3(1.,.14,.06)*bokeh(u,vec2(.775,.43),.02,.9)*1.2;
+  col+=vec3(1.,.5,.18)*bokeh(u,vec2(.10,.86),.07,.9)*.14+vec3(1.,.62,.3)*bokeh(u,vec2(.24,.93),.045,.9)*.10+vec3(.3,.5,1.)*bokeh(u,vec2(.04,.62),.05,.9)*.05;
+  // Wet ground: the glow smeared downwards, broken by the puddle
+  float ground=smoothstep(.27,.17,u.y);
+  float refl=exp(-pow((u.x-.64)*5.5,2.))*exp(-(.27-u.y)*4.)*(.45+.55*fbm(vec2(u.x*26.,u.y*3.)));
+  col=mix(col,vec3(.003,.005,.007),ground*.75)+vec3(.12,.62,.70)*refl*ground*.75;
+  return col;
+}
+
+// Rain on a bus window at night: the city's lights, blurred, through drops that each hold a small, sharper view
+vec3 lightsAt(vec2 u,float sharp){
+  vec3 col=vec3(.014,.009,.016)+vec3(.05,.025,.03)*smoothstep(.1,.9,u.y);
+  for(int i=0;i<34;i++){
+    vec2 at=vec2(h(vec2(i,1)*7.7)*1.1-.05,.12+.62*h(vec2(i,2)*3.3)); float r=mix(.035,.13,h(vec2(i,3)))*mix(1.,.3,sharp);
+    float t=h(vec2(i,4)); vec3 tint=t<.45?vec3(1.,.50,.14):t<.68?vec3(1.,.18,.10):t<.84?vec3(1.,.86,.62):vec3(.20,.62,.72);
+    col+=tint*bokeh(u,at,r,mix(.25,.6,sharp))*mix(.22,.65,sharp)*(.45+h(vec2(i,5)));
+  }
+  return col;
+}
+vec3 bus(vec2 u){
+  vec3 col=lightsAt(u,0.);
+  col=mix(col,vec3(.06,.05,.055),.22*fbm(u*vec2(2.,6.)));                       // Condensation
+  for(int i=0;i<110;i++){
+    vec2 at=vec2(h(vec2(i,9)*2.1),h(vec2(i,8)*5.3)); float r=mix(.005,.022,pow(h(vec2(i,7)),2.5));
+    vec2 d=(u-at)/vec2(r,r*1.1); float k=dot(d,d);
+    float trail=smoothstep(1.,.0,abs(u.x-at.x-.0015*sin(u.y*80.+float(i)))/(r*.35))*step(u.y,at.y)*step(at.y-.22*h(vec2(i,6)),u.y);
+    col+=lightsAt(vec2(u.x,at.y+(at.y-u.y)*.3),.4)*trail*.18;
+    if(k<1.){vec3 inside=lightsAt(at-(u-at)*3.,1.)*1.3+lightsAt(at,0.)*.5; float rim=smoothstep(.55,1.,k);
+      col=inside*(1.-.5*rim)+vec3(.9,.8,.7)*pow(max(0.,1.-length(d-vec2(-.35,.4))),6.)*.5;}
+  }
+  return col*1.15;
+}
+
+// A sheet on a line, close up and lit from behind by the afternoon sun; sky at the edge, a peg at the top
+float cloth(vec2 p){vec2 q=vec2(n(p*.9+1.3),n(p*.8+7.7));return n(p*vec2(1.6,.55)+1.6*q)+.3*n(p*vec2(3.,1.2)+2.*q);}
+vec3 laundry(vec2 u){
+  vec3 sky=mix(vec3(.62,.78,.86),vec3(.20,.45,.68),smoothstep(.3,1.,u.y));
+  float edge=.80+.05*sin(u.y*5.)+.03*fbm(u*vec2(3.,9.));                   // The sheet's right edge, waving
+  float top=.86-.02*sin(u.x*4.);
+  vec2 p=u*vec2(6.,4.)+vec2(2.,1.); float e=.004, f=cloth(p);
+  vec3 N=normalize(vec3((f-cloth(p+vec2(e,0)))/e,(f-cloth(p+vec2(0,e)))/e,1.4));
+  float sun=exp(-length((u-vec2(.62,.70))*vec2(1.,1.3))*2.6);                // Glowing through the cotton
+  float thin=.5+.5*f;
+  vec3 col=vec3(.98,.93,.82)*(.45+.55*max(dot(N,normalize(vec3(.3,.5,.8))),0.))*(.55+.9*sun*thin)+vec3(1.,.82,.55)*sun*sun*.45;
+  col*=1.-.25*smoothstep(.3,.0,u.y);
+  float sheet=smoothstep(edge+.004,edge-.004,u.x)*smoothstep(top+.004,top-.004,u.y);
+  col=mix(sky+vec3(1.,.95,.8)*exp(-length(u-vec2(.93,.95))*5.)*.6,col,sheet);
+  col=mix(col,vec3(.08,.07,.06),smoothstep(.003,.0,abs(u.y-top-.004))*.85);  // The line
+  vec2 pg=(u-vec2(.36,top+.005))/vec2(.012,.05); float peg=smoothstep(1.,.85,max(abs(pg.x),abs(pg.y)));
+  col=mix(col,vec3(.55,.40,.26)*(.8+.3*pg.x),peg);                         // A wooden peg
+  return col;
+}
+
+void main(){
+  vec2 u=gl_FragCoord.xy/R; vec3 col=C==0?vending(u):C==1?bus(u):laundry(u);
+  // A lens: a little vignette, and film grain
+  col*=1.-.35*pow(length(u-.5)*1.3,2.5);
+  col+=(h(gl_FragCoord.xy+float(C))-.5)*.05*(1.-col);
+  o=vec4(col,1);
+}`;
+
+// The print and the years: on top of the photograph and the type
+const PRINT = COMMON + `
+uniform sampler2D P,T; uniform vec2 R; uniform int C; out vec4 o;
+void main(){
+  vec2 f=gl_FragCoord.xy, u=f/R; vec3 col=texture(P,u).rgb;
+  // Offset printing: the four inks a touch out of register, a fine screen of dots in the shadows
+  vec3 sh=vec3(texture(P,u+vec2(.0009,0)).r,col.g,texture(P,u-vec2(0,.0009)).b); col=mix(col,sh,.8);
+  float lum=dot(col,vec3(.3,.59,.11)); vec2 sp=mat2(.866,.5,-.5,.866)*f/(R.x/260.); float dots=length(fract(sp)-.5);
+  col*=mix(1.,smoothstep(.25,.48,dots+lum*.5)*.35+.65,.35*(1.-lum));
+  // The type, printed in its own ink (red, green: the colour; alpha: where)
+  vec4 t=texture(T,vec2(u.x,1.-u.y)); col=mix(col,t.rgb,t.a*(.92+.08*n(f*.7)));
+  // Faded: the blacks lifted, the colours pulled towards a warm paper
+  vec3 paper=vec3(.93,.90,.82);
+  col=col*.92+vec3(.03,.026,.02);
+  col=mix(col,vec3(dot(col,vec3(.33))),.12);
+  // Paper: fibres and a little tooth
+  col*=.96+.06*fbm(f*vec2(.08,.5))+.03*(h(f)-.5);
+  // A ring worn in by the record inside: where the disc's edge has rubbed, strongest at the top and bottom
+  vec2 m=u-.5+vec2(float(C)*.004-.004,.003*float(C)); float r=length(m), a=atan(m.y,m.x);
+  float ring=exp(-pow((r-.468)/.016,2.))*smoothstep(.35,.75,fbm(vec2(a*3.+float(C)*5.,r*30.)))*(.5+.5*abs(sin(a)));
+  col=mix(col,paper*.78,ring*.10);
+  // Edges and corners rubbed through to the board, unevenly
+  vec2 a2=min(u,1.-u); float e=min(a2.x,a2.y), k=max(min(.03-a2.x,.03-a2.y),0.)*1.4;   // k: how far into a corner
+  float rub=smoothstep(.5,.7,fbm(u*14.+float(C)*9.))*(.4+.6*fbm(f*.3));
+  float wear=smoothstep(.0045,.0005,e)*rub+smoothstep(.006,.02,k)*smoothstep(.35,.65,fbm(f*.08+float(C)));
+  col=mix(col,vec3(.80,.76,.68),clamp(wear,0.,1.)*.45);
+  // A few scuffs
+  col=mix(col,paper*.7,smoothstep(.72,.9,fbm(f*vec2(.004,.04)+float(C)*3.))*.07);
+  o=vec4(col,1);
+}`;
+
+function program(fs) {
+  const sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); return x; };
+  const p = g.createProgram();
+  g.attachShader(p, sh(g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'));
+  g.attachShader(p, sh(g.FRAGMENT_SHADER, fs)); g.linkProgram(p); return p;
+}
+function texture(i, source) {
+  const t = g.createTexture(); g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, t);
+  g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+  if (source) g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, source); else g.texImage2D(g.TEXTURE_2D, 0, g.RGBA16F, S, S, 0, g.RGBA, g.HALF_FLOAT, null);
+  return t;
+}
+
+// The type, on a canvas of its own; the fonts are the site's (fonts/)
+async function type() {
+  const t = document.createElement('canvas'); t.width = t.height = S;
+  const x = t.getContext('2d'), u = S / 1000;
+  if (Q.has('plain')) return t;
+  await document.fonts.ready;
+  const text = (s, at, y, font, color, opt = {}) => { x.save(); x.font = font; x.fillStyle = color; x.textAlign = opt.align || 'left'; x.letterSpacing = (opt.track || 0) * u + 'px'; if (opt.turn) { x.translate(at * u, y * u); x.rotate(opt.turn); x.fillText(s, 0, 0); } else x.fillText(s, at * u, y * u); x.restore(); };
+  (TYPE[C] || (() => {}))(text, x, u);
+  return t;
+}
+const TYPE = [];   // Filled in once the fonts are in
+
+(async () => {
+  g.getExtension('EXT_color_buffer_float');
+  const photo = texture(0), fb = g.createFramebuffer();
+  g.bindFramebuffer(g.FRAMEBUFFER, fb); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, photo, 0);
+  let p = program(PHOTO); g.useProgram(p); g.viewport(0, 0, S, S);
+  g.uniform2f(g.getUniformLocation(p, 'R'), S, S); g.uniform1i(g.getUniformLocation(p, 'C'), C);
+  g.drawArrays(g.TRIANGLES, 0, 3);
+  g.bindFramebuffer(g.FRAMEBUFFER, null);
+  texture(1, await type());
+  p = program(PRINT); g.useProgram(p);
+  g.uniform2f(g.getUniformLocation(p, 'R'), S, S); g.uniform1i(g.getUniformLocation(p, 'C'), C);
+  g.uniform1i(g.getUniformLocation(p, 'P'), 0); g.uniform1i(g.getUniformLocation(p, 'T'), 1);
+  g.drawArrays(g.TRIANGLES, 0, 3);
+  document.title = 'done';
+})().catch(e => { document.title = 'error: ' + e.message; console.error(e); });
+</script>
