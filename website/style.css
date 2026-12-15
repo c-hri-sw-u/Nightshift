@@ -25,13 +25,14 @@ html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
 /* The Mac: as large as the window lets it be, up to a 16-inch MacBook's 1728 points. What is on it keeps its real size in
    points, so the decks take about half the width, as they do on a real one. In a low window it goes wide and flat, as if
    the rest of the screen were below. --tall is how tall it may be */
-:root{--tall:max(600px,100vh - 24px);--mac:min(100vw - 28px,1728px,var(--tall)*1.9);--u:1}
+:root{--tall:max(600px,100vh - 24px);--mac:min(100vw - 28px,1728px,var(--tall)*1.9);--high:min(var(--tall),max(600px,var(--mac)/1.6));--u:1}
 /* The decks a size up where there is room around them; the menu bar's words stay as they are */
 @media(min-width:1400px) and (min-height:700px){:root{--s:1.12}}
 .wide{font-family:var(--wide);font-stretch:125%;text-transform:uppercase}
 
 /* ── One scene: the line, the records, and the Mac rising in front of them ── */
-.stage{overflow-x:clip;padding-top:clamp(32px,5.6vh,76px);text-align:center}
+/* With the Mac in the middle of a tall window, what comes next is still below the window's edge */
+.stage{overflow-x:clip;padding:clamp(32px,5.6vh,76px) 0 max(0px,(100vh - var(--high))/2);text-align:center}
 .brand{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:clamp(14px,2.4vh,26px);font:800 clamp(18px,1.6vw,25px)/1 var(--wide);font-stretch:125%;text-transform:uppercase;color:var(--off)}
 .brand img{width:2.5em;height:2.5em}
 .stage h1{font:800 min(7.5vw,13.2vh,var(--mac)*.092)/.93 var(--wide);font-stretch:125%;letter-spacing:-.012em;text-transform:uppercase;color:var(--off);max-width:10.6em;margin:0 auto;text-wrap:balance}
@@ -48,7 +49,7 @@ html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
 
 /* ── The pretend Mac ── */
 .mac{position:relative;z-index:1;width:var(--mac);margin:0 auto;text-align:left;font-family:var(--ui)}
-.screen{position:relative;height:min(var(--tall),max(600px,var(--mac)/1.6));border:9px solid #060608;border-radius:26px;overflow:hidden;--wall:url(img/deck.webp);background:#10100f;box-shadow:0 0 0 1px #3c3c3e,0 -26px 60px #000000b8}
+.screen{position:relative;height:var(--high);border:9px solid #060608;border-radius:26px;overflow:hidden;--wall:url(img/deck.webp);background:#10100f;box-shadow:0 0 0 1px #3c3c3e,0 -26px 60px #000000b8}
 .menubar{position:absolute;inset:0 0 auto;height:calc(34px*var(--s));display:flex;justify-content:space-between;align-items:center;padding:0 calc(18px*var(--u));font-size:calc(14px*var(--u));background:#13131440}
 .menubar>span{display:flex;gap:1.4em;align-items:center}
 .menubar>span:last-child{gap:.95em}
@@ -313,18 +314,19 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
 @media(max-width:1000px){.tip{max-width:min(560px,90%)}.moves ul{grid-template-columns:1fr 1fr}.player{display:none}}
 /* A phone: no room for the console, so one record to scratch */
 @media(max-width:819px){
-  :root{--mac:calc(100vw - 16px)}
+  :root{--mac:calc(100vw - 16px);--rec:min(84vw,46svh);--rec-top:max(58px,(100svh - var(--rec) - 273px)*.45)}
+  .stage{padding-bottom:0}
   .rack{gap:calc(var(--w)*.2)}
   .screen{height:auto;min-height:calc(100svh - 16px);border-width:6px;border-radius:30px}
   .menubar>span:first-child span{display:none}
-  .phone{position:absolute;top:74px;left:50%;transform:translateX(-50%);width:min(74vw,42vh)}
+  .phone{position:absolute;top:var(--rec-top);left:50%;transform:translateX(-50%);width:var(--rec)}
   .phone .platter{width:100%;height:auto}
+  .screen:not(.on) .phone{pointer-events:none}   /* Until the demo starts, a finger on it scrolls the page */
   .phone .k{height:42px;border-radius:21px;font:600 13px/1 var(--mono);touch-action:none}
   .phone div{display:flex;gap:8px;margin-top:12px}
   .notchbox .panel{display:none}
-  .tip{top:calc(74px + min(74vw,42vh) + 70px)}
-  .start{top:84px;width:200px}
-  .phone{transition:opacity .3s,visibility .3s}.screen:not(.on) .phone{opacity:0;visibility:hidden}
+  .tip{top:calc(var(--rec-top) + var(--rec) + 70px)}
+  .start{top:calc(var(--rec-top) + var(--rec)/2 - 25px);width:200px}
   .start{height:50px;font-size:17px}
   .tip{font-size:14.5px;padding:8px 16px}
   .playing .start{display:none}
