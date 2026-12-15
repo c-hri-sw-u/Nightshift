@@ -9,56 +9,67 @@ const letter = d => 'AB'[d.k];
 const tour = { steps: [], n: -1, over: true, doneAt: 0 };
 const DESK_TOUR = [
   { at: () => $('pp'), sides: ['above', 'left', 'below'], say: () => `First, some music. <b>Press play in the player</b>, as you would any day.`,
-    when: () => direct && !playing && playerShown(), done: () => playing, quick: true },
+    when: () => direct && !playing && playerShown(), done: () => playing, next: () => setPlaying(true), quick: true },
   { at: () => $('source'), say: () => `It’s playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
-    when: () => direct, done: () => captured, quick: true },
+    when: () => direct, done: () => captured, next: () => { closeMenu(); capture(); }, quick: true, item: () => menu?.from.id === 'source' && menu.el.querySelector(`[data-item="${app}"]`) },
   { at: () => $('delay'), say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> PLAY starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
-    when: () => !!wait, done: () => !wait, skip: ['Skip the wait', () => endWait()], quick: true },
-  { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Drag it back and forth</b> to scratch, or swipe it with two fingers.',
+    when: () => !!wait, done: () => !wait, next: () => endWait(), roomy: true, quick: true },
+  { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Drag it back and forth</b> to scratch, or swipe it with two fingers.', fingers: 2,
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
   { at: () => cross, say: () => '<b>Hold <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
     begin: () => { tour.held = false; tour.from = mix.cross; }, done: () => { if (mix.hold !== null) tour.held = true; return tour.held && mix.hold === null || Math.abs(mix.cross - tour.from) > .3; } },
   // The player is never far from its next song here; if it is, it gets there sooner
   { at: () => ui[tour.next.k].left, say: () => `Deck ${letter(tour.next)} is empty. <b>It gets the next song when the player moves on to it</b>, any second now.`,
     begin: () => { const soon = songAt(decks[leader].pos).end - 5 * SR; if (live < soon) { live = soon; act('player', live); } },
-    when: () => { tour.next = other(leader); return isEmpty(tour.next) && !decks[leader].following; }, done: () => !isEmpty(tour.next), quick: true },
+    when: () => { tour.next = other(leader); return isEmpty(tour.next) && !decks[leader].following; }, done: () => !isEmpty(tour.next), next: () => { const end = songAt(decks[leader].pos).end + SR * .1; if (live < end) { live = end; act('player', live); } }, quick: true },
   { at: () => part(tour.next, 'play'), sides: ['right', 'below', 'left'], say: () => `The next song is waiting on deck ${letter(tour.next)}. <b>Press its PLAY</b> to bring it in on top.`,
-    begin: () => { if (Math.abs(mix.cross - .5) > .05) glide(.5); }, when: () => { tour.next = other(leader); return !decks.every(d => d.running); }, done: () => tour.next.running },
+    begin: () => { if (Math.abs(mix.cross - .5) > .05) glide(.5); }, when: () => { tour.next = other(leader); return !decks.every(d => d.running); }, done: () => tour.next.running, next: () => press.play(tour.next) },
   { at: () => part(tour.next, 'sync'), sides: ['right', 'below', 'left'], say: () => 'Two songs, two tempos. <b>Press SYNC</b> and the beats fall into line.',
-    when: () => decks.every(d => d.running), done: () => decks.some(d => d.lock) },
+    when: () => decks.every(d => d.running), done: () => decks.some(d => d.lock), next: () => press.sync(tour.next) },
   { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, and the first song is gone.`,
-    when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging },
+    when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging, next: () => glide(tour.next.k) },
   { say: () => 'That was a mix. <b>Hover over any control</b> to see what it does.', last: true },
 ];
 const PHONE_TOUR = [
-  { at: () => phone, say: () => 'This record is the song you hear. <b>Put a finger on it and spin it.</b>', begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
+  { at: () => phone, say: () => 'This record is the song you hear. <b>Put a finger on it and spin it.</b>', fingers: 1, begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
   { at: () => document.querySelector('.phone [data-key="rev"]'), say: () => '<b>Hold REV</b> to play it backward.', begin: () => { tour.held = false; }, done: () => { const on = decks.some(d => d.rev); if (on) tour.held = true; return tour.held && !on; } },
   { at: () => document.querySelector('.phone [data-key="loop"]'), say: () => '<b>Tap LOOP</b> and four beats go round until you tap it again.', done: () => decks.some(d => d.loopOn) },
   { say: () => 'The app has two of these, a mixer, and keys for all of it.', last: true },
 ];
 
-$('screen').insertAdjacentHTML('beforeend', '<div class="ring" id="ring"></div><div class="coach" id="coach" role="status"><small></small><p></p><button id="skip">Skip</button></div><div class="hint" id="hint" role="tooltip"></div>');
-const coach = $('coach'), ring = $('ring'), hint = $('hint');
+$('screen').insertAdjacentHTML('beforeend', '<div class="ring" id="ring"></div><div class="coach" id="coach" role="status"><small></small><p></p><button id="skip">Skip all</button><button id="next">Next</button></div><div class="nudge" id="nudge" role="status">This one’s playing. Click it</div><svg class="fingers" id="fingers" viewBox="0 0 100 100" aria-hidden="true"></svg><div class="hint" id="hint" role="tooltip"></div>');
+const coach = $('coach'), ring = $('ring'), hint = $('hint'), nudge = $('nudge'), fingers = $('fingers');
+// Fingertips going back and forth over the record, each with two fainter ones a moment behind it
+const fingertips = n => { fingers.innerHTML = '<path d="M27 84H73M32 79.5 27 84l5 4.5M68 79.5 73 84l-5 4.5"/>' + [2, 1, 0].map(i => `<g style="--late:${i}">${n > 1 ? '<circle cx="43.5" cy="68" r="5.6"/><circle cx="57.5" cy="71" r="5.6"/>' : '<circle cx="50" cy="70" r="6"/>'}</g>`).join(''); };
 
 function startTour() { tour.steps = isPhone.matches ? PHONE_TOUR : DESK_TOUR; tour.n = -1; tour.over = false; nextStep(); }
 function nextStep() {
   do tour.n++; while (tour.steps[tour.n]?.when?.() === false);
   const step = tour.steps[tour.n];
   if (!step) return endTour();
-  tour.doneAt = 0;
+  tour.doneAt = 0; tour.hurry = false;
   step.begin?.();
+  if (step.fingers) fingertips(step.fingers);
   coach.classList.remove('did');
-  coach.classList.toggle('wide', !!step.skip);
+  coach.classList.toggle('roomy', !!step.roomy);
   coach.children[0].textContent = step.last ? '' : `${tour.n + 1} of ${tour.steps.length - 1}`;
   coach.children[1].innerHTML = step.say();
-  coach.children[2].textContent = step.last ? 'Done' : step.skip?.[0] || 'Skip';
+  $('skip').hidden = !!step.last;
+  $('next').textContent = step.last ? 'Done' : 'Next';
   if (step.last) tour.doneAt = performance.now() + 9000;
 }
 function endTour() {
   if (direct) capture(app, 'play');   // Skipped, or the window got too small for it: straight to the decks
-  tour.over = true; coach.classList.remove('show'); ring.classList.remove('show');
+  tour.over = true; for (const el of [coach, ring, nudge, fingers]) el.classList.remove('show');
 }
-$('skip').onclick = e => { e.stopPropagation(); const skip = tour.steps[tour.n]?.skip; skip ? skip[1]() : endTour(); };
+$('skip').onclick = e => { e.stopPropagation(); endTour(); };
+// Next does the step for the visitor where the ones after it need it done, and goes on once it is; pressed again, it goes on regardless
+$('next').onclick = e => {
+  e.stopPropagation();
+  const step = tour.steps[tour.n];
+  if (!step.next || tour.hurry || tour.doneAt || step.done()) return nextStep();
+  tour.hurry = true; step.next();
+};
 
 function runTour(now) {
   requestAnimationFrame(runTour);
@@ -70,12 +81,23 @@ function runTour(now) {
   if (direct && tour.app !== app) { tour.app = app; coach.children[1].innerHTML = step.say(); }
   coach.classList.toggle('show', visible);
   ring.classList.toggle('show', visible && !!at && !tour.doneAt);
+  // In the open source menu: which one to pick
+  const item = step.item?.();
+  nudge.classList.toggle('show', !!item);
+  if (item) {
+    item.classList.add('cue');
+    const s = $('screen').getBoundingClientRect(), r = item.getBoundingClientRect();
+    Object.assign(nudge.style, { left: r.right - s.left - 9 + 18 + 'px', top: (r.top + r.bottom) / 2 - s.top - 9 + 'px' });
+  }
+  const swipe = visible && step.fingers && !tour.doneAt && moved < 12 && !decks.some(d => d.touching);
+  fingers.classList.toggle('show', !!swipe);
   if (!visible) return;
-  if (step.done && !tour.doneAt && step.done()) { if (step.quick) return nextStep(); tour.doneAt = now + 900; coach.classList.add('did'); }
+  if (step.done && !tour.doneAt && step.done()) { if (step.quick || tour.hurry) return nextStep(); tour.doneAt = now + 900; coach.classList.add('did'); }
   if (tour.doneAt && now > tour.doneAt) return nextStep();
   const s = $('screen').getBoundingClientRect(), edge = isPhone.matches ? 6 : 9, X = s.left + edge, Y = s.top + edge, W = s.width - 2 * edge;
   const r = at?.getBoundingClientRect(), pad = 5, middle = r ? r.left + r.width / 2 - X : W / 2;
   if (r) Object.assign(ring.style, { left: r.left - X - pad + 'px', top: r.top - Y - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', borderRadius: at.matches('.platter,#pp') ? '50%' : at.matches('.k') ? '99px' : '8px' });
+  if (step.fingers) Object.assign(fingers.style, { left: r.left - X + 'px', top: r.top - Y + 'px', width: r.width + 'px' });
   const w = coach.offsetWidth, h = coach.offsetHeight;
   if (!r || isPhone.matches && at === phone) {   // About nothing in particular, or the phone's big record, whose keys are right under it
     const under = (isPhone.matches ? document.querySelector('.phone') : box.querySelector('.panel')).getBoundingClientRect().bottom - Y + 16;

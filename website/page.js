@@ -318,7 +318,7 @@ function touch(d, on) {
 const scratch = (d, points) => { if (!d.touching) return; moved += Math.abs(points); send('move', d.k, (backward ? -points : points) * 3 / 1000 * SR); };
 
 // ── The screen ──
-$('menuright').innerHTML = `<button id="tray" aria-haspopup="menu" aria-label="Nightshift" title="Nightshift">${mark(20)}</button><svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span aria-hidden="true">${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
+$('menuright').innerHTML = `<button id="tray" aria-haspopup="menu" aria-label="Nightshift" title="Nightshift">${mark(20)}</button><svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span aria-hidden="true"><i>${new Date().toLocaleString('en-US', { weekday: 'short' })} </i>${new Date().toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>`;
 // While the wallpaper is being chosen: ?pick shows them all to click through, ?wall=name opens one
 const WALLS = ['deck', 'graphite', 'petrol', 'cobalt', 'ember', 'ivory', 'pleats', 'silk'], query = new URLSearchParams(location.search);
 const wallFile = w => `url(img/${w}.${w === 'deck' ? 'webp' : 'jpg'})`;
@@ -329,8 +329,9 @@ if (query.has('pick')) {
   document.querySelector('.pick').onclick = e => { const b = e.target.closest('button'); if (b) setWall(b.dataset.wall); };
 }
 // About as much of the screen as on a real Mac, as long as it can be read
-const scale = () => innerWidth < 820 ? 1 : Math.max(1, $('screen').offsetWidth * .62 / 778);
-const fit = () => document.documentElement.style.setProperty('--s', scale().toFixed(3));
+// --s for the decks, --u for the words, menus and windows around them, which need less
+const scale = () => innerWidth < 820 ? 1 : clamp($('screen').offsetWidth * .68 / 778, 1, 1.5);
+const fit = () => { const s = scale(), root = document.documentElement.style; root.setProperty('--s', s.toFixed(3)); root.setProperty('--u', (1 + (s - 1) * .6).toFixed(3)); };
 addEventListener('resize', fit);
 fit();
 
