@@ -26,6 +26,8 @@ html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
    points, so the decks take about half the width, as they do on a real one. In a low window it goes wide and flat, as if
    the rest of the screen were below. --tall is how tall it may be */
 :root{--tall:max(600px,100vh - 24px);--mac:min(100vw - 28px,1728px,var(--tall)*1.9);--u:1}
+/* The decks a size up where there is room around them; the menu bar's words stay as they are */
+@media(min-width:1400px) and (min-height:700px){:root{--s:1.12}}
 .wide{font-family:var(--wide);font-stretch:125%;text-transform:uppercase}
 
 /* ── One scene: the line, the records, and the Mac rising in front of them ── */

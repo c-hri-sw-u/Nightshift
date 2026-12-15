@@ -575,7 +575,7 @@ function grab(e) {
   if (!captured) { wake(); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
   const again = lastDown.el === el && performance.now() - lastDown.t < 350 || e.altKey;
   lastDown.el = el; lastDown.t = performance.now();
-  const by = ev => { const d = [ev.clientX - at[0], ev.clientY - at[1]]; at = [ev.clientX, ev.clientY]; return d; };
+  const s = box.getBoundingClientRect().width / box.offsetWidth || 1, by = ev => { const d = [(ev.clientX - at[0]) / s, (ev.clientY - at[1]) / s]; at = [ev.clientX, ev.clientY]; return d; };
   let at = [e.clientX, e.clientY];
   if (el.matches('.platter')) {
     const d = deckOf(el);
