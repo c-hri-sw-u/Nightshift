@@ -9,48 +9,27 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header class="nav">
-  <a class="brand" href="#top" aria-label="Nightshift"><img src="icon.png" width="30" height="30" alt=""><span>Nightshift</span></a>
-  <nav aria-label="Sections"><a href="#try">Try it</a><a href="#features">Features</a><a href="#install">Install</a></nav>
-  <span class="navend">
-    <a class="ghbtn" href="https://github.com/c-hri-sw-u/Nightshift"><svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>Star</span><b class="stars" hidden></b></a>
-    <a class="btn small" href="https://github.com/c-hri-sw-u/Nightshift/releases/latest">Download</a>
-  </span>
-</header>
-<main id="top">
-  <!-- The first screen: what it is, and the records it plays -->
-  <section class="hero">
-    <div class="words">
-      <p class="kicker">A free Mac app</p>
-      <h1>DJ whatever’s playing.</h1>
-      <p class="sub">Two DJ decks in your Mac’s notch, for Spotify, Apple Music, YouTube or any app that plays sound.</p>
-      <p class="get">
-        <a class="btn" href="https://github.com/c-hri-sw-u/Nightshift/releases/latest"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v9M3.8 6.6 8 10.8l4.2-4.2M2 14.2h12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>Download for Mac</a>
-        <a class="btn quiet" href="#try">Try it in your browser</a>
-      </p>
-      <p class="fine">macOS 14.2 or later · Free · Open source</p>
+<main>
+  <!-- One scene: the line, three records, and the Mac they are played on, its screen rising in front of them -->
+  <section class="stage">
+    <h1>DJ whatever’s playing.</h1>
+    <div class="rack" id="rack">
+      <button class="seven" data-play="1" style="--c:url(img/covers/1.jpg)"><span class="disc"><i></i></span><img src="img/covers/1.jpg" width="900" height="900" alt=""></button>
+      <button class="seven" data-play="0" style="--c:url(img/covers/0.jpg)"><span class="disc"><i></i></span><img src="img/covers/0.jpg" width="900" height="900" alt=""></button>
+      <button class="seven" data-play="2" style="--c:url(img/covers/2.jpg)"><span class="disc"><i></i></span><img src="img/covers/2.jpg" width="900" height="900" alt=""></button>
     </div>
-    <div class="crate" aria-hidden="true"><div class="seven back"><div class="disc"><i style="--c:url(img/covers/2.jpg)"></i></div><img src="img/covers/2.jpg" width="900" height="900" alt=""></div><div class="seven mid"><div class="disc"><i style="--c:url(img/covers/1.jpg)"></i></div><img src="img/covers/1.jpg" width="900" height="900" alt=""></div><div class="seven front"><div class="disc"><i style="--c:url(img/covers/0.jpg)"></i></div><img src="img/covers/0.jpg" width="900" height="900" alt=""></div></div>
-  </section>
-
-  <!-- The pretend Mac: a screen, a menu bar, a notch with Nightshift in it -->
-  <section class="mac" id="try" aria-label="Nightshift, running on a pretend Mac">
-    <div class="screen" id="screen">
-      <div class="menubar">
-        <span aria-hidden="true"><b id="appname">Spotify</b><span>File</span><span>Edit</span></span>
-        <span id="menuright"></span>
+    <!-- The pretend Mac: a screen, a menu bar, a notch with Nightshift in it -->
+    <div class="mac" id="try" role="region" aria-label="Nightshift, running on a pretend Mac">
+      <div class="screen" id="screen">
+        <div class="menubar">
+          <span aria-hidden="true"><b>Finder</b><span>File</span><span>Edit</span></span>
+          <span id="menuright"></span>
+        </div>
+        <div class="notchbox" id="notchbox"></div>
+        <aside class="player" id="player" aria-label="The pretend music player"></aside>
+        <button class="start" id="start"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1.6v12.8L13 8Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Try it</span></button>
+        <p class="tip" id="tip" role="status"></p>
       </div>
-      <div class="notchbox" id="notchbox"></div>
-
-      <div class="pitch">
-        <h2>Try it right here</h2>
-        <p>Play something in <span id="appline">Spotify</span>, hand it to the decks up in the notch, and scratch.</p>
-        <div class="apps" id="apps" role="group" aria-label="Play the demo from"></div>
-      </div>
-
-      <aside class="player" id="player" aria-label="The pretend music player"></aside>
-      <button class="start" id="start"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1.6v12.8L13 8Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Play the demo</span></button>
-      <p class="tip" id="tip" role="status"></p>
     </div>
   </section>
 
@@ -63,7 +42,7 @@
     <img src="icon.png" width="168" height="168" alt="Nightshift's icon: a record with a lit arc around its rim">
     <div>
       <h2>Now try it on your own music</h2>
-      <p>The app works on the sound of Spotify, Apple Music, a browser tab, or any other app that’s playing. Nothing to import, and no library to build.</p>
+      <p>Two decks in your Mac’s notch, for any app that plays sound.</p>
       <p class="get">
         <a class="btn" href="https://github.com/c-hri-sw-u/Nightshift/releases/latest">Download for Mac</a>
         <code>brew install --cask c-hri-sw-u/nightshift/nightshift</code>
@@ -73,7 +52,7 @@
   </section>
 </main>
 <footer class="band">
-  <span>The demo’s songs and pictures were made in code for this page. Nightshift is an independent project, not affiliated with or endorsed by Spotify, Apple or YouTube; their names belong to them.</span>
+  <span>The demo’s songs and pictures were made in code for this page. Nightshift is an independent project, not affiliated with or endorsed by any of the music apps in its demo; their names and marks belong to them.</span>
   <a href="https://github.com/c-hri-sw-u/Nightshift">Source on GitHub</a>
 </footer>
 <script src="console.js"></script>

@@ -1,0 +1,66 @@
+<!doctype html><meta charset="utf-8"><title>Deck wallpaper</title><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas>
+<!-- Draws the pretend Mac's wallpaper in a shader: a record on a turntable, printed as a halftone in one ink on black.
+     ?w= and ?h= the size in pixels, ?cell= the size of a dot, ?ink= a colour without the #. Saved to img/deck.webp. -->
+<script>
+const Q = new URLSearchParams(location.search), w = +Q.get('w') || 2880, h = +Q.get('h') || 1800, ink = Q.get('ink') || 'f58a1f';
+const c = document.getElementById('c'); c.width = w; c.height = h; c.style.width = '100vw';
+const g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
+const fs = `#version 300 es
+precision highp float; out vec4 o; uniform vec2 R; uniform float cell; uniform vec3 ink;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+float cap(vec3 p,vec3 a,vec3 b,float r){vec3 q=p-a,d=b-a;return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.))-r;}
+float cyl(vec3 p,float r,float y){vec2 d=vec2(length(p.xz)-r,abs(p.y)-y);return min(max(d.x,d.y),0.)+length(max(d,0.))-.008;}
+float box(vec3 p,vec3 b){vec3 d=abs(p)-b;return length(max(d,0.))+min(max(d.x,max(d.y,d.z)),0.)-.008;}
+const vec3 PIV=vec3(1.28,.17,-.62), ELB=vec3(.98,.15,.10), TIP=vec3(.63,.07,.36);
+float arm(vec3 p){
+  float d=cap(p,PIV,ELB,.020); d=min(d,cap(p,ELB,TIP,.020));
+  vec3 bk=PIV+normalize(PIV-ELB)*.26; d=min(d,cap(p,PIV,bk,.024)); d=min(d,cap(p,mix(PIV,bk,.55),bk,.075));
+  d=min(d,cyl(p-vec3(PIV.x,.02,PIV.z),.17,.06)); d=min(d,cyl(p-vec3(PIV.x,.12,PIV.z),.075,.07));
+  vec3 f=normalize(TIP-ELB),s=normalize(cross(f,vec3(0,1,0))),q=p-TIP-f*.07; q=vec3(dot(q,s),q.y,dot(q,f));
+  d=min(d,box(q,vec3(.045,.016,.10))); d=min(d,box(q-vec3(0,-.03,.03),vec3(.030,.022,.05)));
+  return min(d,cap(p,TIP+f*.12+s*.03,TIP+f*.16+s*.13+vec3(0,.03,0),.008));
+}
+const vec3 L=normalize(vec3(-.75,.9,-.65)), K=normalize(vec3(.9,.8,.5));
+float scene(vec2 u){
+  vec3 ro=vec3(.10,2.05,2.25), f=normalize(vec3(.10,0.,-.16)-ro), r=normalize(cross(f,vec3(0,1,0))), up=cross(r,f);
+  vec3 rd=normalize(f*2.05+u.x*r+u.y*up); float t=-ro.y/rd.y; vec3 p=ro+rd*t; float q=length(p.xz), l;
+  if(q<1.){
+    vec3 T=normalize(vec3(-p.z,0,p.x)), H=normalize(L-rd), J=normalize(K-rd);
+    float groove=.72+.28*n(vec2(q*150.,3.))+.18*(n(vec2(q*34.,9.))-.5);
+    float gap=1.; for(int i=0;i<4;i++) gap*=1.-.75*smoothstep(.006,.0,abs(q-(.47+.125*float(i))));
+    float a=pow(sqrt(max(0.,1.-pow(dot(T,H),2.))),90.), b=pow(sqrt(max(0.,1.-pow(dot(T,J),2.))),140.);
+    l=.035+(a*.80+b*.34)*groove*gap*smoothstep(.36,.44,q);
+    if(q>.975) l+=.22*smoothstep(.975,.99,q)*(.4+.6*max(0.,dot(normalize(p.xz),normalize(vec2(-.6,-.8)))));
+    if(q<.36){ l=.80-.12*p.z; l*=1.-.8*smoothstep(.006,.002,abs(q-.335)); l*=1.-.7*smoothstep(.005,.001,abs(q-.13));
+      float row=p.z; if(q<.31&&row>.15&&row<.27&&fract(row*25.)<.45&&abs(p.x)<.15-.3*(row-.15)) l*=.25;
+      if(row<-.15&&row>-.235&&abs(p.x)<.17) l*=.12; if(q<.028) l=.02; }
+  } else {
+    l=.01+.045*exp(-pow(length(p.xz-vec2(-.9,-1.2))*.75,2.));                       // The plinth, lit from behind
+    if(q<1.075){ float a=atan(p.z,p.x); l=.10+.45*step(.5,fract(a*46.))*step(1.02,q)*(.35+.65*max(0.,dot(normalize(p.xz),normalize(vec2(-.5,.8))))); }
+    else l*=smoothstep(1.06,1.30,q)*.75+.25;
+  }
+  // The arm, and its shadow
+  float s=1.; vec3 sp=p+vec3(0,.004,0); for(float k=.03;k<.7;k+=.02) s=min(s,9.*max(arm(sp+L*k),0.)/k); l*=.25+.75*smoothstep(0.,1.,s);
+  float d=t*.6; for(int i=0;i<110;i++){ float e=arm(ro+rd*d); if(e<.0012||d>t)break; d+=e*.9; }
+  if(d<t){ vec3 m=ro+rd*d; vec2 e=vec2(.001,0); vec3 N=normalize(vec3(arm(m+e.xyy)-arm(m-e.xyy),arm(m+e.yxy)-arm(m-e.yxy),arm(m+e.yyx)-arm(m-e.yyx)));
+    l=.10+.50*max(dot(N,L),0.)+.9*pow(max(dot(N,normalize(L-rd)),0.),30.)+.35*pow(max(dot(N,normalize(K-rd)),0.),18.)+.18*pow(1.-max(dot(N,-rd),0.),3.); }
+  return l;
+}
+void main(){
+  vec2 f=gl_FragCoord.xy, u=(2.*f-R)/R.y; float l=scene(u/1.55+vec2(0.,-.008));
+  l*=1.-.45*smoothstep(1.2,2.1,length(u*vec2(.9,1.)));
+  l=clamp(l+(n(f*.35)-.5)*.05,0.,1.); l=pow(l,.80);
+  vec2 q=mat2(.707,.707,-.707,.707)*f/cell*6.2832; float dot_=.5+.25*(cos(q.x)+cos(q.y));          // A 45 degree screen
+  float a=smoothstep(-.16,.16,l-(.06+.90*(1.-dot_)));
+  vec3 bg=vec3(.063,.062,.059)+.012*(n(f*.5)-.5); vec3 col=mix(bg,ink*(.94+.10*n(f*.4)),a*smoothstep(.06,.14,l));
+  o=vec4(col,1);
+}`;
+const sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); return x; };
+const p = g.createProgram();
+g.attachShader(p, sh(g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'));
+g.attachShader(p, sh(g.FRAGMENT_SHADER, fs)); g.linkProgram(p); g.useProgram(p);
+const at = n => g.getUniformLocation(p, n);
+g.uniform2f(at('R'), w, h); g.uniform1f(at('cell'), +Q.get('cell') || 8); g.uniform3f(at('ink'), ...[0, 2, 4].map(i => parseInt(ink.slice(i, i + 2), 16) / 255));
+g.viewport(0, 0, w, h); g.drawArrays(g.TRIANGLES, 0, 3); document.title = 'done';
+</script>

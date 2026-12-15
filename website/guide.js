@@ -8,9 +8,9 @@ const part = (d, name) => ui[d.k].u.querySelector(`[data-key="${name}"]`);
 const letter = d => 'AB'[d.k];
 const tour = { steps: [], n: -1, over: true, doneAt: 0 };
 const DESK_TOUR = [
-  { at: () => $('pp'), sides: ['above', 'left', 'below'], say: () => `First, some music. <b>Press play in ${APPS[app].name}</b>, as you would any day.`,
+  { at: () => $('pp'), sides: ['above', 'left', 'below'], say: () => `First, some music. <b>Press play in the player</b>, as you would any day.`,
     when: () => direct && !playing && playerShown(), done: () => playing, quick: true },
-  { at: () => $('source'), say: () => `${APPS[app].name} is playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
+  { at: () => $('source'), say: () => `It’s playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
     when: () => direct, done: () => captured, quick: true },
   { at: () => $('delay'), say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> PLAY starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
     when: () => !!wait, done: () => !wait, skip: ['Skip the wait', () => endWait()], quick: true },
@@ -19,7 +19,7 @@ const DESK_TOUR = [
   { at: () => cross, say: () => '<b>Hold <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
     begin: () => { tour.held = false; tour.from = mix.cross; }, done: () => { if (mix.hold !== null) tour.held = true; return tour.held && mix.hold === null || Math.abs(mix.cross - tour.from) > .3; } },
   // The player is never far from its next song here; if it is, it gets there sooner
-  { at: () => ui[tour.next.k].left, say: () => `Deck ${letter(tour.next)} is empty. <b>It gets the next song when ${APPS[app].name} moves on to it</b>, any second now.`,
+  { at: () => ui[tour.next.k].left, say: () => `Deck ${letter(tour.next)} is empty. <b>It gets the next song when the player moves on to it</b>, any second now.`,
     begin: () => { const soon = songAt(decks[leader].pos).end - 5 * SR; if (live < soon) { live = soon; act('player', live); } },
     when: () => { tour.next = other(leader); return isEmpty(tour.next) && !decks[leader].following; }, done: () => !isEmpty(tour.next), quick: true },
   { at: () => part(tour.next, 'play'), sides: ['right', 'below', 'left'], say: () => `The next song is waiting on deck ${letter(tour.next)}. <b>Press its PLAY</b> to bring it in on top.`,

@@ -76,9 +76,12 @@ const hand = i => { const { L, R } = SONGS[i]; if (L) { send('song', i, L, R); }
 
 // The music itself is the visitor's to start, in the player's own window (`play` false), where there is one to press
 const playerShown = () => $('player').getClientRects().length > 0;
+const toMac = () => $('try').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 async function start(i = 0, how = isPhone.matches ? 'play' : 'direct', play = how !== 'direct' || !playerShown()) {
   if (started) return;
   started = true;
+  $('screen').classList.add('on');   // The player's window opens
+  toMac();
   const button = $('start');
   button.disabled = true;
   button.querySelector('span').textContent = 'Loading…';
@@ -95,13 +98,13 @@ async function start(i = 0, how = isPhone.matches ? 'play' : 'direct', play = ho
     setPlaying(play);
     open(true); setPinned(true);
     button.disabled = false;
-    button.querySelector('span').textContent = 'Play the demo';
+    button.querySelector('span').textContent = 'Try it';
     tip('');
     startTour();
     for (const { id } of SONGS) if (id !== i) load(id).then(() => hand(id)).catch(() => say(`Couldn't load ${SONGS[id].title}`));
   } catch (e) {
     console.error(e);
-    started = false; button.disabled = false;
+    started = false; button.disabled = false; $('screen').classList.remove('on');
     button.querySelector('span').textContent = 'That didn’t load. Try again';
   }
 }
@@ -317,11 +320,12 @@ const scratch = (d, points) => { if (!d.touching) return; moved += Math.abs(poin
 // ── The screen ──
 $('menuright').innerHTML = `<button id="tray" aria-haspopup="menu" aria-label="Nightshift" title="Nightshift">${mark(20)}</button><svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span aria-hidden="true">${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
 // While the wallpaper is being chosen: ?pick shows them all to click through, ?wall=name opens one
-const WALLS = ['graphite', 'petrol', 'cobalt', 'ember', 'ivory', 'pleats', 'silk'], query = new URLSearchParams(location.search);
-const setWall = w => { $('screen').style.setProperty('--wall', `url(img/${w}.jpg)`); $('screen').classList.toggle('light', w === 'ivory'); };
+const WALLS = ['deck', 'graphite', 'petrol', 'cobalt', 'ember', 'ivory', 'pleats', 'silk'], query = new URLSearchParams(location.search);
+const wallFile = w => `url(img/${w}.${w === 'deck' ? 'webp' : 'jpg'})`;
+const setWall = w => { $('screen').style.setProperty('--wall', wallFile(w)); $('screen').classList.toggle('light', w === 'ivory'); };
 if (WALLS.includes(query.get('wall'))) setWall(query.get('wall'));
 if (query.has('pick')) {
-  document.body.insertAdjacentHTML('beforeend', `<div class="pick">${WALLS.map(w => `<button data-wall="${w}" style="background-image:url(img/${w}.jpg)"><span>${w}</span></button>`).join('')}</div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div class="pick">${WALLS.map(w => `<button data-wall="${w}" style="background-image:${wallFile(w)}"><span>${w}</span></button>`).join('')}</div>`);
   document.querySelector('.pick').onclick = e => { const b = e.target.closest('button'); if (b) setWall(b.dataset.wall); };
 }
 // About as much of the screen as on a real Mac, as long as it can be read
@@ -336,8 +340,6 @@ box.innerHTML = island() + consolePanel([blank, blank]);
 $('screen').insertAdjacentHTML('beforeend', `<div class="phone">${platter('lead', blank).replace(/Deck undefined/, 'The playing deck')}<div>${key('spin', 'lead', 'SPIN', 'var(--orange)', 'Backspin')}${key('rev', 'lead', 'REV', 'var(--orange)', 'Hold to play backward')}${key('loop', 'lead', 'LOOP', 'var(--orange)', 'Loop four beats')}${key('pause', 'lead', 'PLAY', 'var(--orange)', 'Play or pause the music')}</div></div>`);
 const deckOf = el => el.dataset.deck === 'lead' ? decks[leader] : decks[+el.dataset.deck];
 
-$('apps').innerHTML = APPS.map((a, i) => `<button data-app="${i}">${logo(a)}${a.name}</button>`).join('') + '<span>or any other app</span>';
-
 // The player's window: what it plays, a minute ahead of what you hear
 const nowPlaying = () => songAt(live);
 function drawPlayer() {
@@ -349,16 +351,13 @@ function drawPlayer() {
   $('player').className = 'player w' + app;
   $('player').innerHTML = [
     // A list, with what is playing on top
-    () => `<header>${lights}<span>${logo(a)}${a.name}</span></header><div class="now">${thumb(now)}${words}${pp}</div>${bar}<ul class="list">${order.map(row).join('')}</ul>`,
+    () => `<header>${lights}<span>${logo(a)}</span></header><div class="now">${thumb(now)}${words}${pp}</div>${bar}<ul class="list">${order.map(row).join('')}</ul>`,
     // A big sleeve
-    () => `<header>${lights}<span>${logo(a)}${a.name}</span></header><div class="sleeve">${thumb(now)}</div><div class="now">${words}${pp}</div>${bar}<ul class="list">${row(next)}</ul>`,
+    () => `<header>${lights}<span>${logo(a)}</span></header><div class="sleeve">${thumb(now)}</div><div class="now">${words}${pp}</div>${bar}<ul class="list">${row(next)}</ul>`,
     // A video in a browser
-    () => `<header>${lights}<span class="url">${logo(a)}youtube.com</span></header><div class="video"><svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><svg y="-35" width="160" height="160" viewBox="0 0 100 100">${now.cover}</svg></svg>${bar}</div><div class="now">${words}${pp}</div><ul class="list">${row(next)}</ul>`,
+    () => `<header>${lights}<span class="url">${logo(a)}</span></header><div class="video"><svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><svg y="-35" width="160" height="160" viewBox="0 0 100 100">${now.cover}</svg></svg>${bar}</div><div class="now">${words}${pp}</div><ul class="list">${row(next)}</ul>`,
   ][app]();
   drawPlayer.now = now;
-  $('appname').textContent = a.menu;
-  $('appline').textContent = a.name;
-  $$('[data-app]').forEach((b, i) => { b.classList.toggle('on', i === app); b.setAttribute('aria-pressed', i === app); });
   $('source').firstElementChild.innerHTML = captured ? logo(a) : '';
   $('source').querySelector('span').textContent = captured ? a.name : 'Choose source';
   $('stop').hidden = $('delay').hidden = !captured;
@@ -655,7 +654,6 @@ $('screen').addEventListener('click', e => {
   const d = el.dataset;
   if (el.id === 'start') wake();
   else if (el.id === 'pp') started ? setPlaying(!playing) : start(app, undefined, true);
-  else if (d.app) setApp(+d.app);
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song, undefined, true); } }
   else if (el.id === 'stop') stopCapture();
   else if (el.id === 'pin') { setPinned(!pinned); }
@@ -671,6 +669,15 @@ $('screen').addEventListener('click', e => {
     else if (d.kill) { const [k, i] = killOf(el); setKill(el, !k.kill[i]); }
     else if (d.bpm) cycleTempo(decks[+d.bpm]);
   }
+});
+
+// The records behind the Mac: the one picked is the one the player puts on
+for (const s of SONGS) $('rack').querySelector(`[data-play="${s.id}"]`).setAttribute('aria-label', `Play ${s.title}`);
+$('rack').addEventListener('click', e => {
+  const b = e.target.closest('[data-play]');
+  if (!b) return;
+  const i = +b.dataset.play;
+  if (started) { playSong(i); toMac(); } else { set(i); drawPlayer(); start(i, undefined, true); }
 });
 
 // ── Keys (DeckModel.handleKey), by their place on the keyboard ──
@@ -766,9 +773,3 @@ $('moves').innerHTML = [
   ['Jump to a cue', 'Keys <kbd>1</kbd> to <kbd>8</kbd> mark a moment, then take you back to it. Two on each deck are set already.',
     `${[0, 1, 2, 3].map(i => `<rect x="${52 + (i % 2) * 92}" y="${22 + (i >> 1) * 66}" width="84" height="58" rx="15" fill="#3c3c41"/><text x="${94 + (i % 2) * 92}" y="${59 + (i >> 1) * 66}" fill="${i > 1 ? '#8a8a8a' : '#e6e3db'}" font-size="22" font-weight="500" text-anchor="middle">${i + 1}</text><circle cx="${124 + (i % 2) * 92}" cy="${34 + (i >> 1) * 66}" r="5" fill="${['#ff6b3d', '#f5cc6b', '#17171a', '#17171a'][i]}"/>`).join('')}`],
 ].map(([h, p, art]) => `<li>${pic(art)}<h3>${h}</h3><p>${p}</p></li>`).join('');
-
-// The stars on GitHub, beside the buttons that go there: shown once there are a few, and not at all if GitHub doesn’t answer
-fetch('https://api.github.com/repos/c-hri-sw-u/Nightshift').then(r => r.ok ? r.json() : null).then(j => {
-  const n = j?.stargazers_count;
-  if (typeof n === 'number' && n >= 10) $$('.stars').forEach(b => { b.textContent = n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : n; b.hidden = false; });
-}).catch(() => {});
