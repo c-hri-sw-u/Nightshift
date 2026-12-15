@@ -260,7 +260,8 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .moves p{color:var(--soft);font-size:16px}
 kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#333336;color:var(--ink);white-space:nowrap}
 .install{display:flex;gap:clamp(28px,5vw,72px);align-items:center;border-top:1px solid #ffffff1a}
-.install img{flex:none;width:clamp(120px,15vw,210px);height:auto}
+.app{flex:none;text-align:center}.app b{display:block;margin-top:-5px;font-size:clamp(18px,1.5vw,22px);font-weight:600;letter-spacing:-.01em;color:var(--off)}
+.install img{display:block;width:clamp(120px,15vw,210px);height:auto}
 .install p{margin-top:14px;max-width:60ch}
 .brew{display:inline-flex;align-items:center;min-height:50px;padding:0 6px 0 18px;border-radius:12px;background:#191917}
 .brew code{padding:10px 0;font:500 14.5px/1.4 var(--mono);overflow-wrap:anywhere}
@@ -286,7 +287,7 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 /* Getting it is what the page is for */
 .band.install h2{font-size:clamp(27px,4.3vw,64px);line-height:.95;max-width:none}
 .install p{font-size:clamp(17px,1.4vw,20px)}.install p.fine{font-size:15px}
-.install .get{margin-top:32px}.install .btn{min-height:64px;padding:0 34px;border-radius:15px;font-size:20px}.install .brew{min-height:64px;border-radius:15px;padding-right:13px}
+.install .get{margin-top:32px}.install .btn svg{margin-top:-3px}.install .btn{gap:10px;min-height:64px;padding:0 32px 0 28px;border-radius:15px;font-size:20px}.install .brew{min-height:64px;border-radius:15px;padding-right:13px}
 .fine,footer{color:var(--soft);font-size:15px}.fine{text-wrap:balance}
 footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;padding-block:26px 40px;border-top:1px solid #ffffff1a}
 
