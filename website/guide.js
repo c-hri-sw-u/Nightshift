@@ -16,7 +16,7 @@ const DESK_TOUR = [
     when: () => !!wait, done: () => !wait, next: () => endWait(), label: 'Skip waiting', roomy: true, quick: true },
   { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Swipe up and down on it with two fingers</b> to scratch, or drag it.', fingers: 2,
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
-  { at: () => cross, say: () => '<b>Hold <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
+  { at: () => cross, say: () => '<b>Hold <kbd>D</kbd> or <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
     begin: () => { tour.held = false; tour.from = mix.cross; }, done: () => { if (mix.hold !== null) tour.held = true; return tour.held && mix.hold === null || Math.abs(mix.cross - tour.from) > .3; } },
   // The player is never far from its next song here; if it is, it gets there sooner
   { at: () => ui[tour.next.k].left, say: () => `Deck ${letter(tour.next)} is empty. <b>It gets the next song when the player moves on to it</b>, any second now.`,
