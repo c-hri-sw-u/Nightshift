@@ -265,7 +265,14 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 .brew code{padding:10px 0;font:500 14.5px/1.4 var(--mono);overflow-wrap:anywhere}
 .brew button{flex:none;min-width:82px;height:38px;margin-left:14px;border-radius:8px;background:#333336;color:var(--off);font-size:15px;font-weight:600}.brew button:hover{background:#444448}
 /* Everything else the decks do, a tile each */
-.band .more{margin-top:clamp(64px,8vw,120px)}
+.more{margin-top:14px;border-radius:14px}
+.more summary{display:flex;justify-content:space-between;align-items:center;gap:24px;padding:clamp(22px,2.6vw,36px);border-radius:14px;background:#191917;cursor:pointer;list-style:none}
+.more summary::-webkit-details-marker{display:none}.more summary:hover{background:#212120}
+.more summary h2{font-size:clamp(20px,2.3vw,34px);max-width:none}.more summary span span{display:block;margin-top:10px;color:var(--soft);font-size:16px}
+.more i{position:relative;flex:none;width:48px;height:48px;border-radius:50%;background:var(--off)}
+.more i::before,.more i::after{content:"";position:absolute;left:15px;top:22.75px;width:18px;height:2.5px;border-radius:2px;background:#131314;transition:transform .25s}
+.more i::after{transform:rotate(90deg)}.more[open] i::after{transform:none}
+.moves .more ul{margin-top:14px}
 .wall li{display:flex;flex-direction:column;min-height:clamp(230px,21vw,290px);padding:22px;border-radius:14px;background:#191917}
 .wall .two{grid-column:span 2}
 .wall svg{height:84px;width:auto;max-width:100%;align-self:flex-start}
