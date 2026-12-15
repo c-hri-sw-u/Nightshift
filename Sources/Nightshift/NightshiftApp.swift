@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @main
@@ -20,6 +21,10 @@ enum NightshiftMain {
         if let i = args.firstIndex(of: "--debug-capture"), i + 1 < args.count {
             delegate.debugCapturePath = args[i + 1]
         }
+        // Developer entry point: the updater as if the decks were in use for that many seconds, saying what it does
+        if let i = args.firstIndex(of: "--debug-updates"), i + 1 < args.count {
+            delegate.debugUpdates = Double(args[i + 1])
+        }
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         app.run()
@@ -31,7 +36,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let model = DeckModel()
     private var controller: NotchController?
     private var statusItem: NSStatusItem?
+    private var updates: Updates?
     var debugCapturePath: String?
+    var debugUpdates: Double?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let controller = NotchController(model: model)
@@ -46,7 +53,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.menu = menu
         statusItem = item
 
-        if let path = debugCapturePath { runDebugCapture(controller, path: path) }
+        if let path = debugCapturePath {
+            runDebugCapture(controller, path: path)
+        } else if let seconds = debugUpdates {
+            let busy = CurrentValueSubject<Bool, Never>(seconds > 0)
+            let updates = Updates(busy: busy.eraseToAnyPublisher(), pause: 2)
+            updates.log = { print("updates: \($0)"); fflush(stdout) }
+            self.updates = updates
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+                print("updates: decks stopped"); fflush(stdout)
+                busy.send(false)
+            }
+        } else {
+            updates = Updates(busy: model.$isRunning.eraseToAnyPublisher())
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -119,6 +139,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if !(self.controller?.isExpanded ?? false) { self.controller?.toggle() }
             self.model.showShortcuts = true
         })
+        if let updates, updates.available {
+            menu.addItem(.separator())
+            menu.addItem(ActionItem(updates.waiting.map { "Update to Nightshift \($0)…" } ?? "Check for Updates…") { updates.check() })
+            let automatic = ActionItem("Check Automatically") { updates.automatic.toggle() }
+            automatic.state = updates.automatic ? .on : .off
+            menu.addItem(automatic)
+        }
         menu.addItem(.separator())
         menu.addItem(ActionItem("Quit Nightshift") { NSApp.terminate(nil) })
     }

@@ -22,5 +22,7 @@ TAP="../homebrew-nightshift"
 CASK="$TAP/Casks/nightshift.rb"
 git -C "$TAP" pull -q --ff-only
 sed -i '' -e "s/^  version \".*\"/  version \"$VERSION\"/" -e "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
+# Nightshift updates itself: Homebrew then leaves it alone unless asked (brew upgrade --greedy)
+grep -q "auto_updates true" "$CASK" || sed -i '' -e 's/^  depends_on macos/  auto_updates true\n  depends_on macos/' "$CASK"
 git -C "$TAP" commit -qam "Nightshift $VERSION" && git -C "$TAP" push -q
 echo "▸ The cask is at $VERSION ($SHA)"

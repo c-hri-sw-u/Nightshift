@@ -94,6 +94,10 @@ open build/Nightshift.app
 
 > Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back. Releases keep the same Developer ID signature, so their permissions carry over from one version to the next.
 
+### Updates
+
+Nightshift looks for a new version once a day, on GitHub, and shows what is new before it installs anything. While an app is captured nothing pops up: the update waits in the menu bar menu until you stop. **Check for Updates…** there looks at once, and **Check Automatically** turns the daily look off. The updater is [Sparkle](https://sparkle-project.org) (MIT).
+
 ## The island
 
 On a MacBook with a notch, the island is the notch. On any other screen Nightshift draws one: a black tab the height of the menu bar, at the top center of the primary display. Both behave the same way.
@@ -210,7 +214,13 @@ The interface is English only for now. `Sources/Nightshift/Resources/Localizable
 xcrun notarytool store-credentials nightshift-notary --apple-id <your Apple ID> --team-id <your team ID>
 ```
 
-Once the release is published on GitHub with its zip and DMG, `scripts/bump-cask.sh` points the Homebrew cask in [c-hri-sw-u/homebrew-nightshift](https://github.com/c-hri-sw-u/homebrew-nightshift) at it (version and SHA-256) and pushes the tap.
+It also signs the update and writes `build/release/appcast.xml`, the feed that installed copies read, with the version's notes from `CHANGELOG.md`. **Publish it with the release, next to the zip and the DMG**: Nightshift looks for it in the latest release. Raise both `CFBundleShortVersionString` and `CFBundleVersion` for each release; the second is the one that decides what is newer. The signing key is in the login keychain (account `nightshift`, made by [Sparkle](https://sparkle-project.org)'s `generate_keys`). Without it, installed copies can't be updated any more, so keep a copy somewhere safe:
+
+```bash
+.build/artifacts/sparkle/Sparkle/bin/generate_keys --account nightshift -x nightshift-sparkle.key
+```
+
+Once the release is published on GitHub with its zip, DMG and `appcast.xml`, `scripts/bump-cask.sh` points the Homebrew cask in [c-hri-sw-u/homebrew-nightshift](https://github.com/c-hri-sw-u/homebrew-nightshift) at it (version and SHA-256) and pushes the tap.
 
 ## Code layout
 

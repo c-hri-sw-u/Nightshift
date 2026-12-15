@@ -28,5 +28,11 @@
 	<string>Nightshift asks the music player you capture which track is playing, so it can show the album artwork on the record.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>Nightshift needs to record the audio of the app you select so you can scratch it.</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/c-hri-sw-u/Nightshift/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>4z5edRnYKz6Yw/gM1qCe9gasVBUZ7dxE+VY4haN5g4o=</string>
 </dict>
 </plist>

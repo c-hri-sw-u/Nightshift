@@ -6,6 +6,8 @@
 #
 # Needs a "Developer ID Application" certificate in the keychain, and (to notarize) notary credentials saved
 # once with:  xcrun notarytool store-credentials nightshift-notary --apple-id <Apple ID> --team-id <team ID>
+# Updates are signed with the Sparkle key in the keychain (made by Sparkle's generate_keys, account "nightshift"),
+# whose public half is in Resources/Info.plist. Without it, installed copies can never be updated again: keep a backup.
 # Override with SIGN_IDENTITY=... and NOTARY_PROFILE=... . The version comes from Resources/Info.plist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,6 +21,15 @@ if [ -z "$IDENTITY" ]; then
   exit 1
 fi
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Resources/Info.plist)
+BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" Resources/Info.plist)
+# What can only go wrong once it is out: no notes to show, or a build number that installed copies don't see as newer
+python3 scripts/appcast.py --notes "$VERSION" >/dev/null
+FEED=$(/usr/libexec/PlistBuddy -c "Print :SUFeedURL" Resources/Info.plist)
+LIVE=$(curl -sfL "$FEED" | sed -n 's/.*<sparkle:version>\([0-9]*\)<.*/\1/p' | head -1 || true)
+if [ -n "$LIVE" ] && [ "$BUILD" -le "$LIVE" ]; then
+  echo "CFBundleVersion is $BUILD, and the published release is already $LIVE: raise it in Resources/Info.plist." >&2
+  exit 1
+fi
 APP="build/Nightshift.app"
 OUT="build/release"
 ZIP="$OUT/Nightshift-$VERSION.zip"
@@ -29,6 +40,10 @@ echo "▸ Building Nightshift $VERSION"
 "$APP/Contents/MacOS/Nightshift" --self-test | tail -1
 
 echo "▸ Signing with $IDENTITY (hardened runtime)"
+FW="$APP/Contents/Frameworks/Sparkle.framework"
+for part in "$FW/Versions/B/Autoupdate" "$FW/Versions/B/Updater.app" "$FW"; do
+  codesign --force --timestamp --options runtime --sign "$IDENTITY" "$part"
+done
 codesign --force --timestamp --options runtime \
   --entitlements Resources/Nightshift.entitlements \
   --sign "$IDENTITY" "$APP"
@@ -68,5 +83,14 @@ if [ "$NOTARIZE" = 1 ]; then
   spctl -a -vv -t open --context context:primary-signature "$DMG"
 fi
 
-echo "▸ Done"
+echo "▸ Signing the update"
+SPARKLE=.build/artifacts/sparkle/Sparkle/bin
+KEY=$("$SPARKLE/generate_keys" --account nightshift -p)
+[ "$KEY" = "$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" Resources/Info.plist)" ] || { echo "The keychain's Sparkle key isn't the one in Info.plist." >&2; exit 1; }
+SIGNATURE=$("$SPARKLE/sign_update" --account nightshift -p "$ZIP")
+"$SPARKLE/sign_update" --account nightshift --verify "$ZIP" "$SIGNATURE"
+python3 scripts/appcast.py "$VERSION" "$BUILD" "$ZIP" "$SIGNATURE" > "$OUT/appcast.xml"
+
+echo "▸ Done. Publish all three with the release: installed copies look for appcast.xml in the latest one"
 shasum -a 256 "$ZIP" "$DMG"
+echo "$OUT/appcast.xml"

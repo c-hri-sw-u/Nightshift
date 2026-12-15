@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Nightshift updates itself: it looks for a new version once a day, shows what is new, and installs it when you say so. Never while the decks are in use: the update then waits in the menu until you stop. **Check for Updates…** in the menu looks at once, and **Check Automatically** turns the daily look off.
+
 ## 0.2.2
 
 - The record in the collapsed island is drawn exactly like the menu bar icon, scratch mark included.
