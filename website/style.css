@@ -32,6 +32,8 @@ html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
 
 /* ── One scene: the line, the records, and the Mac rising in front of them ── */
 .stage{overflow-x:clip;padding-top:clamp(32px,5.6vh,76px);text-align:center}
+.brand{display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:clamp(14px,2.4vh,26px);font:800 clamp(18px,1.6vw,25px)/1 var(--wide);font-stretch:125%;text-transform:uppercase;color:var(--off)}
+.brand img{width:2.5em;height:2.5em}
 .stage h1{font:800 min(7.5vw,13.2vh,var(--mac)*.092)/.93 var(--wide);font-stretch:125%;letter-spacing:-.012em;text-transform:uppercase;color:var(--off);max-width:10.6em;margin:0 auto;text-wrap:balance}
 /* 7-inch singles, each half out of its sleeve; the Mac stands in front of their lower edge */
 .rack{--w:min(var(--mac)*.19,29vh);display:flex;justify-content:center;gap:max(var(--w)*.56,(var(--mac)*.8 - var(--w)*3.42)/2);margin:clamp(22px,4vh,46px) 0 calc(var(--w)*-.3);padding-right:calc(var(--w)*.42)}
