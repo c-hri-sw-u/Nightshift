@@ -260,8 +260,8 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .moves p{color:var(--soft);font-size:16px}
 kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#333336;color:var(--ink);white-space:nowrap}
 .install{display:flex;gap:clamp(28px,5vw,72px);align-items:center;border-top:1px solid #ffffff1a}
-.app{flex:none;text-align:center}.app b{display:block;margin-top:-5px;font-size:clamp(18px,1.5vw,22px);font-weight:600;letter-spacing:-.01em;color:var(--off)}
-.install img{display:block;width:clamp(120px,15vw,210px);height:auto}
+.app{flex:none;text-align:center}.app b{display:block;margin-top:2px;font:800 clamp(20px,1.8vw,27px)/1.2 var(--wide);font-stretch:125%;text-transform:uppercase;white-space:nowrap;color:var(--off)}
+.install img{display:block;margin:0 auto;width:clamp(120px,15vw,210px);height:auto}
 .install p{margin-top:14px;max-width:60ch}
 .brew{display:inline-flex;align-items:center;min-height:50px;padding:0 6px 0 18px;border-radius:12px;background:#191917}
 .brew code{padding:10px 0;font:500 14.5px/1.4 var(--mono);overflow-wrap:anywhere}
