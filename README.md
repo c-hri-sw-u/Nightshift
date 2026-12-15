@@ -7,7 +7,7 @@
 </h1>
 <p align="center"><b>DJ whatever’s playing.</b><br>Two decks in your Mac’s notch, for Spotify, Apple Music, YouTube in a browser, anything that makes sound.</p>
 <p align="center">
-  <a href="https://c-hri-sw-u.github.io/Nightshift/"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
+  <a href="https://gochris.work/Nightshift/"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/c-hri-sw-u/Nightshift/releases/latest"><b>Download for Mac</b></a> &nbsp;·&nbsp;
   <a href="docs/MANUAL.md"><b>Manual</b></a>
 </p>
