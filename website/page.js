@@ -113,12 +113,11 @@ function begin(i, how = 'play') {
   direct = how === 'direct'; wait = how === 'wait' ? { left: 1, heard: false } : null;
   order = SONGS.map((_, j) => SONGS[(i + j) % SONGS.length]);
   const a = Math.round(order[0].from * 4 * order[0].beat), [A, B] = decks;
-  for (const d of decks) Object.assign(d, { vel: 0, running: false, following: false, spinning: false, parked: null, loopOn: false, lock: false, at: null, has: d === A });
+  for (const d of decks) Object.assign(d, { vel: 0, running: false, following: false, spinning: false, parked: null, loopOn: false, lock: false, at: null, has: d === A && how !== 'direct' });
   leader = 0; A.pos = a; live = how === 'play' ? a + DELAY : a; A.running = how === 'play';
   setPitch(A, 0); setPitch(B, 0); A.shown = B.shown = 0; setCross(.5);
   act('load', { songs: order.map(s => ({ id: s.id, len: s.len })), pos: [a, order[0].len], live, run: A.running, direct, wait: wait && { beat: order[0].beat, listen: LISTEN, warm: WARMUP, minute: DELAY } });
-  A.at = songAt(a);
-  presetCues(A);
+  if (how !== 'direct') { A.at = songAt(a); presetCues(A); }   // Nothing is captured yet: both decks are empty
   refresh();
 }
 // The player pauses and plays; Stop is the app letting go of the player altogether
@@ -131,7 +130,7 @@ function capture(i = app, how = 'wait') {
 }
 function endWait() { if (!wait) return; wait = null; decks[0].running = true; act('unwait'); keepAhead(decks[0]); refresh(); say(LATE()); }
 // Something was pressed with nothing on the decks yet
-const wake = () => !started ? start(app) : direct ? capture() : setPlaying(true);
+const wake = () => !started ? start(app) : direct ? capture() : captured ? setPlaying(true) : capture(app, 'play');
 function setPlaying(on) {
   playing = on;
   if (on) ctx?.resume();
@@ -142,7 +141,10 @@ function setPlaying(on) {
   drawPlayer();
 }
 const LATE = () => `${APPS[app].name} is playing. You hear it a minute late: time to mix.`;
-function stopCapture() { captured = direct = false; setPlaying(false); tip(''); say(''); }
+function stopCapture() {
+  for (const d of decks) Object.assign(d, { has: false, at: null, parked: null, running: false, cues: [-1, -1, -1, -1] });   // The decks let go too
+  if (node) decks.forEach(d => { act('motor', d.k, false); [0, 1, 2, 3].forEach(i => act('setcue', d.k, i, -1)); });
+  captured = direct = false; setPlaying(false); tip(''); say(''); }
 
 // ── News from the engine, about 75 times a second ──
 let lastRefresh = 0;
@@ -160,6 +162,7 @@ function heard(m) {
 
 // Which deck has which song, where each stops, and who waits for whom (DeckModel.refreshMix)
 function refresh() {
+  if (!captured && !wait && !decks.some(d => d.has)) return;
   for (const d of decks) {
     if (d.ends !== seenEnds[d.k]) { seenEnds[d.k] = d.ends; d.has = false; d.ended = d.at; d.at = d.parked = null; if (d.loopOn) loopOff(d); }
     if (d.running) { d.has = true; d.parked = null; }
@@ -428,7 +431,7 @@ addEventListener('keydown', e => {   // An open menu has the keyboard
 });
 // As the app's: a tick on the source, which lets go of it when picked again, and a note on what is making sound
 const sourceMenu = () => [
-  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && captured, mark: i === app && playing ? '♪' : '', run: () => i === app && captured ? stopCapture() : direct ? capture(i) : started ? setApp(i) : (app = i, set(i), drawPlayer(), showPlayer(), start(i, isPhone.matches ? 'play' : 'wait')) })),
+  ...APPS.map((a, i) => ({ label: a.name, icon: logo(a), on: i === app && captured, mark: i === app && playing ? '♪' : '', run: () => i === app && captured ? stopCapture() : direct ? capture(i) : started ? captured ? setApp(i) : capture(i, 'play') : (app = i, set(i), drawPlayer(), showPlayer(), start(i, isPhone.matches ? 'play' : 'wait')) })),
   null, { label: 'Refresh', run() {} },
 ];
 // The menu bar icon's own menu, as in the app; what only makes sense there is dimmed
@@ -739,9 +742,9 @@ addEventListener('blur', () => {   // Nothing stays held when the window loses t
 function set(i) {
   const [A, B] = decks;
   order = SONGS.map((_, j) => SONGS[(i + j) % SONGS.length]);
-  A.pos = order[0].from * 4 * order[0].beat; live = A.pos; A.at = songAt(A.pos);
+  A.pos = order[0].from * 4 * order[0].beat; live = A.pos; A.at = null;
   B.parked = null; B.at = null; B.pos = order[0].len - .02 * SR;
-  A.cues = [0, 1, -1, -1]; B.cues = [-1, -1, -1, -1];
+  A.cues = [-1, -1, -1, -1]; B.cues = [-1, -1, -1, -1];
 }
 set(0);
 drawPlayer();
