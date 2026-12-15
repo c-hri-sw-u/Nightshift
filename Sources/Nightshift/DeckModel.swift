@@ -1367,7 +1367,8 @@ final class DeckModel: ObservableObject {
         poll()
     }
 
-    func loadPreview(mix: Bool = false, seconds: Double = 10) {
+    /// `songs`: two songs for the README's picture, playing a minute behind; without them, a few seconds of made-up ones
+    func loadPreview(mix: Bool = false, seconds: Double = 10, songs: [Song]? = nil) {
         mixMode = false   // The previews start in SCRATCH; the MIX one switches over once it has two songs
         let e = ScratchEngine(sampleRate: 48_000, seconds: seconds)
         apply(to: e)
@@ -1381,7 +1382,9 @@ final class DeckModel: ObservableObject {
         var outL = [Float](repeating: 0, count: n), outR = outL
         var phase = 0.0
         // The MIX preview plays two made-up drum loops, so its waveforms and tempos look like music
-        let drums = mix ? SelfTest.drumLoop(bpm: 124, seconds: 6, sampleRate: 48_000) + SelfTest.drumLoop(bpm: 126, seconds: 4, sampleRate: 48_000, firstBeat: 0.05) : []
+        let first = songs == nil ? 470 : 9_000, gap = 120, second = songs == nil ? 200 : 3_000   // In blocks
+        let opening = Double((first * n) / 48_000 + 1)
+        let drums = mix ? SelfTest.drumLoop(bpm: 124, seconds: opening, sampleRate: 48_000) + SelfTest.drumLoop(bpm: 126, seconds: Double(second * n / 48_000 + 2), sampleRate: 48_000, firstBeat: 0.05) : []
         var drumAt = 0
         func run(blocks: Int, silent: Bool = false) {
             for _ in 0..<blocks {
@@ -1389,7 +1392,7 @@ final class DeckModel: ObservableObject {
                     if !drums.isEmpty && !silent {
                         input[i] = drums[drumAt % drums.count]
                         drumAt += 1
-                        if drumAt == 470 * 512 { drumAt = 6 * 48_000 }   // The second song starts after the gap
+                        if drumAt == first * n { drumAt = Int(opening) * 48_000 }   // The second song starts after the gap
                     } else {
                         input[i] = silent ? 0 : Float(sin(phase) * 0.5); phase += 2 * .pi * 220 / 48_000
                     }
@@ -1399,10 +1402,10 @@ final class DeckModel: ObservableObject {
         }
         if mix {
             // Two "songs" with a gap between them, then MIX with a short delay
-            run(blocks: 470)
-            run(blocks: 120, silent: true)
-            run(blocks: 200)
-            e.mixLagSeconds = 4
+            run(blocks: first)
+            run(blocks: gap, silent: true)
+            run(blocks: second)
+            e.mixLagSeconds = songs == nil ? 4 : 60
             mixMode = true
             pitchA = 1.6
             pitchB = -0.8
@@ -1412,8 +1415,8 @@ final class DeckModel: ObservableObject {
             e.a.cueTrigger[0] += 1
             run(blocks: 2)
             // Made-up song names, as a player would report them
-            baseArt = Song(art: nil, title: "First Song — Some Artist")
-            if let first = markers.first { markerArt[first] = Song(art: nil, title: "Second Song — Another Artist") }
+            baseArt = songs?[0] ?? Song(art: nil, title: "First Song — Some Artist")
+            if let first = markers.first { markerArt[first] = songs?[1] ?? Song(art: nil, title: "Second Song — Another Artist") }
             // Made-up tempos too (the preview's audio is a plain tone), and the BPM rather than the pitch just set
             tempos[-.infinity] = SongTempo(estimate: Tempo.Estimate(bpm: 124, firstBeat: 0, strength: 9), beatFrame: 0, analysedFrames: 0)
             if let first = markers.first {

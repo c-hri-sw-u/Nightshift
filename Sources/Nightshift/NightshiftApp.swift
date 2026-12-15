@@ -15,6 +15,11 @@ enum NightshiftMain {
             exit(Snapshot.write(to: args[i + 1]) ? 0 : 1)
         }
 
+        // The open deck by itself, large, for the README: out.png, then the two songs' covers
+        if let i = args.firstIndex(of: "--snapshot-deck"), i + 3 < args.count {
+            exit(Snapshot.writeDeck(to: args[i + 1], covers: [args[i + 2], args[i + 3]]) ? 0 : 1)
+        }
+
         let app = NSApplication.shared
         let delegate = AppDelegate()
         // Developer entry point: run the real app for a few seconds, open the deck, save what the panel drew, quit
@@ -266,8 +271,33 @@ enum Snapshot {
         .environment(\.isSnapshot, true)
         .environment(\.colorScheme, .dark)
 
+        return save(content, scale: 2, to: path)
+    }
+
+    /// `--snapshot-deck`: MIX with two songs, on nothing, at four times its size
+    static func writeDeck(to path: String, covers: [String]) -> Bool {
+        _ = NSApplication.shared
+        let art = covers.map { NSImage(contentsOfFile: $0) }
+        let model = DeckModel()
+        model.loadPreview(mix: true, seconds: 240, songs: [
+            DeckModel.Song(art: art[0], title: "Vending Machine Glow — Aisle Nine"),
+            DeckModel.Song(art: art[1], title: "Last Bus, Window Seat — Mara Okafor"),
+        ])
+        let notch = CGSize(width: 190, height: 34)
+        let state = PanelState()
+        state.notch = notch
+        state.expanded = true
+        state.showConsole = true
+        let deck = NotchRootView(state: state).environmentObject(model)
+            .frame(width: Layout.width + 20, height: Layout.height(header: notch.height) + 2, alignment: .top)
+            .environment(\.isSnapshot, true)
+            .environment(\.colorScheme, .dark)
+        return save(deck, scale: 4, to: path)
+    }
+
+    private static func save<V: View>(_ content: V, scale: CGFloat, to path: String) -> Bool {
         let renderer = ImageRenderer(content: content)
-        renderer.scale = 2
+        renderer.scale = scale
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else {
             print("Snapshot failed to render")
