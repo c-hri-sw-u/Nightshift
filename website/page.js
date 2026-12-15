@@ -777,13 +777,13 @@ requestAnimationFrame(draw);
 // What to try, each with the control it talks about
 const pic = inner => `<svg viewBox="0 0 280 170" aria-hidden="true"><rect width="280" height="170" rx="20" fill="#2a2a2d"/>${inner}</svg>`;
 $('moves').innerHTML = [
-  ['Scratch it', 'Swipe up and down on a record with two fingers, or drag it. Hold <kbd>←</kbd> or <kbd>→</kbd> to cut the sound while you do.',
+  ['Scratch', 'Swipe up and down on a record with two fingers, or drag it. Hold <kbd>←</kbd> or <kbd>→</kbd> to cut the sound while you do.',
     `<circle cx="140" cy="150" r="118" fill="#0e0e0e"/><g fill="none" stroke="#fff" stroke-opacity=".07">${[52, 62, 72, 82, 92, 102, 112].map(r => `<circle cx="140" cy="150" r="${r}"/>`).join('')}</g><circle cx="140" cy="150" r="42" fill="#ff6b3d"/><circle cx="140" cy="150" r="5" fill="#0e0e0e"/><g fill="none" stroke="#e6e3db" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M44 52v76M34 63l10-11 10 11M34 117l10 11 10-11"/></g><g fill="#fff"><g opacity=".25"><circle cx="76" cy="112" r="10"/><circle cx="101" cy="106" r="10"/></g><circle cx="76" cy="96" r="10"/><circle cx="101" cy="90" r="10"/></g>`],
-  ['Mix into the next song', 'Deck B is waiting at its first beat. Point at it, press <kbd>Y</kbd> to match the tempo and <kbd>M</kbd> to start it, then slide the crossfader.',
+  ['Mix', 'Deck B is waiting at its first beat. Point at it, press <kbd>Y</kbd> to match the tempo and <kbd>M</kbd> to start it, then slide the crossfader.',
     `<rect x="28" y="78" width="224" height="14" rx="7" fill="#0b0b0d"/><text x="28" y="58" fill="#ff6b3d" font-size="22" font-weight="600">A</text><text x="238" y="58" fill="#9ebdff" font-size="22" font-weight="600">B</text><rect x="150" y="54" width="34" height="62" rx="7" fill="#dcd9d1"/><path d="M167 62v46" stroke="#0b0b0d" stroke-opacity=".5" stroke-width="2"/>`],
-  ['Loop four beats', 'Press <kbd>O</kbd> and four beats go round until you press it again. <kbd>[</kbd> and <kbd>]</kbd> halve and double it.',
+  ['Loop', 'Press <kbd>O</kbd> and four beats go round until you press it again. <kbd>[</kbd> and <kbd>]</kbd> halve and double it.',
     `<rect x="84" y="38" width="112" height="94" fill="#ff6b3d" opacity=".16"/><g fill="#ff6b3d">${Array.from({ length: 49 }, (_, i) => { const f = (i % 7) / 7, h = 34 * Math.exp(-f * 3) + 4; return `<rect x="${28 + i * 4.6}" y="${85 - h}" width="2.4" height="${h * 2}" opacity="${i > 11 && i < 37 ? 1 : .35}"/>`; }).join('')}</g><path d="M84 38v94M196 38v94" stroke="#e6e3db" stroke-width="2"/>`],
-  ['Jump to a cue', 'Keys <kbd>1</kbd> to <kbd>8</kbd> mark a moment, then take you back to it. Two on each deck are set already.',
+  ['Cue', 'Keys <kbd>1</kbd> to <kbd>8</kbd> mark a moment, then take you back to it. Two on each deck are set already.',
     `${[0, 1, 2, 3].map(i => `<rect x="${52 + (i % 2) * 92}" y="${22 + (i >> 1) * 66}" width="84" height="58" rx="15" fill="#3c3c41"/><text x="${94 + (i % 2) * 92}" y="${59 + (i >> 1) * 66}" fill="${i > 1 ? '#8a8a8a' : '#e6e3db'}" font-size="22" font-weight="500" text-anchor="middle">${i + 1}</text><circle cx="${124 + (i % 2) * 92}" cy="${34 + (i >> 1) * 66}" r="5" fill="${['#ff6b3d', '#f5cc6b', '#17171a', '#17171a'][i]}"/>`).join('')}`],
 ].map(([h, p, art]) => `<li>${pic(art)}<h3>${h}</h3><p>${p}</p></li>`).join('');
 
@@ -795,7 +795,7 @@ $('wall').innerHTML = [
   ['See it coming', 'Both songs as waveforms, three seconds either side of now. A drop shows before you hear it.', tile(425, peaks(20, '#ff6b3d', 15) + peaks(62, '#9ebdff', 15) + '<path d="M212 0v84" stroke="#f0efeb" stroke-width="2"/>'), 'two'],
   ['EQ', 'High, mid and low on each deck, with a key to kill each one.', tile(190, dial(26, -40) + dial(88, 0) + dial(150, 55))],
   ['Filter', 'One knob. Left takes away the highs, right the lows.', tile(190, '<path d="M3 22H88C120 22 122 78 160 80H187" fill="none" stroke="#f0efeb" stroke-width="4" stroke-linecap="round"/><path d="M3 22H88C120 22 122 78 160 80H3Z" fill="#ff6b3d" opacity=".3"/>')],
-  ['Pitch', 'Faster is higher, slower is lower, as on vinyl.', '<strong>±8%</strong>', 'lit'],
+  ['Pitch', 'Faster is higher, slower is lower, as on vinyl.', '<strong>±8%</strong>'],
   ['Tempo', 'Worked out from the sound itself, in a few seconds.', '<strong>124.0</strong>'],
   ['Echo', 'Repeats that land on the beat, from an eighth of one to two.', tile(425, [1, .62, .4, .25, .15, .09].map((o, i) => `<circle cx="${42 + i * 68}" cy="42" r="${38 - i * 5}" fill="#f0efeb" opacity="${o}"/>`).join('')), 'two'],
   ['Every key', 'Cut, cue, loop and spin from the keyboard, with one hand on the record. Press ? to see them all.', `<span class="keys">${[...'12345678', '←', '→', ...'BRELNOY', '[', ']', '?'].map(k => `<kbd>${k}</kbd>`).join('')}</span>`, 'two'],
