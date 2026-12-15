@@ -19,14 +19,18 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--ice);outline-offset:3px}
 
 @font-face{font-family:"Archivo";src:url(fonts/Archivo.woff2) format("woff2-variations"),url(fonts/Archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
-html{scroll-behavior:smooth;scroll-padding-top:12px}
+/* Scrolling towards the Mac comes to rest on it, once; page.js lets go again, so leaving it takes no effort */
+html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
+.mac{scroll-snap-align:center;scroll-snap-stop:always}
+/* The Mac keeps a MacBook's shape, 16:10, as tall as the window allows and never larger than a real one's screen */
+:root{--mac:min(100vw - 28px,1512px,max(600px,100vh - 24px)*1.6)}
 .wide{font-family:var(--wide);font-stretch:125%;text-transform:uppercase}
 
 /* ── One scene: the line, the records, and the Mac rising in front of them ── */
 .stage{overflow-x:clip;padding-top:clamp(36px,6.4vh,76px);text-align:center}
-.stage h1{font:800 min(7.5vw,13.2vh)/.93 var(--wide);font-stretch:125%;letter-spacing:-.012em;text-transform:uppercase;color:var(--off);max-width:10.6em;margin:0 auto;text-wrap:balance}
+.stage h1{font:800 min(7.5vw,13.2vh,var(--mac)*.092)/.93 var(--wide);font-stretch:125%;letter-spacing:-.012em;text-transform:uppercase;color:var(--off);max-width:10.6em;margin:0 auto;text-wrap:balance}
 /* 7-inch singles, each half out of its sleeve; the Mac stands in front of their lower edge */
-.rack{--w:min(19.5vw,33vh);display:flex;justify-content:center;gap:calc(var(--w)*.56);margin:clamp(22px,4vh,46px) 0 calc(var(--w)*-.3);padding-right:calc(var(--w)*.42)}
+.rack{--w:calc(var(--mac)*.19);display:flex;justify-content:center;gap:calc(var(--w)*.56);margin:clamp(22px,4vh,46px) 0 calc(var(--w)*-.3);padding-right:calc(var(--w)*.42)}
 .seven{position:relative;flex:none;width:var(--w);aspect-ratio:1;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
 .seven:nth-child(1){transform:rotate(-4deg) translateY(5%)}.seven:nth-child(2){transform:rotate(1.5deg)}.seven:nth-child(3){transform:rotate(5deg) translateY(4%)}
 .seven:hover,.seven:focus-visible{transform:translateY(-9%)}
@@ -37,8 +41,8 @@ html{scroll-behavior:smooth;scroll-padding-top:12px}
 .seven .disc i{position:absolute;inset:31.5%;border-radius:50%;background:radial-gradient(circle,#000 0 13%,transparent 14%),var(--c) center/260% no-repeat}
 
 /* ── The pretend Mac ── */
-.mac{position:relative;z-index:1;padding:14px 14px 0;text-align:left;font-family:var(--ui)}
-.screen{position:relative;height:clamp(620px,calc(100vh - 28px),1000px);border:9px solid #060608;border-radius:26px;overflow:hidden;--wall:url(img/deck.webp);background:var(--wall) 50% 0/cover #10100f;box-shadow:0 0 0 1px #3c3c3e,0 -26px 60px #000000b8}
+.mac{position:relative;z-index:1;width:var(--mac);margin:0 auto;text-align:left;font-family:var(--ui)}
+.screen{position:relative;height:max(600px,var(--mac)/1.6);border:9px solid #060608;border-radius:26px;overflow:hidden;--wall:url(img/deck.webp);background:#10100f;box-shadow:0 0 0 1px #3c3c3e,0 -26px 60px #000000b8}
 .menubar{position:absolute;inset:0 0 auto;height:calc(34px*var(--s));display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:14px;background:#13131440}
 .menubar>span{display:flex;gap:20px;align-items:center}
 .menubar>span:last-child{gap:13px}
@@ -180,11 +184,13 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .notchbox:not(.open) .panel{transform:scale(.33,.12);opacity:0;visibility:hidden;pointer-events:none}
 .notchbox.open .island{opacity:0;pointer-events:none;transition:opacity .08s}
 
-/* Once the decks are out, the wallpaper steps back */
-.screen::before{content:"";position:absolute;inset:0;background:#0b0b0a;opacity:0;transition:opacity .6s;pointer-events:none}.screen.on::before{opacity:.68}
-#try{scroll-margin-top:-22px}
+/* The wallpaper. Once the demo starts it goes out of focus, and so do the records: the decks are what to look at */
+.screen::before{content:"";position:absolute;inset:0;background:var(--wall) 50% 0/cover;transition:filter .9s,transform .9s;pointer-events:none}
+.screen.on::before{filter:blur(22px) brightness(.5);transform:scale(1.08)}
+.rack{transition:filter .9s}.stage:has(.screen.on) .rack{filter:blur(9px) brightness(.55)}.stage:has(.screen.on) .rack:is(:hover,:focus-within){filter:none}
 .player{transition:opacity .3s,visibility .3s}.screen:not(.on) .player{opacity:0;visibility:hidden}
-.start{position:absolute;left:50%;top:calc(34px*var(--s) + clamp(26px,5vh,54px));transform:translateX(-50%);display:flex;gap:12px;align-items:center;height:60px;padding:0 32px;border-radius:14px;background:var(--off);color:#131314;font:600 19px/1 "Archivo",var(--ui);white-space:nowrap;box-shadow:0 10px 34px #00000080}
+/* Across the mixer and onto both decks, just above the crossfader */
+.start{position:absolute;z-index:2;left:50%;top:calc(144px*var(--s));width:calc(264px*var(--s));justify-content:center;transform:translateX(-50%);display:flex;gap:12px;align-items:center;height:calc(54px*var(--s));border-radius:14px;background:var(--off);color:#131314;font:600 19px/1 "Archivo",var(--ui);white-space:nowrap;box-shadow:0 10px 34px #00000080}
 .start:hover{background:#fff}.start:disabled{opacity:.75;cursor:progress}
 .tip{position:absolute;left:50%;top:calc(286px*var(--s) + 26px);transform:translateX(-50%);padding:10px 20px;border-radius:22px;background:#161617f0;font-size:16px;line-height:1.4;text-align:center;opacity:0;transition:opacity .3s;pointer-events:none;width:max-content;max-width:clamp(250px,100% - 800px,560px)}
 .tip.show{opacity:1}
@@ -244,11 +250,12 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 .fine,footer{color:var(--soft);font-size:15px}
 footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between;padding-block:26px 40px;border-top:1px solid #ffffff1a}
 
+@media(max-height:700px){.sleeve svg{width:96px!important;height:96px!important}}
 @media(max-height:800px){.sleeve svg{width:130px;height:130px}.player .list{padding-bottom:6px}}
 @media(max-width:1000px){.tip{max-width:min(560px,90%)}.moves ul{grid-template-columns:1fr 1fr}.player{display:none}}
 /* A phone: no room for the console, so one record to scratch */
 @media(max-width:819px){
-  .mac{padding:8px 8px 0}
+  :root{--mac:calc(100vw - 16px)}
   .screen{height:auto;min-height:calc(100svh - 16px);border-width:6px;border-radius:30px}
   .menubar>span:first-child span{display:none}
   .phone{position:absolute;top:74px;left:50%;transform:translateX(-50%);width:min(74vw,42vh)}
@@ -257,7 +264,7 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
   .phone div{display:flex;gap:8px;margin-top:12px}
   .notchbox .panel{display:none}
   .tip{top:calc(74px + min(74vw,42vh) + 70px)}
-  .start{top:84px}
+  .start{top:84px;width:200px}
   .phone{transition:opacity .3s,visibility .3s}.screen:not(.on) .phone{opacity:0;visibility:hidden}
   .start{height:50px;font-size:17px}
   .tip{font-size:14.5px;padding:8px 16px}
@@ -268,3 +275,9 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
 @media(max-width:560px){.moves ul{grid-template-columns:1fr}.moves svg{max-width:240px}}
 /* A phone: the records smaller and closer, the Mac right under them */
 @media(max-width:819px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:27vw;gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}
+/* Where the decks leave the menu bar little room, it says less */
+@media(min-width:820px){.screen{container-type:inline-size}
+@container (max-width:1190px){#menuright>span{display:none}}
+@container (max-width:1130px){.menubar>span:first-child span{display:none}}
+@container (max-width:1010px){#menuright>svg:first-of-type{display:none}}
+@container (max-width:960px){.menubar>span{visibility:hidden}}}

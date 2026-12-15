@@ -76,7 +76,7 @@ const hand = i => { const { L, R } = SONGS[i]; if (L) { send('song', i, L, R); }
 
 // The music itself is the visitor's to start, in the player's own window (`play` false), where there is one to press
 const playerShown = () => $('player').getClientRects().length > 0;
-const toMac = () => $('try').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+const toMac = () => $('try').scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 async function start(i = 0, how = isPhone.matches ? 'play' : 'direct', play = how !== 'direct' || !playerShown()) {
   if (started) return;
   started = true;
@@ -329,7 +329,7 @@ if (query.has('pick')) {
   document.querySelector('.pick').onclick = e => { const b = e.target.closest('button'); if (b) setWall(b.dataset.wall); };
 }
 // About as much of the screen as on a real Mac, as long as it can be read
-const scale = () => innerWidth < 820 ? 1 : clamp((innerWidth - 46) * .62 / 778, 1, Math.max(1, Math.min(1.5, (Math.min(innerHeight, 1028) - 70) / 620)));
+const scale = () => innerWidth < 820 ? 1 : Math.max(1, $('screen').offsetWidth * .62 / 778);
 const fit = () => document.documentElement.style.setProperty('--s', scale().toFixed(3));
 addEventListener('resize', fit);
 fit();
@@ -458,8 +458,8 @@ const card = on => { $('card').hidden = !(on ?? $('card').hidden); };
 let pinned = true, dwell;
 const open = on => { if (!on) closeMenu(); box.classList.toggle('open', on); if (!on) card(false); };
 const setPinned = on => { pinned = on; $('pin').classList.toggle('on', on); };
-// Folded into the notch until the demo starts, as the app sits before anything plays
-setPinned(false); open(false);
+// Out from the start, with the button to press lying across it
+setPinned(true); open(true);
 box.addEventListener('pointerenter', () => { clearTimeout(dwell); dwell = setTimeout(() => open(true), 200); }, true);
 $('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (!pinned) dwell = setTimeout(() => { if (!decks.some(d => d.touching) && !dragging && !menu) open(false); }, 450); });
 
@@ -633,8 +633,8 @@ const wheelTimer = [0, 0];
 box.addEventListener('wheel', e => {
   const el = e.target.closest('.platter,[data-knob],[data-fader],[data-cross],[data-key="loop"]');
   if (!el || e.ctrlKey) return;
+  if (!captured) return;   // Nothing to turn yet: the page scrolls
   e.preventDefault();
-  if (!captured) return direct ? null : tip('Press play first', 2500);
   const unit = e.deltaMode ? 16 : 1, dx = -e.deltaX * unit, dy = -e.deltaY * unit, points = dx - dy;   // Where the fingers went
   if (el.matches('.platter')) {
     const d = deckOf(el);
@@ -679,6 +679,24 @@ $('rack').addEventListener('click', e => {
   const i = +b.dataset.play;
   if (started) { playSong(i); toMac(); } else { set(i); drawPlayer(); start(i, undefined, true); }
 });
+
+// Scrolling towards the Mac catches on it, and stays caught while the swipe dies down. Then it lets go, and does not
+// catch again until the visitor has been well away from it or back at the top
+let catchable = true, lastY = scrollY, calm;
+const offMac = () => { const r = $('try').getBoundingClientRect(); return (r.top + r.bottom - innerHeight) / 2; };   // Below the middle: more than 0
+function settled() {
+  const off = Math.abs(offMac());
+  if (off < 4) { catchable = false; document.documentElement.classList.remove('snap'); }
+  else if (off > innerHeight * .42 || scrollY < 2) { catchable = true; document.documentElement.classList.remove('snap'); }
+}
+const stir = () => { clearTimeout(calm); calm = setTimeout(settled, 180); };
+addEventListener('scroll', () => {
+  const towards = (scrollY - lastY) * offMac() > 0;
+  lastY = scrollY;
+  if (catchable && towards) document.documentElement.classList.add('snap');
+  stir();
+}, { passive: true });
+addEventListener('wheel', stir, { passive: true });
 
 // ── Keys (DeckModel.handleKey), by their place on the keyboard ──
 const LEVELS = [0, .25, .5, .75, 1, 1.25, 1.5];
@@ -757,7 +775,7 @@ function set(i) {
 }
 set(0);
 drawPlayer();
-say('Press play to start the music');
+say('');
 load(0).then(() => load(1)).catch(() => {});
 requestAnimationFrame(draw);
 
