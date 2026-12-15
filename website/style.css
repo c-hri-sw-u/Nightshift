@@ -254,7 +254,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .moves ul{list-style:none;padding:0;margin-top:clamp(28px,3.4vw,48px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
 .band h2{font:800 clamp(28px,3.6vw,54px)/.98 var(--wide);font-stretch:125%;text-transform:uppercase;color:var(--off);max-width:15em;text-wrap:balance}
 #moves li{background:#191917;border-radius:14px;padding:14px 14px 22px}#moves h3,#moves p{padding:0 10px}
-.band.moves>h2{font-size:clamp(34px,5.4vw,82px);line-height:.95}
+.band.moves>h2{font-size:clamp(30px,4.3vw,64px);line-height:.95}
 #moves svg{display:block;width:100%;height:auto}
 #moves h3{margin:26px 0 12px;font:800 clamp(26px,2.45vw,35px)/1 var(--wide);font-stretch:125%;text-transform:uppercase;color:var(--off)}
 .moves p{color:var(--soft);font-size:16px}
@@ -281,10 +281,10 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 .wall strong{font:700 30px/40px var(--wide);letter-spacing:-.02em}
 .keys{display:flex;flex-wrap:wrap;gap:5px}.keys kbd{display:grid;place-items:center;min-width:24px;height:24px;padding:0 5px;font-size:12px}
 .star{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px;border-top:1px solid #ffffff1a}
-.band.star{padding-block:30px}.star p{color:var(--soft);font-size:17px}.star p b{font-weight:600;color:var(--ink)}
-.star .btn{gap:9px;min-height:44px;padding:0 18px;font-size:15px}.star .btn:hover{background:#ffffff14}.star .btn b{padding-left:10px;border-left:1px solid #ffffff30;font-weight:600}
+.band.star{padding-block:clamp(34px,3.4vw,50px)}.star p{color:var(--soft);font-size:clamp(19px,1.65vw,24px)}.star p b{font-weight:600;color:var(--ink)}
+.star .btn{gap:10px;min-height:54px;padding:0 24px;font-size:17px}.star .btn:hover{background:#ffffff14}.star .btn b{padding-left:10px;border-left:1px solid #ffffff30;font-weight:600}
 /* Getting it is what the page is for */
-.band.install h2{font-size:clamp(27px,5.4vw,82px);line-height:.95;max-width:none}
+.band.install h2{font-size:clamp(27px,4.3vw,64px);line-height:.95;max-width:none}
 .install p{font-size:clamp(17px,1.4vw,20px)}.install p.fine{font-size:15px}
 .install .get{margin-top:32px}.install .btn{min-height:64px;padding:0 34px;border-radius:15px;font-size:20px}.install .brew{min-height:64px;border-radius:15px;padding-right:13px}
 .fine,footer{color:var(--soft);font-size:15px}.fine{text-wrap:balance}
