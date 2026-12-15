@@ -15,13 +15,13 @@ const isPhone = matchMedia('(max-width:819px)');
 
 // The demo's songs (tools/make-songs.mjs), with covers drawn here (100 x 100). Each starts on its first beat and
 // is a whole number of bars; `from` is the bar the demo starts it at, in full
-// swing, with a minute and a half to go; `cues` are the bars of the two cues a deck gets with it.
+// swing, with under 80 seconds to go: the player, a minute ahead, is soon on the next one; `cues` are the bars of the two cues a deck gets with it.
 const SONGS = [
-  { file: 'vending', title: 'Vending Machine Glow', artist: 'Aisle Nine', bpm: 122, bars: 64, from: 16, cues: [8, 40],
+  { file: 'vending', title: 'Vending Machine Glow', artist: 'Aisle Nine', bpm: 122, bars: 64, from: 24, cues: [8, 40],
     cover: '<rect width="100" height="100" fill="#1f6f78"/><rect x="24" y="10" width="52" height="80" rx="5" fill="#f3e3c3"/><rect x="30" y="17" width="40" height="46" rx="2" fill="#123f4a"/><g fill="#ff8a5c"><circle cx="38" cy="27" r="4.5"/><circle cx="50" cy="41" r="4.5"/><circle cx="62" cy="55" r="4.5"/></g><g fill="#ffd27a"><circle cx="50" cy="27" r="4.5"/><circle cx="62" cy="41" r="4.5"/><circle cx="38" cy="55" r="4.5"/></g><g fill="#8fd6c8"><circle cx="62" cy="27" r="4.5"/><circle cx="38" cy="41" r="4.5"/><circle cx="50" cy="55" r="4.5"/></g><rect x="34" y="72" width="32" height="10" rx="2" fill="#123f4a"/>' },
-  { file: 'bus', title: 'Last Bus, Window Seat', artist: 'Mara Okafor', bpm: 126, bars: 68, from: 20, cues: [0, 20],
+  { file: 'bus', title: 'Last Bus, Window Seat', artist: 'Mara Okafor', bpm: 126, bars: 68, from: 28, cues: [0, 20],
     cover: '<rect width="100" height="100" fill="#d94f4f"/><path d="M0 62L100 34V100H0Z" fill="#7c2748"/><circle cx="68" cy="30" r="15" fill="#ffd9a0"/><path d="M0 78L100 52v7L0 85ZM0 92L100 68v4L0 96Z" fill="#ffb27a"/>' },
-  { file: 'laundry', title: 'Rooftop Laundry', artist: 'Slow Elevator', bpm: 118, bars: 62, from: 16, cues: [0, 16],
+  { file: 'laundry', title: 'Rooftop Laundry', artist: 'Slow Elevator', bpm: 118, bars: 62, from: 24, cues: [0, 16],
     cover: '<rect width="100" height="100" fill="#efc65b"/><path d="M0 24Q50 38 100 20" stroke="#3b2f5c" stroke-width="2" fill="none"/><path d="M12 28l24 3-2 38-22-2Z" fill="#f7f0e0"/><path d="M42 32l22-2 3 30-24 3Z" fill="#5a64c8"/><path d="M71 28l19-4 2 44-18 2Z" fill="#e8663f"/><path d="M0 88h100v12H0Z" fill="#3b2f5c"/>' },
 ];
 SONGS.forEach((s, i) => Object.assign(s, { id: i, beat: 60 / s.bpm * SR, factor: 1, len: Math.round(s.bars * 4 * 60 / s.bpm * SR) }));
@@ -180,7 +180,10 @@ function refresh() {
   const lead = decks[leader], idle = other(leader), from = (lead.at || lead.ended || songAt(lead.pos)).start;
   if (!idle.running && !idle.touching && !idle.spinning) {
     if (idle.parked !== null && idle.parked <= from || idle.has && idle.parked === null && idle.at && idle.at.start < from) { idle.has = false; idle.parked = null; idle.at = null; }
-    if (!idle.has) park(idle, songAt(from).end);
+    // The next song is there once the player has got to it. Until then the deck is empty
+    const next = songAt(from).end;
+    if (!idle.has && live > next + SR * .05) park(idle, next);
+    else if (!idle.has) idle.at = null;
   }
   for (const d of decks) {
     const stop = d.has && d.at ? d.at.end : Infinity, ready = autoHandoff && isReady(d);
@@ -189,6 +192,7 @@ function refresh() {
   }
   pushEcho();
 }
+const isEmpty = d => !d.at && !d.running, sayEmpty = d => say(`Deck ${'AB'[d.k]} gets the next song as soon as the player starts it`);
 const isReady = d => !d.running && d.parked !== null && Math.abs(d.pos - d.parked) < SR / 2;
 function park(d, at) {
   if (d.loopOn) loopOff(d);
@@ -230,10 +234,11 @@ function glide(to) {
 // Nobody has to wait for the web's pretend player: if a deck gets too close to it, it skips ahead
 const keepAhead = d => { if (d.running && !d.following && live - d.pos < DELAY) { live = d.pos + DELAY; act('player', live); } };
 const toggleMotor = d => {
-  if (wait) return d.k ? say('Deck B gets the next song as soon as the player starts it') : endWait();
+  if (wait && !d.k) return endWait();
+  if (isEmpty(d)) return sayEmpty(d);
   d.running = !d.running; if (d.running) d.parked = null; act('motor', d.k, d.running); keepAhead(d); refresh();
 };
-const backspin = d => act('spin', d.k);
+const backspin = d => isEmpty(d) ? sayEmpty(d) : act('spin', d.k);
 const toggleSlip = d => { d.slip = !d.slip; send('deck', d.k, { slip: d.slip }); };
 const setReverse = (d, on) => { d.rev = on; send('deck', d.k, { reverse: on }); };
 const setCut = (d, on) => send('deck', d.k, { cut: on });
@@ -241,10 +246,13 @@ function goLive() { const d = decks[0]; wait = null; if (d.loopOn) loopOff(d); d
 function nextSong() {
   const idle = other(leader);
   if (idle.running) return say('Both decks are playing: stop one, and it can take the next song');
-  park(idle, (decks[leader].at || songAt(decks[leader].pos)).end);
+  const next = (decks[leader].at || songAt(decks[leader].pos)).end;
+  if (live <= next) return sayEmpty(idle);
+  park(idle, next);
   refresh();
 }
 function cue(d, i, clear) {
+  if (isEmpty(d)) return sayEmpty(d);
   if (clear) { d.cues[i] = -1; return act('setcue', d.k, i, -1); }
   act('cue', d.k, i);
   if (d.cues[i] < 0) d.cues[i] = d.pos;
@@ -276,6 +284,8 @@ function syncPitch(d) {
 function sync(d) {
   if (d.lock) { d.lock = false; return; }
   const o = other(d.k), p = syncPitch(d);
+  if (isEmpty(d)) return sayEmpty(d);
+  if (isEmpty(o)) return sayEmpty(o);
   if (p === null) return say('Too far apart to sync: that would take more than ±8%');
   o.lock = false;
   setPitch(d, p, true);
@@ -293,11 +303,12 @@ const cycleTempo = d => { if (d.at) { const s = d.at.song; s.factor = FACTORS[(F
 
 // Scratching. 1000 points of hand is 3 seconds of record, as in the app; a finger on glass turns it exactly
 function touch(d, on) {
+  if (on && isEmpty(d)) return;
   if (d.touching === on) return;
   d.touching = on;
   act('touch', d.k, on);
 }
-const scratch = (d, points) => { moved += Math.abs(points); send('move', d.k, (backward ? -points : points) * 3 / 1000 * SR); };
+const scratch = (d, points) => { if (!d.touching) return; moved += Math.abs(points); send('move', d.k, (backward ? -points : points) * 3 / 1000 * SR); };
 
 // ── The screen ──
 $('menuright').innerHTML = `<button id="tray" aria-haspopup="menu" aria-label="Nightshift" title="Nightshift">${mark(20)}</button><svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span aria-hidden="true">${new Date().toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>`;
@@ -323,8 +334,8 @@ const deckOf = el => el.dataset.deck === 'lead' ? decks[leader] : decks[+el.data
 
 $('apps').innerHTML = APPS.map((a, i) => `<button data-app="${i}">${logo(a)}${a.name}</button>`).join('') + '<span>or any other app</span>';
 
-// The player's window: what you hear, in the window it would be in
-const nowPlaying = () => direct || wait ? songAt(live) : decks[leader].at || songAt(decks[leader].pos);
+// The player's window: what it plays, a minute ahead of what you hear
+const nowPlaying = () => songAt(live);
 function drawPlayer() {
   const { song: now } = nowPlaying(), next = order[(order.indexOf(now) + 1) % order.length], a = APPS[app];
   const pp = `<button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button>`;
@@ -544,7 +555,7 @@ function draw(now) {
   if (box.classList.contains('open') && !isPhone.matches) drawWave(document.querySelector('.wave'), decks.map(d => d.at && { at: d.pos / SR, speed: Math.max(.5, 1 + d.pitch / 100 + d.bend), beat: period(d) / SR, origin: d.at.start / SR, loop: d.loopOn && [d.loopStart / SR, d.loopLen / SR], peak: peakOf(d.at) }));
   const p = nowPlaying();
   if (p.song !== drawPlayer.now) drawPlayer();
-  document.querySelector('.bar i').style.width = clamp(((direct || wait ? live : lead.pos) - p.start) / (p.end - p.start), 0, 1) * 100 + '%';
+  document.querySelector('.bar i').style.width = clamp((live - p.start) / (p.end - p.start), 0, 1) * 100 + '%';
 }
 
 // ── Pointer ──
@@ -576,6 +587,7 @@ function grab(e) {
       if (e.pointerType === 'mouse') { const [x, y] = by(ev); return scratch(d, x - y); }
       const b = angle(ev); let t = b - a; a = b;
       if (t > Math.PI) t -= 2 * Math.PI; else if (t < -Math.PI) t += 2 * Math.PI;
+      if (!d.touching) return;
       moved += Math.abs(t) * 80;
       send('move', d.k, (backward ? -t : t) / (2 * Math.PI) * TURN);
     } };
@@ -727,9 +739,9 @@ addEventListener('blur', () => {   // Nothing stays held when the window loses t
 function set(i) {
   const [A, B] = decks;
   order = SONGS.map((_, j) => SONGS[(i + j) % SONGS.length]);
-  A.pos = order[0].from * 4 * order[0].beat; live = A.pos + DELAY; A.at = songAt(A.pos);
-  B.parked = order[0].len; B.at = songAt(B.parked + 100); B.pos = B.parked - .02 * SR;
-  A.cues = [0, 1, -1, -1]; B.cues = [0, 1, -1, -1];
+  A.pos = order[0].from * 4 * order[0].beat; live = A.pos; A.at = songAt(A.pos);
+  B.parked = null; B.at = null; B.pos = order[0].len - .02 * SR;
+  A.cues = [0, 1, -1, -1]; B.cues = [-1, -1, -1, -1];
 }
 set(0);
 drawPlayer();

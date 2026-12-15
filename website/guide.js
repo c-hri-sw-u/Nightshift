@@ -18,6 +18,10 @@ const DESK_TOUR = [
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
   { at: () => cross, say: () => '<b>Hold <kbd>→</kbd></b> to cut the sound, and let go to bring it back. Try it while you scratch.',
     begin: () => { tour.held = false; tour.from = mix.cross; }, done: () => { if (mix.hold !== null) tour.held = true; return tour.held && mix.hold === null || Math.abs(mix.cross - tour.from) > .3; } },
+  // The player is never far from its next song here; if it is, it gets there sooner
+  { at: () => ui[tour.next.k].left, say: () => `Deck ${letter(tour.next)} is empty. <b>It gets the next song when ${APPS[app].name} moves on to it</b>, any second now.`,
+    begin: () => { const soon = songAt(decks[leader].pos).end - 5 * SR; if (live < soon) { live = soon; act('player', live); } },
+    when: () => { tour.next = other(leader); return isEmpty(tour.next) && !decks[leader].following; }, done: () => !isEmpty(tour.next), quick: true },
   { at: () => part(tour.next, 'play'), sides: ['right', 'below', 'left'], say: () => `The next song is waiting on deck ${letter(tour.next)}. <b>Press its PLAY</b> to bring it in on top.`,
     begin: () => { if (Math.abs(mix.cross - .5) > .05) glide(.5); }, when: () => { tour.next = other(leader); return !decks.every(d => d.running); }, done: () => tour.next.running },
   { at: () => part(tour.next, 'sync'), sides: ['right', 'below', 'left'], say: () => 'Two songs, two tempos. <b>Press SYNC</b> and the beats fall into line.',
