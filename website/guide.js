@@ -60,20 +60,24 @@ function nextStep() {
   if (step.last) tour.doneAt = performance.now() + 12000;
   if (step.last) cheer();
 }
-// A small burst from the card's top edge, of records and dots in the decks' colours
+// Paper streamers from the card's two top corners: curled ribbons and short strips, up, then fluttering down
 function cheer() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
-  for (let i = 0; i < 22; i++) {
-    const bit = document.createElement('i'), side = (i + .5) / 11 - 1, size = i % 3 ? 7 : 15;   // side: -1 at the left to 1
-    bit.className = i % 3 ? 'bit' : 'bit disc';
-    bit.style.cssText = `left:${50 + side * 34}%;width:${size}px;height:${size}px;--c:${['#ff6b3d', '#9ebdff', '#f5cc6b', '#f0efeb'][i % 4]}`;
+  const any = (a, b) => a + Math.random() * (b - a), N = 44;
+  for (let i = 0; i < N; i++) {
+    const bit = document.createElement('i'), side = i % 2 ? 1 : -1, curl = i % 4 < 2, color = ['#ff6b3d', '#9ebdff', '#f5cc6b', '#f0efeb', '#8ee6a0'][i % 5];
+    bit.className = 'bit';
+    bit.style.cssText = `left:${side < 0 ? 6 : 94}%;color:${color}`;
+    bit.innerHTML = curl ? '<svg width="15" height="58" viewBox="-1 0 14 46"><path d="M6 2C13 7 13 10 6 13S-1 20 6 24 13 31 6 35 2 41 6 44" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>' : '<svg width="8" height="20"><rect width="8" height="20" rx="1" fill="currentColor"/></svg>';
     coach.append(bit);
-    const x = side * 120 + (Math.random() - .5) * 50, up = 60 + Math.random() * 70, turn = side * 300;
+    const x = side * any(-150, 130), up = any(90, 230), turn = any(-260, 260), flip = any(360, 900);
+    const at = (dx, dy, t) => `translate(-50%,-50%) translate(${x * dx}px,${dy}px) rotate(${turn * t}deg) rotateY(${flip * t}deg)`;
     bit.animate([
-      { transform: 'translate(0,10px) scale(.3)', opacity: 1, easing: 'cubic-bezier(.1,.7,.4,1)' },
-      { transform: `translate(${x * .75}px,${-up}px) rotate(${turn * .6}deg)`, opacity: 1, offset: .4, easing: 'cubic-bezier(.5,0,.9,.6)' },
-      { transform: `translate(${x}px,${40 - up * .2}px) rotate(${turn}deg)`, opacity: 0 },
-    ], { duration: 1300 + Math.random() * 500, delay: 200 + Math.random() * 120, fill: 'both' }).onfinish = () => bit.remove();
+      { transform: at(0, 12, 0) + ' scale(.3)', opacity: 1, easing: 'cubic-bezier(.1,.75,.35,1)' },
+      { transform: at(.8, -up, .35) + ' scale(1)', opacity: 1, offset: .32, easing: 'cubic-bezier(.4,0,.8,.7)' },
+      { transform: at(.95, 60 - up * .3, .8) + ' scale(1)', opacity: 1, offset: .8 },
+      { transform: at(1, 130 - up * .2, 1) + ' scale(1)', opacity: 0 },
+    ], { duration: any(1900, 2700), delay: 200 + any(0, 160), fill: 'both' }).onfinish = () => bit.remove();
   }
 }
 // Down to the download, slowly enough to see what is on the way. The visitor's own scrolling takes over at once
