@@ -267,10 +267,10 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 .brew button{flex:none;min-width:82px;height:38px;margin-left:14px;border-radius:8px;background:#333336;color:var(--off);font-size:15px;font-weight:600}.brew button:hover{background:#444448}
 /* Everything else the decks do: a quiet line that opens onto small tiles */
 .more{margin-top:22px}
-.more summary{display:flex;align-items:center;gap:6px 14px;padding:12px 10px;color:var(--soft);font-size:16px;cursor:pointer;list-style:none}
-.more summary::-webkit-details-marker{display:none}.more summary b{font-weight:500;color:var(--ink)}.more summary:hover,.more summary:hover b{color:var(--off)}
-.more i{position:relative;flex:none;width:14px;height:14px;margin-left:auto}
-.more i::before,.more i::after{content:"";position:absolute;left:0;top:6.25px;width:14px;height:1.5px;background:currentColor;transition:transform .25s}
+.more summary{display:flex;align-items:center;gap:6px 18px;padding:14px 10px;color:var(--soft);font-size:16px;cursor:pointer;list-style:none}
+.more summary::-webkit-details-marker{display:none}.more summary b{font-size:clamp(23px,2.1vw,30px);font-weight:600;line-height:1.15;letter-spacing:-.015em;color:var(--ink)}.more summary:hover,.more summary:hover b{color:var(--off)}
+.more i{position:relative;flex:none;width:20px;height:20px;margin-left:auto}
+.more i::before,.more i::after{content:"";position:absolute;left:0;top:9px;width:20px;height:2px;background:currentColor;transition:transform .25s}
 .more i::after{transform:rotate(90deg)}.more[open] i::after{transform:none}
 .moves .wall{margin-top:10px;gap:10px}
 .wall li{display:flex;flex-direction:column;padding:18px;border-radius:12px;background:#111110}
@@ -309,7 +309,7 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
   .install{flex-direction:column;align-items:flex-start}
 }
 @media(min-width:820px){.phone{display:none}}
-@media(max-width:560px){.more summary{flex-wrap:wrap;position:relative;padding-right:34px}.more summary span{flex-basis:100%}.more summary i{position:absolute;right:10px;top:18px}.wall li{padding:15px}.wall svg{height:auto;max-height:40px}.brew{padding-left:14px}.brew code{font-size:13px}}
+@media(max-width:560px){.more summary{flex-wrap:wrap;position:relative;padding-right:34px}.more summary span{flex-basis:100%}.more summary i{position:absolute;right:10px;top:19px}.wall li{padding:15px}.wall svg{height:auto;max-height:40px}.brew{padding-left:14px}.brew code{font-size:13px}}
 @media(max-width:560px){#moves{grid-template-columns:1fr!important}}
 /* A phone: the records smaller and closer, the Mac right under them */
 @media(max-width:819px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:27vw;gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}
