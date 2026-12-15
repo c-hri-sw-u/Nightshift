@@ -328,12 +328,6 @@ if (query.has('pick')) {
   document.body.insertAdjacentHTML('beforeend', `<div class="pick">${WALLS.map(w => `<button data-wall="${w}" style="background-image:${wallFile(w)}"><span>${w}</span></button>`).join('')}</div>`);
   document.querySelector('.pick').onclick = e => { const b = e.target.closest('button'); if (b) setWall(b.dataset.wall); };
 }
-// About as much of the screen as on a real Mac, as long as it can be read
-// --s for the decks, --u for the words, menus and windows around them, which need less
-const scale = () => innerWidth < 820 ? 1 : clamp($('screen').offsetWidth * .68 / 778, 1, 1.5);
-const fit = () => { const s = scale(), root = document.documentElement.style; root.setProperty('--s', s.toFixed(3)); root.setProperty('--u', (1 + (s - 1) * .6).toFixed(3)); };
-addEventListener('resize', fit);
-fit();
 
 const blank = { cover: '', arc: 0, angle: 0 };
 const box = $('notchbox');
@@ -581,7 +575,7 @@ function grab(e) {
   if (!captured) { wake(); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
   const again = lastDown.el === el && performance.now() - lastDown.t < 350 || e.altKey;
   lastDown.el = el; lastDown.t = performance.now();
-  const s = scale(), by = ev => { const d = [(ev.clientX - at[0]) / s, (ev.clientY - at[1]) / s]; at = [ev.clientX, ev.clientY]; return d; };
+  const by = ev => { const d = [ev.clientX - at[0], ev.clientY - at[1]]; at = [ev.clientX, ev.clientY]; return d; };
   let at = [e.clientX, e.clientY];
   if (el.matches('.platter')) {
     const d = deckOf(el);

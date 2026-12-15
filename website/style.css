@@ -22,9 +22,9 @@ a{color:inherit}
 /* Scrolling towards the Mac comes to rest on it, once; page.js lets go again, so leaving it takes no effort */
 html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
 .mac{scroll-snap-align:center;scroll-snap-stop:always}
-/* The Mac: a 16-inch MacBook's screen at most, 16:10 where there is room; in a low window it goes wide and flat, as if
-   the rest of the screen were below. --tall is how tall it may be */
-:root{--tall:max(600px,100vh - 24px);--mac:min(100vw - 28px,1728px,var(--tall)*1.9);--u:1}
+/* The Mac: small enough that the decks, at their own size, fill most of its width. 16:10 where there is room; in a low
+   window it goes wide and flat, as if the rest of the screen were below. --tall is how tall it may be */
+:root{--tall:max(600px,100vh - 24px);--mac:min(100vw - 28px,clamp(1060px,700px + 26vw,1240px));--u:1}
 .wide{font-family:var(--wide);font-stretch:125%;text-transform:uppercase}
 
 /* ── One scene: the line, the records, and the Mac rising in front of them ── */
