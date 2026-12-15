@@ -680,7 +680,8 @@ $('rack').addEventListener('click', e => {
   const b = e.target.closest('[data-play]');
   if (!b) return;
   const i = +b.dataset.play;
-  if (started) { playSong(i); toMac(); } else { set(i); drawPlayer(); start(i, undefined, true); }
+  // Before the decks have the music, a record is only put on: pressing play is the tour's first step
+  if (started) { playSong(i, playing || !direct); toMac(); } else { set(i); drawPlayer(); start(i); }
 });
 
 // Scrolling towards the Mac catches on it, and stays caught while the swipe dies down. Then it lets go, and does not
