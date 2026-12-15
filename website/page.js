@@ -11,7 +11,8 @@ const APPS = [
   { name: 'YouTube', menu: 'Safari', color: '#ff0000', icon: 'M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z' },
 ];
 const logo = a => `<svg class="logo" viewBox="0 0 24 24" fill="${a.color}" aria-hidden="true"><path d="${a.icon}"/></svg>`;
-const isPhone = matchMedia('(max-width:819px)');
+// A phone, or a window as narrow: the same decks, on their side where it is narrower than they are, and only the records turn
+const isPhone = matchMedia('(max-width:819px),(pointer:coarse) and (max-height:500px)'), onSide = matchMedia('(max-width:600px)');
 
 // The demo's songs (tools/make-songs.mjs), with their sleeves (tools/covers.html). Each starts on its first beat and
 // is a whole number of bars; `from` is the bar the demo starts it at, in full
@@ -118,7 +119,9 @@ function begin(i, how = 'play') {
   order = SONGS.map((_, j) => SONGS[(i + j) % SONGS.length]);
   const a = Math.round(order[0].from * 4 * order[0].beat), [A, B] = decks;
   for (const d of decks) Object.assign(d, { vel: 0, running: false, following: false, spinning: false, parked: null, loopOn: false, lock: false, at: null, has: d === A && how !== 'direct' });
-  leader = 0; A.pos = a; live = how === 'play' ? a + DELAY : a; A.running = how === 'play';
+  leader = 0; A.pos = a; live = how === 'play' ? a + DELAY : a;
+  if (isPhone.matches) live = Math.max(live, order[0].len + SR * .1);   // Both records there to scratch from the start
+  A.running = how === 'play';
   setPitch(A, 0); setPitch(B, 0); A.shown = B.shown = 0; setCross(.5);
   act('load', { songs: order.map(s => ({ id: s.id, len: s.len })), pos: [a, order[0].len], live, run: A.running, direct, wait: wait && { beat: order[0].beat, listen: LISTEN, warm: WARMUP, minute: DELAY } });
   if (how !== 'direct') { A.at = songAt(a); presetCues(A); }   // Nothing is captured yet: both decks are empty
@@ -333,8 +336,18 @@ if (query.has('pick')) {
 const blank = { cover: '', arc: 0, angle: 0 };
 const box = $('notchbox');
 box.innerHTML = island() + consolePanel([blank, blank]);
-$('screen').insertAdjacentHTML('beforeend', `<div class="phone">${platter('lead', blank).replace(/Deck undefined/, 'The playing deck')}<div>${key('spin', 'lead', 'SPIN', 'var(--orange)', 'Backspin')}${key('rev', 'lead', 'REV', 'var(--orange)', 'Hold to play backward')}${key('loop', 'lead', 'LOOP', 'var(--orange)', 'Loop four beats')}${key('pause', 'lead', 'PLAY', 'var(--orange)', 'Play or pause the music')}</div></div>`);
-const deckOf = el => el.dataset.deck === 'lead' ? decks[leader] : decks[+el.dataset.deck];
+const deckOf = el => decks[+el.dataset.deck];
+const PLAYS = '<svg width="18" height="20" viewBox="0 0 14 16" aria-hidden="true"><path d="M2 1v14l11-7Z" fill="currentColor"/></svg>', PAUSED = '<svg width="18" height="20" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><rect x="1" width="4.2" height="16" rx="1.2"/><rect x="8.8" width="4.2" height="16" rx="1.2"/></svg>';
+// On a phone the decks are as large as the screen takes, and everything on them but the records is only there to be seen
+function fitPhone() {
+  const on = isPhone.matches, s = $('screen'), W = s.clientWidth, H = document.documentElement.clientHeight - 16;
+  for (const el of $$('button,[role=slider]', box)) el.inert = on;
+  if (!on) return s.style.setProperty('--s', '');
+  s.style.setProperty('--s', onSide.matches ? Math.min((W - 66) / 286, (s.clientHeight - 10) / 778) : Math.min((W - 8) / 778, Math.max(.6, (H - 76) / 286)));
+}
+new ResizeObserver(fitPhone).observe($('screen'));
+for (const q of [isPhone, onSide]) q.addEventListener('change', fitPhone);
+fitPhone();
 
 // The player's window: what it plays, a minute ahead of what you hear
 const nowPlaying = () => songAt(live);
@@ -363,7 +376,7 @@ function drawPlayer() {
   $('source').firstElementChild.innerHTML = captured ? logo(a) : '';
   $('source').querySelector('span').textContent = captured ? a.name : 'Choose source';
   $('stop').hidden = $('delay').hidden = !captured;
-  $$('[data-key="pause"]').forEach(b => { b.textContent = playing ? 'PAUSE' : 'PLAY'; });
+  $('pause').innerHTML = playing ? PAUSED : PLAYS; $('pause').setAttribute('aria-label', playing ? 'Pause' : 'Play');
 }
 const playSong = (i, play = true) => load(i).then(() => { hand(i); begin(i, direct ? 'direct' : 'play'); setPlaying(play); }).catch(() => say('That song didn’t load'));
 // Another app: its window comes to the front, and the decks have what it plays
@@ -468,7 +481,7 @@ $('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (
 
 // ── Drawing, once a frame ──
 const ui = [0, 1].map(k => { const u = document.querySelector(`[data-unit="${k}"]`); return { u, plat: u.querySelector('.platter'), left: u.querySelector('[data-left]'), bpm: u.querySelector('[data-bpm]'), strip: u.querySelector('[data-strip]'), pads: $$('.pad', u), keys: Object.fromEntries($$('[data-key]', u).map(b => [b.dataset.key, b])), vol: document.querySelector(`[data-fader="${k}"]`) }; });
-const phone = document.querySelector('.phone .platter'), knobs = $$('[data-knob]'), meters = $$('[data-meter]').map(m => [...m.children]), ears = $$('i', $('islandmeter')), cross = document.querySelector('[data-cross]');
+const knobs = $$('[data-knob]'), meters = $$('[data-meter]').map(m => [...m.children]), ears = $$('i', $('islandmeter')), cross = document.querySelector('[data-cross]');
 const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const minute = () => { const s = Math.ceil(wait.left * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // The wait, as the app counts it
 function drawPlatter(svg, d, song) {
@@ -542,8 +555,6 @@ function draw(now) {
     $$('[data-kill]', ui[0].u.parentNode).forEach(b => { if ('AB'[d.k] === b.dataset.kill[0]) b.classList.toggle('on', d.kill[b.dataset.kill[1]]); });
   }
   const lead = decks[leader];
-  drawPlatter(phone, lead, lead.at?.song);
-  $$('.phone [data-key]').forEach(b => b.classList.toggle('on', { spin: lead.spinning, rev: lead.rev, loop: lead.loopOn }[b.dataset.key] || false));
   for (const el of knobs) setKnob(el, el.knob.get(), el.knob.bend());
   text(document.querySelector('[data-label="time"]'), mix.beats || '½ BEAT');
   const x = mix.hold ?? mix.cross;
@@ -559,7 +570,7 @@ function draw(now) {
   text($('delay'), wait ? 'BUILDING ' + minute() : `DELAY ${delay.toFixed(0)}s`);
   $('status').classList.toggle('wait', !!wait && playing);
   if (wait && playing) text($('status'), wait.heard ? `Warm-up beat · ${SONGS[order[0].id].bpm} BPM\nDeck A comes in on the beat in ${minute()}` : 'Listening for the beat\nThe warm-up beat starts once it’s found');
-  if (box.classList.contains('open') && !isPhone.matches) drawWave(document.querySelector('.wave'), decks.map(d => d.at && { at: d.pos / SR, speed: Math.max(.5, 1 + d.pitch / 100 + d.bend), beat: period(d) / SR, origin: d.at.start / SR, loop: d.loopOn && [d.loopStart / SR, d.loopLen / SR], peak: peakOf(d.at) }));
+  if (box.classList.contains('open')) drawWave(document.querySelector('.wave'), decks.map(d => d.at && { at: d.pos / SR, speed: Math.max(.5, 1 + d.pitch / 100 + d.bend), beat: period(d) / SR, origin: d.at.start / SR, loop: d.loopOn && [d.loopStart / SR, d.loopLen / SR], peak: peakOf(d.at) }));
   const p = nowPlaying();
   if (p.song !== drawPlayer.now) drawPlayer();
   document.querySelector('.bar i').style.width = clamp((live - p.start) / (p.end - p.start), 0, 1) * 100 + '%';
@@ -569,7 +580,7 @@ function draw(now) {
 const hold = { rev: setReverse, slower: (d, on) => setBend(d, on ? -1 : 0), faster: (d, on) => setBend(d, on ? 1 : 0) };
 const press = {
   play: toggleMotor, live: goLive, next: nextSong, spin: backspin, sync, slip: toggleSlip, loop: toggleLoop,
-  half: d => changeLoop(d, -1), double: d => changeLoop(d, 1), pause: () => setPlaying(!playing),
+  half: d => changeLoop(d, -1), double: d => changeLoop(d, 1),
 };
 let dragging = null;   // { move(event), up() }
 const killOf = b => [decks['AB'.indexOf(b.dataset.kill[0])], +b.dataset.kill[1]];
@@ -577,7 +588,7 @@ const setKill = (b, on) => { const [d, i] = killOf(b); d.kill[i] = on; pushTone(
 const lastDown = { el: null, t: 0 };
 function grab(e) {
   const el = e.target.closest('.platter,[data-knob],[data-fader],[data-cross],[data-key],[data-cue],[data-kill],[data-bpm]');
-  if (!el || e.button) return;
+  if (!el || e.button || isPhone.matches && (!captured || !el.matches('.platter'))) return;
   e.preventDefault();   // Keeps the focus, and so Space and the arrows, off the buttons
   document.activeElement?.blur();
   if (!captured) { wake(); if (!el.matches('[data-knob],[data-fader],[data-cross],.platter')) return; }
@@ -591,7 +602,7 @@ function grab(e) {
     const r = el.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, angle = ev => Math.atan2(ev.clientY - cy, ev.clientX - cx);
     let a = angle(e);
     dragging = { up: () => touch(d, false), move: ev => {
-      if (e.pointerType === 'mouse') { const [x, y] = by(ev); return scratch(d, x - y); }
+      if (e.pointerType === 'mouse' && !isPhone.matches) { const [x, y] = by(ev); return scratch(d, x - y); }
       const b = angle(ev); let t = b - a; a = b;
       if (t > Math.PI) t -= 2 * Math.PI; else if (t < -Math.PI) t += 2 * Math.PI;
       if (!d.touching) return;
@@ -635,7 +646,7 @@ box.addEventListener('pointermove', e => { const r = box.getBoundingClientRect()
 const wheelTimer = [0, 0];
 box.addEventListener('wheel', e => {
   const el = e.target.closest('.platter,[data-knob],[data-fader],[data-cross],[data-key="loop"]');
-  if (!el || e.ctrlKey) return;
+  if (!el || e.ctrlKey || isPhone.matches && !el.matches('.platter')) return;
   if (!captured) return;   // Nothing to turn yet: the page scrolls
   e.preventDefault();
   const unit = e.deltaMode ? 16 : 1, dx = -e.deltaX * unit, dy = -e.deltaY * unit, points = dx - dy;   // Where the fingers went
@@ -653,9 +664,11 @@ box.addEventListener('wheel', e => {
 // Buttons reached with the keyboard or a screen reader come as clicks without a pointer
 $('screen').addEventListener('click', e => {
   const el = e.target.closest('button');
+  if (isPhone.matches && started && e.target.closest('.panel')) { if (!e.target.closest('.platter')) tip('On a Mac, this works too', 2200); return; }
   if (!el) { if (e.target.closest('.island')) open(true); return; }
   const d = el.dataset;
   if (el.id === 'start') wake();
+  else if (el.id === 'pause') setPlaying(!playing);
   else if (el.id === 'pp') started ? setPlaying(!playing) : start(app, undefined, true);
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song, undefined, true); } }
   else if (el.id === 'stop') stopCapture();
@@ -673,6 +686,13 @@ $('screen').addEventListener('click', e => {
     else if (d.bpm) cycleTempo(decks[+d.bpm]);
   }
 });
+
+// To the Mac: the phone's own ways of sending a link, AirDrop among them, or else a copy of it
+$('send').onclick = async () => {
+  const url = location.origin + location.pathname, b = $('send');
+  if (navigator.share) return navigator.share({ title: 'Nightshift', url }).catch(() => {});
+  try { await navigator.clipboard.writeText(url); b.textContent = 'Link copied'; } catch { b.textContent = url.replace(/^https?:\/\//, ''); }
+};
 
 // The records behind the Mac: the one picked is the one the player puts on
 for (const s of SONGS) $('rack').querySelector(`[data-play="${s.id}"]`).setAttribute('aria-label', `Play ${s.title}`);

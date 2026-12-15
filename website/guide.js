@@ -30,19 +30,24 @@ const DESK_TOUR = [
     when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging, next: () => glide(tour.next.k) },
   { say: () => '<strong>That’s your first mix!</strong>Two songs, one beat, no gap. There’s more to play with: <b>hover over any control</b> to see what it does.', last: true },
 ];
-const PHONE_TOUR = [
-  { at: () => phone, say: () => 'This record is the song you hear. <b>Put a finger on it and spin it.</b>', fingers: 1, begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
-  { at: () => document.querySelector('.phone [data-key="rev"]'), say: () => '<b>Hold REV</b> to play it backward.', begin: () => { tour.held = false; }, done: () => { const on = decks.some(d => d.rev); if (on) tour.held = true; return tour.held && !on; } },
-  { at: () => document.querySelector('.phone [data-key="loop"]'), say: () => '<b>Tap LOOP</b> and four beats go round until you tap it again.', done: () => decks.some(d => d.loopOn) },
-  { say: () => '<strong>You’ve got the touch!</strong>The app has two of these, a mixer, and keys for all of it.', last: true },
-];
 
 $('screen').insertAdjacentHTML('beforeend', '<div class="ring" id="ring"></div><div class="coach" id="coach" role="status"><small></small><p></p><button id="skip">Skip all</button><button id="next">Next</button></div><div class="nudge" id="nudge" role="status">This one’s playing. Click it</div><svg class="fingers" id="fingers" viewBox="0 0 100 100" aria-hidden="true"></svg><div class="hint" id="hint" role="tooltip"></div>');
 const coach = $('coach'), ring = $('ring'), hint = $('hint'), nudge = $('nudge'), fingers = $('fingers');
 // Fingertips going up and down on the record, where it moves that way too, each with two fainter ones a moment behind it
 const fingertips = n => { fingers.innerHTML = '<path d="M13 30V70M8.5 35 13 30l4.5 5M8.5 65 13 70l4.5-5"/>' + [2, 1, 0].map(i => `<g style="--late:${i}">${n > 1 ? '<circle cx="24.5" cy="51.5" r="5.6"/><circle cx="38" cy="48.5" r="5.6"/>' : '<circle cx="29" cy="50" r="6"/>'}</g>`).join(''); };
 
-function startTour() { tour.steps = isPhone.matches ? PHONE_TOUR : DESK_TOUR; tour.n = -1; tour.over = false; nextStep(); }
+// On a phone there is one thing to do, so one line says it, until it is done
+function showScratch() {
+  moved = 0; fingertips(1); tip('Spin a record\nwith your finger');
+  requestAnimationFrame(function look() {
+    const done = moved > 120 || !isPhone.matches, s = $('screen').getBoundingClientRect(), r = ui[leader].plat.getBoundingClientRect();
+    fingers.classList.toggle('show', !done && playing && moved < 12);
+    if (done) return tip('');
+    Object.assign(fingers.style, { left: r.left - s.left - 6 + 'px', top: r.top - s.top - 6 + 'px', width: r.width + 'px' });
+    requestAnimationFrame(look);
+  });
+}
+function startTour() { if (isPhone.matches) return showScratch(); tour.steps = DESK_TOUR; tour.n = -1; tour.over = false; nextStep(); }
 function nextStep() {
   do tour.n++; while (tour.steps[tour.n]?.when?.() === false);
   const step = tour.steps[tour.n];
@@ -115,9 +120,9 @@ $('next').onclick = e => {
 function runTour(now) {
   requestAnimationFrame(runTour);
   if (tour.over) return;
-  if (!!tour.steps.length && (tour.steps === PHONE_TOUR) !== isPhone.matches) return endTour();
+  if (isPhone.matches) return endTour();
   // Out of the way while the decks are closed, stopped, or under a menu or the shortcuts
-  const visible = (captured || direct) && !menu && $('card').hidden && (isPhone.matches || box.classList.contains('open'));
+  const visible = (captured || direct) && !menu && $('card').hidden && box.classList.contains('open');
   const step = tour.steps[tour.n], at = step.at?.();
   if (direct && tour.app !== app) { tour.app = app; coach.children[1].innerHTML = step.say(); }
   coach.classList.toggle('show', visible);
@@ -135,13 +140,13 @@ function runTour(now) {
   if (!visible) return;
   if (step.done && !tour.doneAt && step.done()) { if (step.quick || tour.hurry) return nextStep(); tour.doneAt = now + 900; coach.classList.add('did'); }
   if (tour.doneAt && now > tour.doneAt) return nextStep();
-  const s = $('screen').getBoundingClientRect(), edge = isPhone.matches ? 6 : 9, X = s.left + edge, Y = s.top + edge, W = s.width - 2 * edge;
+  const s = $('screen').getBoundingClientRect(), edge = 9, X = s.left + edge, Y = s.top + edge, W = s.width - 2 * edge;
   const r = at?.getBoundingClientRect(), pad = 5, middle = r ? r.left + r.width / 2 - X : W / 2;
   if (r) Object.assign(ring.style, { left: r.left - X - pad + 'px', top: r.top - Y - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', borderRadius: at.matches('.platter,#pp') ? '50%' : at.matches('.k') ? '99px' : '8px' });
   if (step.fingers) Object.assign(fingers.style, { left: r.left - X + 'px', top: r.top - Y + 'px', width: r.width + 'px' });
   const w = coach.offsetWidth, h = coach.offsetHeight;
-  if (!r || isPhone.matches && at === phone) {   // About nothing in particular, or the phone's big record, whose keys are right under it
-    const under = (isPhone.matches ? document.querySelector('.phone') : box.querySelector('.panel')).getBoundingClientRect().bottom - Y + 16;
+  if (!r) {   // About nothing in particular
+    const under = box.querySelector('.panel').getBoundingClientRect().bottom - Y + 16;
     Object.assign(coach.style, { left: clamp(middle - w / 2, 12, W - w - 12) + 'px', top: under + 'px' });
     coach.dataset.side = '';
     return;

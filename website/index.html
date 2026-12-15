@@ -30,13 +30,15 @@
         <aside class="player" id="player" aria-label="The pretend music player"></aside>
         <button class="start" id="start"><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M1 1.6v12.8L13 8Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Try it</span></button>
         <button class="down" id="down">Download<svg width="19" height="21" viewBox="0 0 15 17" aria-hidden="true"><path d="M7.5 1.5v13M1.8 9l5.7 5.7L13.2 9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <button class="pause" id="pause"></button>
         <p class="tip" id="tip" role="status"></p>
       </div>
     </div>
+    <div class="onmac"><p><b>On a phone, you scratch.</b> On a Mac, every knob, key and fader works. Open this page there.</p><button class="btn quiet" id="send">Send to my Mac</button></div>
   </section>
 
   <section class="band moves" id="features">
-    <h2>Things to try up there</h2>
+    <h2>Things to try <span class="desk">up there</span><span class="small">on a Mac</span></h2>
     <ul id="moves"></ul>
     <details class="more" id="more">
       <summary><b>And the rest of the booth</b><span>EQ, filter, echo, sync, backspin, a drum machine and more</span><i aria-hidden="true"></i></summary>

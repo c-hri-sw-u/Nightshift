@@ -312,31 +312,36 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
 @media(max-height:700px){.sleeve svg{width:96px!important;height:96px!important}}
 @media(max-height:940px){.sleeve svg{width:130px;height:130px}.player .list{padding-bottom:6px}}
 @media(max-width:1000px){.tip{max-width:min(560px,90%)}.moves ul{grid-template-columns:1fr 1fr}.player{display:none}}
-/* A phone: no room for the console, so one record to scratch */
-@media(max-width:819px){
-  :root{--mac:calc(100vw - 16px);--rec:min(84vw,46svh);--rec-top:max(58px,(100svh - var(--rec) - 273px)*.45)}
+/* A phone: the same decks, on their side, hanging from the edge that is the top of the Mac; held sideways, the right way up.
+   --s, how large they are, is worked out in page.js */
+.pause,.onmac,.small{display:none}
+@media(max-width:819px),(pointer:coarse) and (max-height:500px){
+  :root{--mac:calc(100vw - 16px)}
   .stage{padding-bottom:0}
-  .rack{gap:calc(var(--w)*.2)}
-  .screen{height:auto;min-height:calc(100svh - 16px);border-width:6px;border-radius:30px}
-  .menubar>span:first-child span{display:none}
-  .phone{position:absolute;top:var(--rec-top);left:50%;transform:translateX(-50%);width:var(--rec)}
-  .phone .platter{width:100%;height:auto}
-  .screen:not(.on) .phone{pointer-events:none}   /* Until the demo starts, a finger on it scrolls the page */
-  .phone .k{height:42px;border-radius:21px;font:600 13px/1 var(--mono);touch-action:none}
-  .phone div{display:flex;gap:8px;margin-top:12px}
-  .notchbox .panel{display:none}
-  .tip{top:calc(var(--rec-top) + var(--rec) + 70px)}
-  .start{top:calc(var(--rec-top) + var(--rec)/2 - 25px);width:200px}
-  .start{height:50px;font-size:17px}
-  .tip{font-size:14.5px;padding:8px 16px}
+  .screen{--s:.8;height:calc(286px*var(--s) + 76px);border-width:6px;border-radius:30px}
+  .menubar,.down,.notchbox .island{display:none}
+  .notchbox{width:778px}
+  .panel [data-knob],.panel [data-fader],.panel [data-cross],.screen:not(.on) .platter{touch-action:auto}
+  .screen:not(.on) .notchbox{pointer-events:none}   /* Until the demo starts, a finger on it scrolls the page */
+  .start{top:calc(143px*var(--s) - 25px);width:200px;height:50px;font-size:17px}
+  .tip{top:calc(143px*var(--s));transform:translate(-50%,-50%);padding:11px 18px;font-size:15px;font-weight:500;background:var(--off);color:#131314;box-shadow:0 10px 34px #00000080;max-width:none;width:max-content;white-space:pre-line}
   .playing .start{display:none}
+  .playing .pause{position:absolute;z-index:2;left:10px;bottom:10px;display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:var(--off);color:#131314}
+  .onmac{display:flex;flex-direction:column;gap:16px;align-items:flex-start;padding:26px max(5vw,20px) 0;text-align:left}
+  .onmac p{color:var(--soft);font-size:17px;line-height:1.45}.onmac b{color:var(--off)}
+  .desk{display:none}.small{display:inline}
   .install{flex-direction:column;align-items:flex-start}
 }
-@media(min-width:820px){.phone{display:none}}
+@media(max-width:600px){
+  .screen{height:max(100svh - 16px,600px)}
+  .notchbox{left:100%;top:calc(50% - 389px*var(--s));transform-origin:0 0;transform:rotate(90deg) scale(var(--s))}
+  .start{left:auto;right:calc(143px*var(--s) - 100px);top:calc(50% - 25px);transform:none}
+  .tip{left:auto;right:calc(143px*var(--s));top:50%;transform:translate(50%,-50%)}
+}
 @media(max-width:560px){.more summary{flex-wrap:wrap;position:relative;padding-right:34px}.more summary span{flex-basis:100%}.more summary i{position:absolute;right:10px;top:19px}.wall li{padding:15px}.wall svg{height:auto;max-height:40px}.brew{padding-left:14px}.brew code{font-size:13px}}
 @media(max-width:560px){#moves{grid-template-columns:1fr!important}}
 /* A phone: the records smaller and closer, the Mac right under them */
-@media(max-width:819px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:27vw;gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}
+@media(max-width:819px),(pointer:coarse) and (max-height:500px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:min(27vw,40vh);gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}
 /* Where the decks leave the menu bar little room, it says less */
 @media(min-width:820px){.screen{container-type:inline-size}
 @container (max-width:1260px){#menuright i{display:none}}
