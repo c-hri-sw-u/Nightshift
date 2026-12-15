@@ -28,13 +28,13 @@ const DESK_TOUR = [
     when: () => decks.every(d => d.running), done: () => decks.some(d => d.lock), next: () => press.sync(tour.next) },
   { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, and the first song is gone.`,
     when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging, next: () => glide(tour.next.k) },
-  { say: () => 'That was a mix. <b>Hover over any control</b> to see what it does.', last: true },
+  { say: () => '<strong>That’s your first mix!</strong>Two songs, one beat, no gap. There’s more to play with: <b>hover over any control</b> to see what it does.', last: true },
 ];
 const PHONE_TOUR = [
   { at: () => phone, say: () => 'This record is the song you hear. <b>Put a finger on it and spin it.</b>', fingers: 1, begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
   { at: () => document.querySelector('.phone [data-key="rev"]'), say: () => '<b>Hold REV</b> to play it backward.', begin: () => { tour.held = false; }, done: () => { const on = decks.some(d => d.rev); if (on) tour.held = true; return tour.held && !on; } },
   { at: () => document.querySelector('.phone [data-key="loop"]'), say: () => '<b>Tap LOOP</b> and four beats go round until you tap it again.', done: () => decks.some(d => d.loopOn) },
-  { say: () => 'The app has two of these, a mixer, and keys for all of it.', last: true },
+  { say: () => '<strong>You’ve got the touch!</strong>The app has two of these, a mixer, and keys for all of it.', last: true },
 ];
 
 $('screen').insertAdjacentHTML('beforeend', '<div class="ring" id="ring"></div><div class="coach" id="coach" role="status"><small></small><p></p><button id="skip">Skip all</button><button id="next">Next</button></div><div class="nudge" id="nudge" role="status">This one’s playing. Click it</div><svg class="fingers" id="fingers" viewBox="0 0 100 100" aria-hidden="true"></svg><div class="hint" id="hint" role="tooltip"></div>');
@@ -52,14 +52,51 @@ function nextStep() {
   if (step.fingers) fingertips(step.fingers);
   coach.classList.remove('did');
   coach.classList.toggle('roomy', !!step.roomy);
-  coach.children[0].textContent = step.last ? '' : `${tour.n + 1} of ${tour.steps.length - 1}`;
+  coach.classList.toggle('won', !!step.last);
+  coach.children[0].innerHTML = step.last ? `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10"/><path d="m5.6 10.4 3 3 5.8-6.4"/></svg>${tour.steps.length - 1} of ${tour.steps.length - 1}. Tour complete` : `${tour.n + 1} of ${tour.steps.length - 1}`;
   coach.children[1].innerHTML = step.say();
   $('skip').hidden = !!step.last;
   $('next').textContent = step.last ? 'Done' : step.label || 'Next';
-  if (step.last) tour.doneAt = performance.now() + 9000;
+  if (step.last) tour.doneAt = performance.now() + 12000;
+  if (step.last) cheer();
 }
+// A small burst from the card's top edge, of records and dots in the decks' colours
+function cheer() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  for (let i = 0; i < 22; i++) {
+    const bit = document.createElement('i'), side = (i + .5) / 11 - 1, size = i % 3 ? 7 : 15;   // side: -1 at the left to 1
+    bit.className = i % 3 ? 'bit' : 'bit disc';
+    bit.style.cssText = `left:${50 + side * 34}%;width:${size}px;height:${size}px;--c:${['#ff6b3d', '#9ebdff', '#f5cc6b', '#f0efeb'][i % 4]}`;
+    coach.append(bit);
+    const x = side * 120 + (Math.random() - .5) * 50, up = 60 + Math.random() * 70, turn = side * 300;
+    bit.animate([
+      { transform: 'translate(0,10px) scale(.3)', opacity: 1, easing: 'cubic-bezier(.1,.7,.4,1)' },
+      { transform: `translate(${x * .75}px,${-up}px) rotate(${turn * .6}deg)`, opacity: 1, offset: .4, easing: 'cubic-bezier(.5,0,.9,.6)' },
+      { transform: `translate(${x}px,${40 - up * .2}px) rotate(${turn}deg)`, opacity: 0 },
+    ], { duration: 1300 + Math.random() * 500, delay: 200 + Math.random() * 120, fill: 'both' }).onfinish = () => bit.remove();
+  }
+}
+// Down to the download, slowly enough to see what is on the way. The visitor's own scrolling takes over at once
+let ride = 0;
+$('down').onclick = e => {
+  e.stopPropagation();
+  const r = $('install').getBoundingClientRect(), page = document.documentElement, from = scrollY;
+  const to = Math.min(page.scrollHeight - innerHeight, from + r.top - Math.max(0, (innerHeight - r.height) / 2)), far = to - from;
+  const time = clamp(Math.abs(far) * 2.2, 1800, 4400), mine = ++ride;
+  let t0;
+  catchable = false; page.classList.remove('snap');
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return scrollTo({ top: to, behavior: 'instant' });
+  requestAnimationFrame(function go(now) {
+    if (mine !== ride) return;
+    const t = Math.min(1, (now - (t0 ??= now)) / time);
+    scrollTo({ top: from + far * (.5 - Math.cos(Math.PI * t) / 2), behavior: 'instant' });
+    if (t < 1) requestAnimationFrame(go);
+  });
+};
+for (const own of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(own, () => ride++, { passive: true, capture: true });
 function endTour() {
   if (direct) capture(app, 'play');   // Skipped, or the window got too small for it: straight to the decks
+  $('down').classList.add('show');
   tour.over = true; for (const el of [coach, ring, nudge, fingers]) el.classList.remove('show');
 }
 $('skip').onclick = e => { e.stopPropagation(); endTour(); };

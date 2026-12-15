@@ -228,6 +228,18 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .fingers path{fill:none;stroke:#fff;stroke-opacity:.6;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 .fingers g{fill:#fff;opacity:calc(.95/(1 + var(--late)*2.2));animation:swipe 1.9s ease-in-out infinite;animation-delay:calc(var(--late)*70ms)}
 @keyframes swipe{0%,100%{transform:translateY(-15px)}50%{transform:translateY(15px)}}
+/* The last card: well done */
+.coach.won{width:min(330px*var(--u),100% - 24px)}.coach.won small{display:flex;gap:7px;align-items:center;font-size:.82em;font-weight:500}
+.coach.won small svg{width:19px;height:19px}.coach.won circle{fill:#ff6b3d}.coach.won path{fill:none;stroke:#fff;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:14}
+.coach.won.show path{animation:tick .45s .25s ease-out both}@keyframes tick{from{stroke-dashoffset:14}to{stroke-dashoffset:0}}
+.coach strong{display:block;margin:3px 0 5px;font:800 1.18em/1.15 var(--wide);font-stretch:125%;letter-spacing:-.01em}
+.bit{position:absolute;z-index:-1;top:0;border-radius:50%;background:var(--c);pointer-events:none}
+.bit.disc{background:radial-gradient(circle,#131314 0 9%,var(--c) 10% 36%,#1b1b1d 38% 60%,#3a3a3d 62% 66%,#1b1b1d 68%);box-shadow:0 0 0 .5px #ffffff59}
+/* Once the tour is over: the way down to the download */
+.down{position:absolute;z-index:2;left:50%;bottom:clamp(24px,4.4vh,52px);display:flex;gap:11px;align-items:center;height:50px;padding:0 22px 0 24px;border-radius:14px;background:var(--off);color:#131314;font:600 17px/1 "Archivo",var(--ui);white-space:nowrap;box-shadow:0 10px 34px #00000080;transform:translate(-50%,14px);opacity:0;visibility:hidden;transition:opacity 1.2s .5s,transform 1.2s .5s cubic-bezier(.2,.8,.3,1),visibility 0s .5s}
+.down.show{opacity:1;visibility:visible;transform:translate(-50%,0)}.down:hover{background:#fff}
+.down.show svg{animation:nod 1.9s 2s ease-in-out infinite}@keyframes nod{50%{transform:translateY(3px)}}
+@media(prefers-reduced-motion:reduce){.down.show svg,.coach.won.show path{animation:none}}
 .coach kbd,.hint kbd{padding:2px 6px;font-size:.82em}
 .coach kbd{background:#131314;color:#f0efeb}
 .hint{position:absolute;z-index:6;width:max-content;max-width:250px;padding:8px 11px 9px;border-radius:8px;background:#2b2b2df5;box-shadow:0 0 0 .5px #000,inset 0 0 0 1px #ffffff26,0 8px 24px #00000080;color:#f0efeb;font:13px/1.38 var(--ui);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s}
@@ -248,7 +260,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 /* A pale wallpaper takes dark words */
 .screen.light{color:#131314}
 .screen.light .menubar{background:#ffffff40}
-.screen.light .start{background:#131314;color:#f0efeb}
+.screen.light .start,.screen.light .down{background:#131314;color:#f0efeb}
 .screen.light .tip,.screen.light .player{color:var(--ink)}
 .pick{position:fixed;z-index:9;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:8px;padding:8px;border-radius:14px;background:#000000cc}
 .pick button{width:84px;height:52px;border-radius:8px;background-size:cover;display:grid;place-items:end start;padding:3px 5px;font:600 11px/1.3 var(--ui);color:#fff;text-shadow:0 1px 3px #000}

@@ -625,7 +625,7 @@ function grab(e) {
 }
 const drop = e => { if (dragging && dragging.id === e.pointerId) { dragging.up?.(); dragging = null; } };
 $('screen').addEventListener('pointerdown', e => { if (!dragging) grab(e); });
-$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.apps,.player,.start,.coach')) e.preventDefault(); });   // Or Space would press the last button again
+$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.apps,.player,.start,.down,.coach')) e.preventDefault(); });   // Or Space would press the last button again
 addEventListener('pointermove', e => { if (dragging?.id === e.pointerId) for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) dragging.move?.(ev); });
 addEventListener('pointerup', drop);
 addEventListener('pointercancel', drop);
