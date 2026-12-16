@@ -66,6 +66,7 @@ Once the release is published on GitHub with its zip, DMG and `appcast.xml`, `sc
 | `Artwork.swift` | Asks Spotify or Apple Music for the current track's artwork over AppleScript, on a background queue |
 | `NotchPanel.swift` | The island panel: measuring the notch or drawing one, placement, hover to open, collapse, keyboard |
 | `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |
+| `LoginItem.swift` | Launch at Login, through `SMAppService` |
 | `SelfTest.swift` | `--self-test` |
 
 Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (128 frames ≈ 3 ms when the device accepts it). The render path allocates nothing and takes no locks; the UI talks to it through single-writer fields and request counters.
