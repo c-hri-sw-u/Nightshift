@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5
+
+- Nightshift can open by itself when you log in: turn on **Launch at Login** in the menu bar icon's menu. It is off until you do.
+- MIX, DELAY and Stop at the top right are the same size, so MIX is easier to read.
+- The panels are a little darker.
+
 ## 0.2.4
 
 - The source picker and the MIX / SCRATCH menu look the way they do on the website. The source picker is a pill again, with the app's icon at the right size, and both menus open right under their button.
