@@ -8,7 +8,7 @@ const part = (d, name) => ui[d.k].u.querySelector(`[data-key="${name}"]`);
 const letter = d => 'AB'[d.k];
 const tour = { steps: [], n: -1, over: true, doneAt: 0 };
 const DESK_TOUR = [
-  { at: () => $('pp'), sides: ['above', 'left', 'below'], say: () => `First, some music. <b>Press play in the player</b>, as you would any day.`,
+  { at: () => $('pp'), sides: ['above', 'left', 'below'], say: () => `First, some music. <b>Press play in the player</b>, as you would any day.${APPS[app].name === 'Spotify' ? ' <em>On your Mac, turn off Mix, Automix and Crossfade in Spotify, so it doesn’t blend songs by itself.</em>' : ''}`,
     when: () => direct && !playing && playerShown(), done: () => playing, next: () => setPlaying(true), quick: true },
   { at: () => $('source'), say: () => `It’s playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
     when: () => direct, done: () => captured, next: () => { closeMenu(); capture(); }, quick: true, item: () => menu?.from.id === 'source' && menu.el.querySelector(`[data-item="${app}"]`) },
@@ -26,7 +26,7 @@ const DESK_TOUR = [
     begin: () => { if (Math.abs(mix.cross - .5) > .05) glide(.5); }, when: () => { tour.next = other(leader); return !decks.every(d => d.running); }, done: () => tour.next.running, next: () => press.play(tour.next) },
   { at: () => part(tour.next, 'sync'), sides: ['right', 'below', 'left'], say: () => 'Two songs, two tempos. <b>Press SYNC</b> and the beats fall into line.',
     when: () => decks.every(d => d.running), done: () => decks.some(d => d.lock), next: () => press.sync(tour.next) },
-  { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, and the first song is gone.`,
+  { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, or press <kbd>Shift</kbd> <kbd>${tour.next.k ? '→' : '←'}</kbd>, and the first song is gone.`,
     when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging, next: () => glide(tour.next.k) },
   { say: () => '<strong>That’s your first mix!</strong>Two songs, one beat, no gap. There’s more to play with: <b>hover over any control</b> to see what it does.', last: true },
 ];
