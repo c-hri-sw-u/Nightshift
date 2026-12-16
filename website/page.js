@@ -356,6 +356,8 @@ const nowPlaying = () => songAt(live);
 let inFront = false;
 const nameFront = () => { $('front').textContent = inFront ? APPS[app].menu : 'Finder'; };
 $('screen').addEventListener('pointerdown', e => { const on = !!e.target.closest('.player'); if (on || e.target === $('screen')) { inFront = on; nameFront(); } });
+// A player on the decks is silenced by Nightshift, which plays its sound instead
+const MUTED = '<div class="muted"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.8v4.4h2.8L10 15.8V4.2L5.8 7.8ZM13 8l4 4m0-4-4 4"/></svg>Muted here</div>';
 function drawPlayer() {
   const { song: now } = nowPlaying(), next = order[(order.indexOf(now) + 1) % order.length], a = APPS[app];
   const pp = `<button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button>`;
@@ -370,8 +372,9 @@ function drawPlayer() {
     () => `<header>${lights}<span>${logo(a)}</span></header><div class="sleeve">${thumb(now)}</div><div class="now">${words}${pp}</div>${bar}<ul class="list">${row(next)}</ul>`,
     // A video in a browser
     () => `<header>${lights}<span class="url">${logo(a)}</span></header><div class="video"><svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><svg y="-35" width="160" height="160" viewBox="0 0 100 100">${now.cover}</svg></svg>${bar}</div><div class="now">${words}${pp}</div><ul class="list">${row(next)}</ul>`,
-  ][app]();
+  ][app]() + (captured ? MUTED : '');
   drawPlayer.now = now;
+  $$('[data-app]').forEach((b, i) => b.classList.toggle('on', i === app));
   nameFront();
   $('source').firstElementChild.innerHTML = captured ? logo(a) : '';
   $('source').querySelector('span').textContent = captured ? a.name : 'Choose source';
@@ -390,6 +393,11 @@ function showPlayer() {
   inFront = playerShown(); nameFront();
   $('player').animate?.([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
 }
+// The Dock: the three apps the music plays in, with their own icons (CREDITS.md). Nightshift isn't in it: it lives in the
+// menu bar. A click brings a player to the front, as picking it on the decks does
+$('dock').innerHTML = [['Spotify', 'spotify'], ['Music', 'music'], ['Safari', 'safari']].map(([name, file], i) =>
+  `<button data-app="${i}" aria-label="Open ${name}"><img src="img/apps/${file}.webp" width="256" height="256" alt="" draggable="false"><span>${name}</span></button>`).join('');
+const fromDock = i => i === app && started ? showPlayer() : setApp(i);
 let tipTimer;
 function tip(text, ms) { clearTimeout(tipTimer); const t = $('tip'); if (text) t.textContent = text; t.classList.toggle('show', !!text); if (ms) tipTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
@@ -636,7 +644,7 @@ function grab(e) {
 }
 const drop = e => { if (dragging && dragging.id === e.pointerId) { dragging.up?.(); dragging = null; } };
 $('screen').addEventListener('pointerdown', e => { if (!dragging) grab(e); });
-$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.apps,.player,.start,.down,.coach')) e.preventDefault(); });   // Or Space would press the last button again
+$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.dock,.player,.start,.down,.coach')) e.preventDefault(); });   // Or Space would press the last button again
 addEventListener('pointermove', e => { if (dragging?.id === e.pointerId) for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) dragging.move?.(ev); });
 addEventListener('pointerup', drop);
 addEventListener('pointercancel', drop);
@@ -669,6 +677,7 @@ $('screen').addEventListener('click', e => {
   const d = el.dataset;
   if (el.id === 'start') wake();
   else if (el.id === 'pause') setPlaying(!playing);
+  else if (d.app) fromDock(+d.app);
   else if (el.id === 'pp') started ? setPlaying(!playing) : start(app, undefined, true);
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song, undefined, true); } }
   else if (el.id === 'stop') stopCapture();

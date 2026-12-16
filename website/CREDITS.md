@@ -1,0 +1,12 @@
+# Credits
+
+What on this page was made by others.
+
+- **App icons in the Dock** (`img/apps/`): the apps' own icons, unaltered, as macOS 27.2 draws them, exported from
+  Spotify.app (from Spotify), Music.app and Safari.app (both part of macOS). © Spotify AB and Apple Inc. They are not
+  covered by this repository's license. They are here only to show which apps the music can play in.
+- **Marks of Spotify, Apple Music and YouTube** (in `page.js`): from [Simple Icons](https://simpleicons.org), CC0.
+- **Archivo** (`fonts/`): SIL Open Font License, in `fonts/OFL.txt`.
+
+Nightshift is an independent project, not affiliated with or endorsed by any of these companies. Their names, icons and
+marks belong to them.
