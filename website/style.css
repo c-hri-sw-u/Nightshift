@@ -214,8 +214,10 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .dock button:is(:hover,:focus-visible) span{opacity:1}
 @media(min-width:1700px){.screen{--i:52px}}
 /* Notes: to begin with, its title bar behind the decks. What is between it and the player's window is the way to the download */
-.screen{--side:clamp(20px,4vw,64px);--nl:clamp(20px,2.4vw,48px);--nw:min(46%,720px,100% - var(--nl) - var(--side) - 352px - 232px)}
-.notes{--nav:clamp(140px,11.5vw,190px);position:absolute;left:var(--nl);width:var(--nw);top:calc(286px*var(--s) - 34px);height:min(480px,100% - 286px*var(--s) + 34px - var(--i)*1.92 - 4px);display:flex;border-radius:14px;overflow:hidden;background:#fff;color:#1d1d1f;box-shadow:0 0 0 .5px #00000066,0 18px 50px #00000080;font:15.5px/1.45 var(--ui);transition:filter .9s}
+.screen{--side:clamp(20px,4vw,64px);--nl:clamp(20px,2.4vw,48px);--nw:min(60%,860px);--nh:min(600px,100% - var(--i)*1.92 - 154px)}
+.notes{--nav:clamp(170px,15.2vw,240px);position:absolute;left:var(--nl);width:var(--nw);bottom:calc(var(--i)*1.92 + 4px);height:var(--nh);display:flex;border-radius:14px;overflow:hidden;background:#fff;color:#1d1d1f;box-shadow:0 0 0 .5px #00000066,0 18px 50px #00000080;font:16px/1.45 var(--ui);transition:filter .9s}
+.screen.noted .down{opacity:0;visibility:hidden;transition-delay:0s;transition-duration:.25s}   /* Between the two windows, or under this one */
+@media(min-width:1560px){.screen.noted .down.show{opacity:1;visibility:visible}}
 .screen.noted .down{left:calc((100% + var(--nl) + var(--nw) - var(--side) - 352px)/2)}
 /* Windows: behind the decks and the Dock, the one last used in front of the other */
 .screen{isolation:isolate}.screen::before{z-index:-4}.screen .down{z-index:-3}.notes,.player,.sound{z-index:-2}
@@ -229,10 +231,10 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .lights:hover [data-win=close]::after{background:linear-gradient(#00000099,#00000099) center/100% 1.3px no-repeat,linear-gradient(#00000099,#00000099) center/1.3px 100% no-repeat;transform:rotate(45deg)}
 .notes nav [data-note]{display:block;width:100%;padding:7px 10px 8px;border-radius:8px;text-align:left;font-size:13px;line-height:1.4;color:#6e6e73;cursor:default;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .notes nav b{display:block;font-size:14.5px;font-weight:600;color:#1d1d1f}.notes nav .on{background:#e3e3e0}.notes.front nav .on{background:#ffdc73}
-.notes article{flex:1;padding:44px 26px 8px;overflow:hidden}
+.notes article{flex:1;padding:44px 32px 8px;overflow:hidden}
 .notes time{display:block;margin-bottom:8px;text-align:center;font-size:12.5px;color:#8a8a8e}
-.notes h3{margin:0 0 10px;font-size:23px;line-height:1.2;font-weight:700}
-.notes p{margin:0 0 8px}.notes table{border-spacing:0;margin:0}.notes th{padding:0 14px 0 0;text-align:left;font-weight:400;white-space:nowrap}.notes td{padding:2px 0}
+.notes h3{margin:0 0 10px;font-size:26px;line-height:1.2;font-weight:700}
+.notes p{margin:0 0 8px}.notes table{border-spacing:0;margin:0}.notes th{padding:0 14px 0 0;text-align:left;font-weight:400;white-space:nowrap}.notes td{padding:2px 0;white-space:nowrap}
 .notes kbd{display:inline-grid;place-items:center;min-width:23px;height:22px;padding:0 6px;border-radius:5px;background:#ececea;color:#1d1d1f;font-size:13px}
 .todo{display:flex;gap:10px;align-items:center;width:100%;padding:4px 0;text-align:left;cursor:default}
 .todo i{flex:none;width:17px;height:17px;border-radius:50%;box-shadow:inset 0 0 0 1.4px #b5b5b3}

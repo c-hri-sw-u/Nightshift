@@ -403,7 +403,7 @@ $('dock').innerHTML = [['Finder', 'class="open" data-front="Finder"'], ['Spotify
   ? `<button ${i[1]} aria-label="Open ${i[0]}"><img src="img/apps/${i[0].toLowerCase()}.webp" width="256" height="256" alt="" draggable="false"><span>${i[0]}</span></button>` : '<hr>').join('');
 // A Notes window, opened from the Dock once the tour is over: it can be dragged, closed and covered, and is always behind the decks
 const NOTES = [
-  ['Cheat sheet', 'Keys to press', `<table>${[['← →', 'Cut to one deck while held'], ['W S', 'Deck A louder, quieter'], ['↑ ↓', 'Deck B louder, quieter'], ['M', 'Start or stop the record'], ['Y', 'Match the beats'], ['O', 'Loop four beats'], ['B', 'Backspin'], ['?', 'All the others']].map(([k, t]) => `<tr><th>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ')}</th><td>${t}</td></tr>`).join('')}</table>`],
+  ['Cheat sheet', 'Keys to press', `<table>${[['A or ←', 'Crossfader toward A while held'], ['D or →', 'Crossfader toward B while held'], ['Shift A or Shift ←', 'Move it toward A, and it stays'], ['Shift D or Shift →', 'Move it toward B, and it stays'], ['W S', 'Deck A louder, quieter'], ['↑ ↓', 'Deck B louder, quieter'], ['M', 'Start or stop the record'], ['Y', 'Match the beats'], ['O', 'Loop four beats'], ['B', 'Backspin'], ['?', 'All the others']].map(([k, t]) => `<tr><th>${k.split(' ').map(x => x === 'or' ? x : `<kbd>${x}</kbd>`).join(' ')}</th><td>${t}</td></tr>`).join('')}</table>`],
   ['How it works', 'A minute behind', '<p>1. Play music anywhere, as always.</p><p>2. Nightshift mutes the player and keeps its sound. The decks play it a minute later.</p><p>3. When the player gets to its next song, that song is ready on Deck B.</p><p>4. So there’s a minute to mix the two.</p>'],
   ['Tonight', 'One more song', ''],
 ];
@@ -420,7 +420,7 @@ const refocus = (s, keys) => { if (keys) notes.querySelector(s).focus({ preventS
 function tick(i, keys) { TODO[i][1] = !TODO[i][1]; drawNotes(); refocus(`[data-todo="${i}"]`, keys); }
 let early;
 function openNotes() {
-  if (!tour.over || tour.n < 0) {   // One thing at a time
+  if (!tour.over && tour.n < LAST || tour.n < 0) {   // One thing at a time
     const label = notesIcon.querySelector('span');
     label.textContent = started ? 'Finish the tour first' : 'Pick a player on the left to start the tour'; clearTimeout(early); early = setTimeout(() => label.textContent = 'Notes', 2800);
     return;

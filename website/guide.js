@@ -26,10 +26,16 @@ const DESK_TOUR = [
     begin: () => { if (Math.abs(mix.cross - .5) > .05) glide(.5); }, when: () => { tour.next = other(leader); return !decks.every(d => d.running); }, done: () => tour.next.running, next: () => press.play(tour.next) },
   { at: () => part(tour.next, 'sync'), sides: ['right', 'below', 'left'], say: () => 'Two songs, two tempos. <b>Press SYNC</b> and the beats fall into line.',
     when: () => decks.every(d => d.running), done: () => decks.some(d => d.lock), next: () => press.sync(tour.next) },
-  { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, or press <kbd>Shift</kbd> <kbd>${tour.next.k ? '→' : '←'}</kbd>, and the first song is gone.`,
+  { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, or press <kbd>Shift</kbd> <kbd>${tour.next.k ? 'D' : 'A'}</kbd> or <kbd>Shift</kbd> <kbd>${tour.next.k ? '→' : '←'}</kbd>, and the first song is gone.`,
     when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging, next: () => glide(tour.next.k) },
   { say: () => '<strong>That’s your first mix!</strong>Two songs, one beat, no gap. There’s more to play with: <b>hover over any control</b> to see what it does.', last: true },
+  // Two things to know about the real app, after the fireworks
+  { at: () => $('pp'), sides: ['above', 'left', 'below'], say: () => `<b>Pause ${APPS[app].name} and the decks pause too.</b> Press play, and they carry on from there.`, tip: true,
+    begin: () => { tour.paused = !playing; }, when: playerShown, done: () => { if (!playing) tour.paused = true; return tour.paused && playing; } },
+  { at: () => $('pin'), say: () => '<b>Click the pin</b>, and the deck tucks into the notch when you move away. Point at the notch to bring it back.', tip: true, label: 'Done',
+    when: () => pinned, done: () => !pinned, quick: true },
 ];
+const LAST = DESK_TOUR.findIndex(s => s.last);
 
 $('screen').insertAdjacentHTML('beforeend', '<div class="ring" id="ring"></div><div class="coach" id="coach" role="status"><small></small><p></p><button id="skip">Skip all</button><button id="next">Next</button></div><div class="nudge" id="nudge" role="status">This one’s playing. Click it</div><svg class="fingers" id="fingers" viewBox="0 0 100 100" aria-hidden="true"></svg><div class="hint" id="hint" role="tooltip"></div>');
 const coach = $('coach'), ring = $('ring'), hint = $('hint'), nudge = $('nudge'), fingers = $('fingers');
@@ -58,10 +64,11 @@ function nextStep() {
   coach.classList.remove('did');
   coach.classList.toggle('roomy', !!step.roomy);
   coach.classList.toggle('won', !!step.last);
-  coach.children[0].innerHTML = step.last ? `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10"/><path d="m5.6 10.4 3 3 5.8-6.4"/></svg>${tour.steps.length - 1} of ${tour.steps.length - 1}. Tour complete` : `${tour.n + 1} of ${tour.steps.length - 1}`;
+  coach.children[0].innerHTML = step.last ? `<svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="10"/><path d="m5.6 10.4 3 3 5.8-6.4"/></svg>${LAST} of ${LAST}. Tour complete` : step.tip ? 'Good to know' : `${tour.n + 1} of ${LAST}`;
   coach.children[1].innerHTML = step.say();
-  $('skip').hidden = !!step.last;
-  $('next').textContent = step.last ? 'Done' : step.label || 'Next';
+  $('skip').hidden = !!step.last || !!step.tip;
+  if (step.tip) $('down').classList.add('show');
+  $('next').textContent = step.label || 'Next';
   if (step.last) tour.doneAt = performance.now() + 12000;
   if (step.last) cheer();
 }
