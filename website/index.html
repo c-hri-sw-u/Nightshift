@@ -3,8 +3,46 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Nightshift</title>
-<meta name="description" content="A pair of DJ decks in your Mac's notch, for whatever is already playing. Try it in the browser, then get the app: free and open source.">
+<title>Nightshift: a DJ deck in your Mac’s notch</title>
+<meta name="description" content="A free Mac app that puts two DJ decks in your notch. Scratch, loop and mix whatever is playing, in Spotify, Apple Music or YouTube. Try it in your browser.">
+<link rel="canonical" href="https://gochris.work/Nightshift/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Nightshift">
+<meta property="og:title" content="Nightshift: a DJ deck in your Mac’s notch">
+<meta property="og:description" content="Scratch, loop and mix whatever is already playing on your Mac. Free and open source. Try it in your browser.">
+<meta property="og:url" content="https://gochris.work/Nightshift/">
+<meta property="og:image" content="https://gochris.work/Nightshift/img/share.jpg">
+<meta property="og:image:width" content="2400">
+<meta property="og:image:height" content="1260">
+<meta property="og:image:alt" content="A Mac’s screen with two DJ decks hanging from the notch, mixing two songs">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@type": "SoftwareApplication",
+ "name": "Nightshift",
+ "url": "https://gochris.work/Nightshift/",
+ "description": "A Mac app that puts two DJ decks in the notch and lets you scratch, loop and mix the sound of any app that is playing, such as Spotify, Apple Music or YouTube in a browser.",
+ "applicationCategory": "MultimediaApplication",
+ "operatingSystem": "macOS 14.2 or later",
+ "isAccessibleForFree": true,
+ "offers": {
+  "@type": "Offer",
+  "price": "0",
+  "priceCurrency": "USD"
+ },
+ "downloadUrl": "https://github.com/c-hri-sw-u/Nightshift/releases/latest",
+ "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+ "image": "https://gochris.work/Nightshift/icon.png",
+ "screenshot": "https://gochris.work/Nightshift/img/share.jpg",
+ "author": {
+  "@type": "Person",
+  "name": "Chris Wu",
+  "url": "https://gochris.work/"
+ },
+ "sameAs": "https://github.com/c-hri-sw-u/Nightshift"
+}
+</script>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -60,6 +98,16 @@
       </p>
       <p class="fine">macOS 14.2 or later. Signed and notarized. Free, and open source under the GPL.</p>
     </div>
+  </section>
+
+  <section class="band faq" id="faq">
+    <h2>Questions</h2>
+    <details class="more"><summary><b>What is Nightshift?</b><i aria-hidden="true"></i></summary><p>A free Mac app that puts two DJ decks in your notch. Pick an app that is playing music, and its sound goes through the decks, so you can scratch it, loop it and mix one song into the next.</p></details>
+    <details class="more"><summary><b>Which music apps does it work with?</b><i aria-hidden="true"></i></summary><p>Any app that makes sound on your Mac: Spotify, Apple Music, YouTube in a browser and others. Song names and covers come from Spotify and Apple Music only.</p></details>
+    <details class="more"><summary><b>How can it mix songs from a player that plays one at a time?</b><i aria-hidden="true"></i></summary><p>You hear the music up to a minute late. When the player moves on to the next song, that song is already waiting on Deck B while the first is still playing on Deck A. That minute is your time to mix.</p></details>
+    <details class="more"><summary><b>Do I need DJ gear or a virtual sound card?</b><i aria-hidden="true"></i></summary><p>No. You play it with the trackpad and the keyboard, and it takes the sound with a feature built into macOS. It does not work with MIDI controllers yet.</p></details>
+    <details class="more"><summary><b>Which Macs does it run on?</b><i aria-hidden="true"></i></summary><p>Any Mac with macOS 14.2 or later. Without a notch, Nightshift draws a small island at the top of the screen instead.</p></details>
+    <details class="more"><summary><b>Does it record or upload what I play?</b><i aria-hidden="true"></i></summary><p>No. The last four minutes stay in memory so you can go back to them. Nothing is saved or sent anywhere.</p></details>
   </section>
 
   <section class="band star" id="star">
