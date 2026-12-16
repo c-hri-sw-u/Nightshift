@@ -707,10 +707,11 @@ struct MiniSwitch: View {
     }
 }
 
-/// A dropdown: a soft dark pill with an optional icon, the current choice and a small arrow. A click opens a menu under it.
-/// The app's own drawing and an NSMenu, as SwiftUI's Menu drops its label's shape and spacing.
-struct DropdownPill<Icon: View>: View {
+/// A dropdown, as the website draws them: a soft dark pill with an icon, or a small recessed window like the readouts
+/// beside it; the current choice and a thin arrow. A click opens a menu under it. The app's own drawing and an NSMenu, as SwiftUI's Menu drops its label's shape and spacing.
+struct Dropdown<Icon: View>: View {
     let title: String
+    var recessed = false
     /// Fills the menu each time it opens
     let build: (NSMenu) -> Void
     @ViewBuilder let icon: Icon
@@ -721,24 +722,33 @@ struct DropdownPill<Icon: View>: View {
     @State private var open = false
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: recessed ? 4.5 : 5) {
             icon
             Text(title)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Skin.offWhite)
+                .font(recessed ? Skin.caption(7.5) : .system(size: 10, weight: .medium))
+                .foregroundStyle(recessed ? Skin.label : Color(red: 0.945, green: 0.937, blue: 0.902))
                 .lineLimit(1)
             Chevron()
                 .stroke(Skin.label, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
                 .frame(width: 5.2, height: 2.6)
                 .padding(.horizontal, 0.9)
         }
-        .padding(.horizontal, 8)
-        .frame(height: 20)
-        .background(Capsule().fill(open ? Color(red: 0.247, green: 0.247, blue: 0.259) : Color(white: hovering ? 0.2 : 0.16)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        .padding(.horizontal, recessed ? 7 : 8)
+        .frame(height: recessed ? 17 : 20)
+        .background {
+            if recessed {
+                // A faint light edge along the bottom only
+                let shape = RoundedRectangle(cornerRadius: 5, style: .circular)
+                shape.fill(Skin.recess)
+                    .overlay(Color.white.opacity(0.07).mask(shape.overlay(shape.offset(y: -1).blendMode(.destinationOut)).compositingGroup()))
+            } else {
+                Capsule(style: .circular).fill(open ? Color(red: 0.247, green: 0.247, blue: 0.259) : Color(white: hovering ? 0.2 : 0.16))
+                    .overlay(Capsule(style: .circular).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            }
+        }
         .background { if !isSnapshot { MenuAnchorView(anchor: anchor) } }
         .fixedSize()
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: show)
         .accessibilityElement(children: .ignore)
@@ -750,7 +760,7 @@ struct DropdownPill<Icon: View>: View {
     private func show() {
         guard !open else { return }
         open = true
-        // Once the pill has been drawn as open: the menu blocks until it is closed. Not on the main queue, which would
+        // Once it has been drawn as open: the menu blocks until it is closed. Not on the main queue, which would
         // hold back everything else waiting on it for as long as the menu is up
         RunLoop.main.perform(inModes: [.common]) {
             MainActor.assumeIsolated {
@@ -778,7 +788,7 @@ private struct Chevron: Shape {
     }
 }
 
-/// Where the pill is, for its menu
+/// Where the dropdown is, for its menu
 private final class MenuAnchor { weak var view: NSView? }
 
 private struct MenuAnchorView: NSViewRepresentable {
@@ -797,7 +807,7 @@ struct ModeMenu: View {
     var actions: [(title: String, run: () -> Void)] = []
 
     var body: some View {
-        DropdownPill(title: options[selection], build: fill) { EmptyView() }
+        Dropdown(title: options[selection], recessed: true, build: fill) { EmptyView() }
     }
 
     private func fill(_ menu: NSMenu) {

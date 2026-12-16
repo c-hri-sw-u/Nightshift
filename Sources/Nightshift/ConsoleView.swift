@@ -124,7 +124,7 @@ struct SourceMenu: View {
     @EnvironmentObject var model: DeckModel
 
     var body: some View {
-        DropdownPill(title: model.isRunning ? model.activeName : "Choose source", build: fill) {
+        Dropdown(title: model.isRunning ? model.activeName : "Choose source", build: fill) {
             if let icon = model.activeIcon {
                 // App icons have a clear margin around them: this one shows about 13 points across
                 Image(nsImage: icon).resizable().frame(width: 16, height: 16).padding(.horizontal, -1.5)
