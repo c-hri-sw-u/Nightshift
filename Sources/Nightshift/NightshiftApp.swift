@@ -138,6 +138,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let reverse = ActionItem("Reverse Scratch Direction") { [weak self] in self?.model.reverseDirection.toggle() }
         reverse.state = model.reverseDirection ? .on : .off
         menu.addItem(reverse)
+
+        let login = ActionItem("Launch at Login") { LoginItem.toggle() }
+        login.state = LoginItem.isOn ? .on : .off
+        menu.addItem(login)
         menu.addItem(.separator())
         menu.addItem(ActionItem("Keyboard Shortcuts…") { [weak self] in
             guard let self else { return }

@@ -97,7 +97,7 @@ More in the manual’s [known limitations](docs/MANUAL.md#known-limitations).
 git clone https://github.com/c-hri-sw-u/Nightshift.git
 cd Nightshift
 ./build.sh
-open build/Nightshift.app
+open .build/Nightshift.app
 ```
 
 Needs Xcode 15.2 or later. The code layout, developer tools and release steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

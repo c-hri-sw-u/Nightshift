@@ -6,8 +6,8 @@ import SwiftUI
 /// Everything is drawn in SwiftUI; there are no image assets.
 enum Skin {
     // Body
-    static let body = Color(red: 0.135, green: 0.135, blue: 0.145)
-    static let bodyTop = Color(red: 0.165, green: 0.165, blue: 0.175)
+    static let body = Color(red: 0.102, green: 0.102, blue: 0.110)
+    static let bodyTop = Color(red: 0.128, green: 0.128, blue: 0.137)
     static let key = Color(red: 0.205, green: 0.205, blue: 0.22)
     static let recess = Color(red: 0.045, green: 0.045, blue: 0.05)
 
@@ -33,6 +33,9 @@ enum Skin {
     static func caption(_ size: CGFloat = 7) -> Font {
         .system(size: size, weight: .medium, design: .monospaced)
     }
+
+    /// The readouts, and what stands in a row with them at the top right: the mode and Stop
+    static let readout = caption(9.5)
 }
 
 private struct SnapshotKey: EnvironmentKey {
@@ -725,7 +728,7 @@ struct Dropdown<Icon: View>: View {
         HStack(spacing: recessed ? 4.5 : 5) {
             icon
             Text(title)
-                .font(recessed ? Skin.caption(7.5) : .system(size: 10, weight: .medium))
+                .font(recessed ? Skin.readout : .system(size: 10, weight: .medium))
                 .foregroundStyle(recessed ? Skin.label : Color(red: 0.945, green: 0.937, blue: 0.902))
                 .lineLimit(1)
             Chevron()
@@ -835,7 +838,7 @@ struct Readout: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+            .font(Skin.readout)
             .foregroundStyle(color)
             .lineLimit(1)
             .padding(.horizontal, 7)

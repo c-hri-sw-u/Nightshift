@@ -1,5 +1,5 @@
 # The DMG window, for dmgbuild (https://github.com/dmgbuild/dmgbuild), which scripts/release.sh runs:
-#   dmgbuild -s scripts/dmg-settings.py -D app=build/Nightshift.app -D background=bg.tiff "Nightshift" out.dmg
+#   dmgbuild -s scripts/dmg-settings.py -D app=.build/Nightshift.app -D background=bg.tiff "Nightshift" out.dmg
 # The background is drawn by scripts/make-icon.swift (dmg); the icon positions here match its arrow.
 import os.path
 

@@ -30,7 +30,7 @@ if [ -n "$LIVE" ] && [ "$BUILD" -le "$LIVE" ]; then
   echo "CFBundleVersion is $BUILD, and the published release is already $LIVE: raise it in Resources/Info.plist." >&2
   exit 1
 fi
-APP="build/Nightshift.app"
+APP=".build/Nightshift.app"
 OUT="build/release"
 ZIP="$OUT/Nightshift-$VERSION.zip"
 DMG="$OUT/Nightshift-$VERSION.dmg"

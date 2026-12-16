@@ -101,7 +101,7 @@ struct ConsoleView: View {
                         .help(model.mixMode ? "How far the deck you hear is behind the player: how long a mix can overlap before you catch up" : "Seconds of audio held for scratching")
                     Button("Stop") { model.stop() }
                         .buttonStyle(.plain)
-                        .font(Skin.caption(9)).foregroundStyle(Skin.red)
+                        .font(Skin.readout).foregroundStyle(Skin.red)
                         .help("Stop capturing and give the app its own sound back")
                 }
                 Button { model.pinned.toggle() } label: {

@@ -8,7 +8,7 @@ You need macOS 14.2 or later and Xcode 15.2 or later (or the matching Command Li
 git clone https://github.com/c-hri-sw-u/Nightshift.git
 cd Nightshift
 ./build.sh
-open build/Nightshift.app
+open .build/Nightshift.app
 ```
 
 > Every `./build.sh` run produces a new ad-hoc signature, so macOS may ask for permission again, or you may need to remove the old Nightshift entry in Settings and add it back. Releases keep the same Developer ID signature, so their permissions carry over from one version to the next.
@@ -18,14 +18,14 @@ open build/Nightshift.app
 Two command-line modes run without showing any UI, touching audio hardware or asking for permissions:
 
 ```bash
-build/Nightshift.app/Contents/MacOS/Nightshift --self-test          # offline checks of the audio engine
-build/Nightshift.app/Contents/MacOS/Nightshift --snapshot out.png   # render the console to a PNG
+.build/Nightshift.app/Contents/MacOS/Nightshift --self-test          # offline checks of the audio engine
+.build/Nightshift.app/Contents/MacOS/Nightshift --snapshot out.png   # render the console to a PNG
 ```
 
 A third one does launch the real app, for about four seconds: it opens and closes the deck, prints where the panel ended up, and saves what the panel drew (its own content only, not the screen) to `out-collapsed.png` and `out-expanded.png`. It captures no audio.
 
 ```bash
-build/Nightshift.app/Contents/MacOS/Nightshift --debug-capture out.png
+.build/Nightshift.app/Contents/MacOS/Nightshift --debug-capture out.png
 ```
 
 The README's pictures come from `docs/images/source`: `mac.js` photographs the website's pretend Mac in the middle of a mix, and `make.js` draws the others. `--snapshot-deck out.png <cover 1> <cover 2>` draws the app's own open deck at four times its size.
@@ -66,6 +66,7 @@ Once the release is published on GitHub with its zip, DMG and `appcast.xml`, `sc
 | `Artwork.swift` | Asks Spotify or Apple Music for the current track's artwork over AppleScript, on a background queue |
 | `NotchPanel.swift` | The island panel: measuring the notch or drawing one, placement, hover to open, collapse, keyboard |
 | `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |
+| `LoginItem.swift` | Launch at Login, through `SMAppService` |
 | `SelfTest.swift` | `--self-test` |
 
 Signal path: the tap and the output device sit in the same aggregate device, and a single IOProc callback reads, processes and writes. There is no extra buffering, so the added latency is one IO buffer (128 frames ≈ 3 ms when the device accepts it). The render path allocates nothing and takes no locks; the UI talks to it through single-writer fields and request counters.

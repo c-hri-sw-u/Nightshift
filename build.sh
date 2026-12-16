@@ -3,7 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 swift build -c release
-APP="build/Nightshift.app"
+# In a hidden folder, so that Spotlight and the list of apps show only the installed copy
+APP=".build/Nightshift.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Nightshift "$APP/Contents/MacOS/Nightshift"
