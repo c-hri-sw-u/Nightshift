@@ -140,7 +140,7 @@ function endWait() { if (!wait) return; wait = null; decks[0].running = true; ac
 const wake = () => !started ? start(app) : direct ? capture() : captured ? setPlaying(true) : capture(app, 'play');
 function setPlaying(on) {
   playing = on;
-  if (on) inFront = playerShown();
+  if (on) toPlayer();
   if (on) ctx?.resume();
   if (on && !direct) captured = true;
   document.body.classList.toggle('playing', captured || direct);
@@ -353,9 +353,10 @@ fitPhone();
 const nowPlaying = () => songAt(live);
 // As on a Mac, the menu bar names the app in front: the player once it is clicked, Finder after a click on the desktop.
 // Never Nightshift, which takes nobody's place
-let inFront = false;
-const nameFront = () => { $('front').textContent = inFront ? APPS[app].menu : 'Finder'; };
-$('screen').addEventListener('pointerdown', e => { const on = !!e.target.closest('.player'); if (on || e.target === $('screen')) { inFront = on; nameFront(); } });
+let front = 'Finder';   // Or 'player', or 'Notes'
+const nameFront = () => { $('front').textContent = front === 'player' ? APPS[app].menu : front; $('notes').classList.toggle('front', front === 'Notes'); };
+const toPlayer = () => { front = playerShown() ? 'player' : 'Finder'; };
+$('screen').addEventListener('pointerdown', e => { const to = e.target.closest('.player') ? 'player' : e.target.closest('.notes') ? 'Notes' : e.target === $('screen') && 'Finder'; if (to) { front = to; nameFront(); } });
 // A player on the decks is silenced by Nightshift, which plays its sound instead
 const MUTED = '<div class="muted"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.8v4.4h2.8L10 15.8V4.2L5.8 7.8ZM13 8l4 4m0-4-4 4"/></svg>Muted here</div>';
 function drawPlayer() {
@@ -390,13 +391,40 @@ function setApp(i) {
   showPlayer();
 }
 function showPlayer() {
-  inFront = playerShown(); nameFront();
+  toPlayer(); nameFront();
   $('player').animate?.([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
 }
-// The Dock: the three apps the music plays in, with their own icons (CREDITS.md). Nightshift isn't in it: it lives in the
-// menu bar. A click brings a player to the front, as picking it on the decks does
-$('dock').innerHTML = [['Spotify', 'spotify'], ['Music', 'music'], ['Safari', 'safari']].map(([name, file], i) =>
-  `<button data-app="${i}" aria-label="Open ${name}"><img src="img/apps/${file}.webp" width="256" height="256" alt="" draggable="false"><span>${name}</span></button>`).join('');
+// The Dock, with the apps' own icons (CREDITS.md). Nightshift isn't in it: it lives in the menu bar. A click brings an app
+// to the front; a player also becomes the one on the decks, as when picked there
+$('dock').innerHTML = [['Finder', 'class="open" data-front="Finder"'], ['Spotify', 'data-app="0"'], ['Music', 'data-app="1"'], ['Safari', 'data-app="2"'], null, ['Notes', 'class="open" data-front="Notes"']].map(i => i
+  ? `<button ${i[1]} aria-label="Open ${i[0]}"><img src="img/apps/${i[0].toLowerCase()}.webp" width="256" height="256" alt="" draggable="false"><span>${i[0]}</span></button>` : '<hr>').join('');
+// What the visitor was doing before there was music: a Notes window, with the decks always in front of it
+const NOTES = [
+  ['Cheat sheet', 'Keys to press', `<table>${[['← →', 'Cut to one deck while held'], ['W S', 'Deck A louder, quieter'], ['↑ ↓', 'Deck B louder, quieter'], ['M', 'Start or stop the record'], ['Y', 'Match the beats'], ['O', 'Loop four beats'], ['B', 'Backspin'], ['?', 'All the others']].map(([k, t]) => `<tr><th>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ')}</th><td>${t}</td></tr>`).join('')}</table>`],
+  ['How it works', 'A minute behind', '<p>1. Play music anywhere, as always.</p><p>2. Nightshift mutes the player and keeps its sound. The decks play it a minute later.</p><p>3. When the player gets to its next song, that song is ready on Deck B.</p><p>4. So there’s a minute to mix the two.</p>'],
+  ['Tonight', 'One more song', ''],
+];
+const TODO = [['Finish the slides', true], ['Reply to Mara', true], ['One more song', false], ['Do NOT press the air horn', false]];
+let note = 0, horns = 0;
+function drawNotes() {
+  const todo = TODO.map(([t, on], i) => `<button class="todo" data-todo="${i}" role="checkbox" aria-checked="${on}"><i></i>${t}</button>`).join('') + (horns ? `<p class="aside">${horns < 3 ? 'You pressed the air horn.' : `Air horns tonight: ${horns}. The neighbors know.`}</p>` : '');
+  $('notes').innerHTML = `<nav><div class="lights"><i></i><i></i><i></i></div>${NOTES.map(([t, s], i) => `<button data-note="${i}" class="${i === note ? 'on' : ''}"><b>${t}</b>${s}</button>`).join('')}</nav><article><h3>${NOTES[note][0]}</h3>${NOTES[note][2] || todo}</article>`;
+}
+// Three short blasts and a long one, made here
+function horn() {
+  const c = ctx ?? (horn.ctx ??= new AudioContext()), out = c.createGain(), low = c.createBiquadFilter(), t = c.currentTime + .02;
+  c.resume();
+  low.frequency.value = 3200; out.gain.value = 0; low.connect(out).connect(c.destination);
+  for (const [at, long] of [[0, .09], [.15, .09], [.3, .09], [.45, .6]]) { out.gain.setValueAtTime(0, t + at); out.gain.linearRampToValueAtTime(.07, t + at + .012); out.gain.setValueAtTime(.07, t + at + long); out.gain.linearRampToValueAtTime(0, t + at + long + .05); }
+  for (const f of [466, 470, 587, 699]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t + .45); o.frequency.linearRampToValueAtTime(f * .95, t + 1.1); o.connect(low); o.start(t); o.stop(t + 1.15); }
+}
+// Redrawn: the keyboard goes on from where it was; the pointer leaves nothing focused
+const refocus = (s, keys) => { if (keys) $('notes').querySelector(s).focus({ preventScroll: true }); };
+function tick(i, keys) {
+  if (i === 3) { horns++; horn(); TODO[3][1] = true; } else TODO[i][1] = !TODO[i][1];
+  drawNotes(); refocus(`[data-todo="${i}"]`, keys);
+}
+drawNotes();
 const fromDock = i => i === app && started ? showPlayer() : setApp(i);
 let tipTimer;
 function tip(text, ms) { clearTimeout(tipTimer); const t = $('tip'); if (text) t.textContent = text; t.classList.toggle('show', !!text); if (ms) tipTimer = setTimeout(() => t.classList.remove('show'), ms); }
@@ -644,7 +672,7 @@ function grab(e) {
 }
 const drop = e => { if (dragging && dragging.id === e.pointerId) { dragging.up?.(); dragging = null; } };
 $('screen').addEventListener('pointerdown', e => { if (!dragging) grab(e); });
-$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.dock,.player,.start,.down,.coach')) e.preventDefault(); });   // Or Space would press the last button again
+$('screen').addEventListener('mousedown', e => { if (e.target.closest('.panel,.menubar,.dock,.notes,.player,.start,.down,.coach')) e.preventDefault(); });   // Or Space would press the last button again
 addEventListener('pointermove', e => { if (dragging?.id === e.pointerId) for (const ev of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) dragging.move?.(ev); });
 addEventListener('pointerup', drop);
 addEventListener('pointercancel', drop);
@@ -678,6 +706,9 @@ $('screen').addEventListener('click', e => {
   if (el.id === 'start') wake();
   else if (el.id === 'pause') setPlaying(!playing);
   else if (d.app) fromDock(+d.app);
+  else if (d.front) { front = d.front; nameFront(); }
+  else if (d.note) { note = +d.note; front = 'Notes'; nameFront(); drawNotes(); refocus('.on', !e.detail); }
+  else if (d.todo) tick(+d.todo, !e.detail);
   else if (el.id === 'pp') started ? setPlaying(!playing) : start(app, undefined, true);
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song, undefined, true); } }
   else if (el.id === 'stop') stopCapture();
