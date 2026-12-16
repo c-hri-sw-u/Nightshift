@@ -707,7 +707,97 @@ struct MiniSwitch: View {
     }
 }
 
-/// A compact dropdown in a recessed window: the current choice and a small arrow; a click opens a menu of the choices
+/// A dropdown, as the website draws them: a soft dark pill with an icon, or a small recessed window like the readouts
+/// beside it; the current choice and a thin arrow. A click opens a menu under it. The app's own drawing and an NSMenu, as SwiftUI's Menu drops its label's shape and spacing.
+struct Dropdown<Icon: View>: View {
+    let title: String
+    var recessed = false
+    /// Fills the menu each time it opens
+    let build: (NSMenu) -> Void
+    @ViewBuilder let icon: Icon
+
+    @Environment(\.isSnapshot) private var isSnapshot
+    @State private var anchor = MenuAnchor()
+    @State private var hovering = false
+    @State private var open = false
+
+    var body: some View {
+        HStack(spacing: recessed ? 4.5 : 5) {
+            icon
+            Text(title)
+                .font(recessed ? Skin.caption(7.5) : .system(size: 10, weight: .medium))
+                .foregroundStyle(recessed ? Skin.label : Color(red: 0.945, green: 0.937, blue: 0.902))
+                .lineLimit(1)
+            Chevron()
+                .stroke(Skin.label, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                .frame(width: 5.2, height: 2.6)
+                .padding(.horizontal, 0.9)
+        }
+        .padding(.horizontal, recessed ? 7 : 8)
+        .frame(height: recessed ? 17 : 20)
+        .background {
+            if recessed {
+                // A faint light edge along the bottom only
+                let shape = RoundedRectangle(cornerRadius: 5, style: .circular)
+                shape.fill(Skin.recess)
+                    .overlay(Color.white.opacity(0.07).mask(shape.overlay(shape.offset(y: -1).blendMode(.destinationOut)).compositingGroup()))
+            } else {
+                Capsule(style: .circular).fill(open ? Color(red: 0.247, green: 0.247, blue: 0.259) : Color(white: hovering ? 0.2 : 0.16))
+                    .overlay(Capsule(style: .circular).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            }
+        }
+        .background { if !isSnapshot { MenuAnchorView(anchor: anchor) } }
+        .fixedSize()
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: show)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction(.default, show)
+    }
+
+    private func show() {
+        guard !open else { return }
+        open = true
+        // Once it has been drawn as open: the menu blocks until it is closed. Not on the main queue, which would
+        // hold back everything else waiting on it for as long as the menu is up
+        RunLoop.main.perform(inModes: [.common]) {
+            MainActor.assumeIsolated {
+                let menu = NSMenu()
+                menu.autoenablesItems = false
+                build(menu)
+                if let view = anchor.view {
+                    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 4 : -4), in: view)
+                } else {
+                    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                }
+                open = false
+            }
+        }
+    }
+}
+
+private struct Chevron: Shape {
+    func path(in r: CGRect) -> Path {
+        Path { p in
+            p.move(to: CGPoint(x: r.minX, y: r.minY))
+            p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY))
+        }
+    }
+}
+
+/// Where the dropdown is, for its menu
+private final class MenuAnchor { weak var view: NSView? }
+
+private struct MenuAnchorView: NSViewRepresentable {
+    let anchor: MenuAnchor
+    func makeNSView(context: Context) -> NSView { let v = NSView(); anchor.view = v; return v }
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+}
+
+/// The mode: its choices, then settings with check marks, then plain commands
 struct ModeMenu: View {
     let options: [String]
     @Binding var selection: Int
@@ -717,66 +807,24 @@ struct ModeMenu: View {
     var actions: [(title: String, run: () -> Void)] = []
 
     var body: some View {
-        HStack(spacing: 4) {
-            Text(options[selection]).foregroundStyle(Skin.offWhite)
-            Image(systemName: "chevron.down").font(.system(size: 6, weight: .bold)).foregroundStyle(Skin.label)
-        }
-        .font(Skin.caption(7.5)).tracking(0.6)
-        .padding(.horizontal, 7)
-        .frame(height: 17)
-        .background(Well(corner: 5))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            let extra = toggles.map { (title: $0.title, isOn: $0.isOn.wrappedValue, enabled: $0.enabledFor.contains(selection)) }
-            MenuPopper.show(options, selected: selection, toggles: extra, actions: actions.map(\.title)) { picked in
-                if picked < options.count {
-                    selection = picked
-                } else if picked < options.count + toggles.count {
-                    toggles[picked - options.count].isOn.wrappedValue.toggle()
-                } else {
-                    actions[picked - options.count - toggles.count].run()
-                }
-            }
-        }
+        Dropdown(title: options[selection], recessed: true, build: fill) { EmptyView() }
     }
-}
 
-/// Pops a plain menu up under the mouse and reports the item picked
-private final class MenuPopper: NSObject {
-    private let pick: (Int) -> Void
-    private init(_ pick: @escaping (Int) -> Void) { self.pick = pick }
-
-    @objc private func chosen(_ item: NSMenuItem) { pick(item.tag) }
-
-    static func show(_ options: [String], selected: Int, toggles: [(title: String, isOn: Bool, enabled: Bool)],
-                     actions: [String] = [], pick: @escaping (Int) -> Void) {
-        let popper = MenuPopper(pick)
-        let menu = NSMenu()
+    private func fill(_ menu: NSMenu) {
         for (i, title) in options.enumerated() {
-            let item = NSMenuItem(title: title, action: #selector(chosen(_:)), keyEquivalent: "")
-            item.target = popper
-            item.tag = i
-            item.state = i == selected ? .on : .off
+            let item = ActionItem(title) { selection = i }
+            item.state = i == selection ? .on : .off
             menu.addItem(item)
         }
         if !toggles.isEmpty { menu.addItem(.separator()) }
-        menu.autoenablesItems = false
-        for (i, toggle) in toggles.enumerated() {
-            let item = NSMenuItem(title: toggle.title, action: toggle.enabled ? #selector(chosen(_:)) : nil, keyEquivalent: "")
-            item.target = popper
-            item.tag = options.count + i
-            item.state = toggle.isOn ? .on : .off
-            item.isEnabled = toggle.enabled
+        for toggle in toggles {
+            let item = ActionItem(toggle.title) { toggle.isOn.wrappedValue.toggle() }
+            item.state = toggle.isOn.wrappedValue ? .on : .off
+            item.isEnabled = toggle.enabledFor.contains(selection)
             menu.addItem(item)
         }
         if !actions.isEmpty { menu.addItem(.separator()) }
-        for (i, title) in actions.enumerated() {
-            let item = NSMenuItem(title: title, action: #selector(chosen(_:)), keyEquivalent: "")
-            item.target = popper
-            item.tag = options.count + toggles.count + i
-            menu.addItem(item)
-        }
-        menu.popUp(positioning: menu.item(at: selected), at: NSEvent.mouseLocation, in: nil)   // Blocks until closed
+        for action in actions { menu.addItem(ActionItem(action.title, handler: action.run)) }
     }
 }
 

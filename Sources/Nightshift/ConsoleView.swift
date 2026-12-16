@@ -122,54 +122,39 @@ struct ConsoleView: View {
 /// Picks the app to capture
 struct SourceMenu: View {
     @EnvironmentObject var model: DeckModel
-    @Environment(\.isSnapshot) private var isSnapshot
 
     var body: some View {
-        if isSnapshot { label } else { menu }
+        Dropdown(title: model.isRunning ? model.activeName : "Choose source", build: fill) {
+            if let icon = model.activeIcon {
+                // App icons have a clear margin around them: this one shows about 13 points across
+                Image(nsImage: icon).resizable().frame(width: 16, height: 16).padding(.horizontal, -1.5)
+            } else {
+                Circle().fill(model.isRunning ? Skin.red : Color(white: 0.3)).frame(width: 6, height: 6)
+            }
+        }
     }
 
-    private var menu: some View {
-        Menu {
-            if model.sources.isEmpty {
-                Text("No apps are producing sound")
-            }
-            ForEach(model.sources) { src in
-                Button {
-                    if model.activeSourceID == src.id { model.stop() } else { model.start(src) }
-                } label: {
-                    Text((model.activeSourceID == src.id ? "✓ " : (src.isPlaying ? "♪ " : "   ")) + src.name)
-                }
-            }
-            Divider()
-            Button("Refresh") { model.refreshSources() }
-        } label: {
-            label
+    /// The apps making sound, each with its icon: ✓ the one on the decks, ♪ those playing
+    private func fill(_ menu: NSMenu) {
+        model.refreshSources()
+        if model.sources.isEmpty {
+            let none = NSMenuItem(title: "No apps are producing sound", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            menu.addItem(none)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .simultaneousGesture(TapGesture().onEnded { model.refreshSources() })
-    }
-
-    private var label: some View {
-        HStack(spacing: 5) {
-            Group {
-                if let icon = model.activeIcon {
-                    Image(nsImage: icon).resizable().frame(width: 14, height: 14)
-                } else {
-                    Circle().fill(model.isRunning ? Skin.red : Color(white: 0.3)).frame(width: 6, height: 6)
-                }
-                Text(model.isRunning ? model.activeName : "Choose source")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Skin.offWhite)
-                    .lineLimit(1)
+        for source in model.sources {
+            let active = model.activeSourceID == source.id
+            let item = ActionItem(source.name) { if active { model.stop() } else { model.start(source) } }
+            item.state = active || source.isPlaying ? .on : .off
+            if !active { item.onStateImage = NSImage(systemSymbolName: "music.note", accessibilityDescription: "Playing") }
+            if let icon = source.icon?.copy() as? NSImage {
+                icon.size = NSSize(width: 16, height: 16)
+                item.image = icon
             }
-            Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(Skin.label)
+            menu.addItem(item)
         }
-        .padding(.horizontal, 8)
-        .frame(height: 20)
-        .background(Capsule().fill(Color(white: 0.16)))
-        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+        menu.addItem(.separator())
+        menu.addItem(ActionItem("Refresh") { model.refreshSources() })
     }
 }
 
