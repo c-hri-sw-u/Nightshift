@@ -408,11 +408,12 @@ const NOTES = [
   ['Tonight', 'One more song', ''],
 ];
 const TODO = [['Finish the slides', true], ['Reply to Mara', true], ['One more song', false], ['Go to bed', false]];
+const WRITTEN = new Date().toLocaleString('en-US', { dateStyle: 'long', timeStyle: 'short' });
 let note = 0;
 const notes = $('notes'), notesIcon = $('dock').querySelector('[data-front=Notes]');
 function drawNotes() {
   const todo = () => TODO.map(([t, on], i) => `<button class="todo" data-todo="${i}" role="checkbox" aria-checked="${on}"><i></i>${t}</button>`).join('');
-  notes.innerHTML = `<nav><div class="lights"><button data-win="close" aria-label="Close"></button><button data-win="hide" aria-label="Minimize"></button><i></i></div>${NOTES.map(([t, s], i) => `<button data-note="${i}" class="${i === note ? 'on' : ''}"><b>${t}</b>${s}</button>`).join('')}</nav><article><h3>${NOTES[note][0]}</h3>${NOTES[note][2] || todo()}</article>`;
+  notes.innerHTML = `<nav><div class="lights"><button data-win="close" aria-label="Close"></button><button data-win="hide" aria-label="Minimize"></button><i></i></div>${NOTES.map(([t, s], i) => `<button data-note="${i}" class="${i === note ? 'on' : ''}"><b>${t}</b>${s}</button>`).join('')}</nav><article><time>${WRITTEN}</time><h3>${NOTES[note][0]}</h3>${NOTES[note][2] || todo()}</article>`;
 }
 // Redrawn: the keyboard goes on from where it was; the pointer leaves nothing focused
 const refocus = (s, keys) => { if (keys) notes.querySelector(s).focus({ preventScroll: true }); };
@@ -421,7 +422,7 @@ let early;
 function openNotes() {
   if (!tour.over || tour.n < 0) {   // One thing at a time
     const label = notesIcon.querySelector('span');
-    label.textContent = 'After the tour'; clearTimeout(early); early = setTimeout(() => label.textContent = 'Notes', 1800);
+    label.textContent = started ? 'Finish the tour first' : 'Pick a player on the left to start the tour'; clearTimeout(early); early = setTimeout(() => label.textContent = 'Notes', 2800);
     return;
   }
   const was = !notes.hidden;
