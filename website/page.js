@@ -354,9 +354,10 @@ const nowPlaying = () => songAt(live);
 // As on a Mac, the menu bar names the app in front: the player once it is clicked, Finder after a click on the desktop.
 // Never Nightshift, which takes nobody's place
 let front = 'Finder';   // Or 'player', or 'Notes'
-const nameFront = () => { $('front').textContent = front === 'player' ? APPS[app].menu : front; $('notes').classList.toggle('front', front === 'Notes'); };
+const nameFront = () => { $('front').textContent = front === 'player' ? APPS[app].menu : front; $('notes').classList.toggle('front', front === 'Notes'); if (front !== 'Finder') $('screen').dataset.top = front; };
+const bringUp = to => { front = to; nameFront(); };
 const toPlayer = () => { front = playerShown() ? 'player' : 'Finder'; };
-$('screen').addEventListener('pointerdown', e => { const to = e.target.closest('.player') ? 'player' : e.target.closest('.notes') ? 'Notes' : e.target === $('screen') && 'Finder'; if (to) { front = to; nameFront(); } });
+$('screen').addEventListener('pointerdown', e => { const to = e.target.closest('.player') ? 'player' : e.target.closest('.notes') ? 'Notes' : e.target === $('screen') && 'Finder'; if (to) bringUp(to); });
 function drawPlayer() {
   const { song: now } = nowPlaying(), next = order[(order.indexOf(now) + 1) % order.length], a = APPS[app];
   const pp = `<button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button>`;
@@ -375,7 +376,7 @@ function drawPlayer() {
   // Where the sound comes from: the player itself, until Nightshift silences it and plays it on the decks
   const at = captured ? 'Muted here' : direct && playing ? 'Playing here' : '';
   if (at) $('sound').textContent = at;
-  $('sound').classList.toggle('show', !!at);
+  $('sound').className = `sound w${app}${at ? ' show' : ''}`;
   drawPlayer.now = now;
   $$('[data-app]').forEach((b, i) => b.classList.toggle('on', i === app));
   nameFront();
@@ -398,34 +399,57 @@ function showPlayer() {
 }
 // The Dock, with the apps' own icons (CREDITS.md). Nightshift isn't in it: it lives in the menu bar. A click brings an app
 // to the front; a player also becomes the one on the decks, as when picked there
-$('dock').innerHTML = [['Finder', 'class="open" data-front="Finder"'], ['Spotify', 'data-app="0"'], ['Music', 'data-app="1"'], ['Safari', 'data-app="2"'], null, ['Notes', 'class="open" data-front="Notes"']].map(i => i
+$('dock').innerHTML = [['Finder', 'class="open" data-front="Finder"'], ['Spotify', 'data-app="0"'], ['Music', 'data-app="1"'], ['Safari', 'data-app="2"'], null, ['Notes', 'data-front="Notes"']].map(i => i
   ? `<button ${i[1]} aria-label="Open ${i[0]}"><img src="img/apps/${i[0].toLowerCase()}.webp" width="256" height="256" alt="" draggable="false"><span>${i[0]}</span></button>` : '<hr>').join('');
-// What the visitor was doing before there was music: a Notes window, with the decks always in front of it
+// A Notes window, opened from the Dock once the tour is over: it can be dragged, closed and covered, and is always behind the decks
 const NOTES = [
   ['Cheat sheet', 'Keys to press', `<table>${[['← →', 'Cut to one deck while held'], ['W S', 'Deck A louder, quieter'], ['↑ ↓', 'Deck B louder, quieter'], ['M', 'Start or stop the record'], ['Y', 'Match the beats'], ['O', 'Loop four beats'], ['B', 'Backspin'], ['?', 'All the others']].map(([k, t]) => `<tr><th>${k.split(' ').map(x => `<kbd>${x}</kbd>`).join(' ')}</th><td>${t}</td></tr>`).join('')}</table>`],
   ['How it works', 'A minute behind', '<p>1. Play music anywhere, as always.</p><p>2. Nightshift mutes the player and keeps its sound. The decks play it a minute later.</p><p>3. When the player gets to its next song, that song is ready on Deck B.</p><p>4. So there’s a minute to mix the two.</p>'],
   ['Tonight', 'One more song', ''],
 ];
-const TODO = [['Finish the slides', true], ['Reply to Mara', true], ['One more song', false], ['Do NOT press the air horn', false]];
-let note = 0, horns = 0;
+const TODO = [['Finish the slides', true], ['Reply to Mara', true], ['One more song', false], ['Go to bed', false]];
+let note = 0;
+const notes = $('notes'), notesIcon = $('dock').querySelector('[data-front=Notes]');
 function drawNotes() {
-  const todo = TODO.map(([t, on], i) => `<button class="todo" data-todo="${i}" role="checkbox" aria-checked="${on}"><i></i>${t}</button>`).join('') + (horns ? `<p class="aside">${horns < 3 ? 'You pressed the air horn.' : `Air horns tonight: ${horns}. The neighbors know.`}</p>` : '');
-  $('notes').innerHTML = `<nav><div class="lights"><i></i><i></i><i></i></div>${NOTES.map(([t, s], i) => `<button data-note="${i}" class="${i === note ? 'on' : ''}"><b>${t}</b>${s}</button>`).join('')}</nav><article><h3>${NOTES[note][0]}</h3>${NOTES[note][2] || todo}</article>`;
-}
-// Three short blasts and a long one, made here
-function horn() {
-  const c = ctx ?? (horn.ctx ??= new AudioContext()), out = c.createGain(), low = c.createBiquadFilter(), t = c.currentTime + .02;
-  c.resume();
-  low.frequency.value = 3200; out.gain.value = 0; low.connect(out).connect(c.destination);
-  for (const [at, long] of [[0, .09], [.15, .09], [.3, .09], [.45, .6]]) { out.gain.setValueAtTime(0, t + at); out.gain.linearRampToValueAtTime(.07, t + at + .012); out.gain.setValueAtTime(.07, t + at + long); out.gain.linearRampToValueAtTime(0, t + at + long + .05); }
-  for (const f of [466, 470, 587, 699]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t + .45); o.frequency.linearRampToValueAtTime(f * .95, t + 1.1); o.connect(low); o.start(t); o.stop(t + 1.15); }
+  const todo = () => TODO.map(([t, on], i) => `<button class="todo" data-todo="${i}" role="checkbox" aria-checked="${on}"><i></i>${t}</button>`).join('');
+  notes.innerHTML = `<nav><div class="lights"><button data-win="close" aria-label="Close"></button><button data-win="hide" aria-label="Minimize"></button><i></i></div>${NOTES.map(([t, s], i) => `<button data-note="${i}" class="${i === note ? 'on' : ''}"><b>${t}</b>${s}</button>`).join('')}</nav><article><h3>${NOTES[note][0]}</h3>${NOTES[note][2] || todo()}</article>`;
 }
 // Redrawn: the keyboard goes on from where it was; the pointer leaves nothing focused
-const refocus = (s, keys) => { if (keys) $('notes').querySelector(s).focus({ preventScroll: true }); };
-function tick(i, keys) {
-  if (i === 3) { horns++; horn(); TODO[3][1] = true; } else TODO[i][1] = !TODO[i][1];
-  drawNotes(); refocus(`[data-todo="${i}"]`, keys);
+const refocus = (s, keys) => { if (keys) notes.querySelector(s).focus({ preventScroll: true }); };
+function tick(i, keys) { TODO[i][1] = !TODO[i][1]; drawNotes(); refocus(`[data-todo="${i}"]`, keys); }
+let early;
+function openNotes() {
+  if (!tour.over || tour.n < 0) {   // One thing at a time
+    const label = notesIcon.querySelector('span');
+    label.textContent = 'After the tour'; clearTimeout(early); early = setTimeout(() => label.textContent = 'Notes', 1800);
+    return;
+  }
+  const was = !notes.hidden;
+  notes.hidden = false; notesIcon.classList.add('open'); $('screen').classList.add('noted');
+  // Left with its buttons under the decks, where nobody could close it: back to where it opens
+  const p = box.querySelector('.panel').getBoundingClientRect(), r = notes.getBoundingClientRect();
+  if (spot && r.left + 60 > p.left && r.left < p.right && r.top + 12 < p.bottom) { spot = null; notes.style.left = notes.style.top = ''; }
+  keepIn(); bringUp('Notes');
+  if (!was) notes.animate?.([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
 }
+// Minimized, it is still open: the dot stays
+function closeNotes(quit) { notes.hidden = true; $('screen').classList.remove('noted'); if (quit) notesIcon.classList.remove('open'); toPlayer(); nameFront(); }
+// Where it has been dragged to: between the menu bar and the Dock, and between the sides. Not dragged yet, it is where the styles put it
+let spot = null;
+function keepIn() {
+  if (!spot || notes.hidden) return;
+  spot = { x: clamp(spot.x, 0, $('screen').clientWidth - notes.offsetWidth), y: clamp(spot.y, document.querySelector('.menubar').offsetHeight, $('dock').offsetTop - 1 - notes.offsetHeight) };
+  Object.assign(notes.style, { left: spot.x + 'px', top: spot.y + 'px' });
+}
+new ResizeObserver(keepIn).observe($('screen'));
+// The bubble about the sound, level with the player's icon
+new ResizeObserver(() => $('sound').style.setProperty('--up', $('player').offsetHeight - 17 + 'px')).observe($('player'));
+notes.addEventListener('pointerdown', e => {
+  if (e.button || dragging || e.target.closest('button')) return;   // By anything that isn't a button: the decks can cover its title bar
+  const x = e.clientX - notes.offsetLeft, y = e.clientY - notes.offsetTop;
+  dragging = { id: e.pointerId, move: m => { spot = { x: m.clientX - x, y: m.clientY - y }; keepIn(); } };
+  try { notes.setPointerCapture(e.pointerId); } catch {}
+});
 drawNotes();
 const fromDock = i => i === app && started ? showPlayer() : setApp(i);
 let tipTimer;
@@ -708,8 +732,9 @@ $('screen').addEventListener('click', e => {
   if (el.id === 'start') wake();
   else if (el.id === 'pause') setPlaying(!playing);
   else if (d.app) fromDock(+d.app);
-  else if (d.front) { front = d.front; nameFront(); }
-  else if (d.note) { note = +d.note; front = 'Notes'; nameFront(); drawNotes(); refocus('.on', !e.detail); }
+  else if (d.front) d.front === 'Notes' ? openNotes() : bringUp('Finder');
+  else if (d.win) closeNotes(d.win === 'close');
+  else if (d.note) { note = +d.note; bringUp('Notes'); drawNotes(); refocus('.on', !e.detail); }
   else if (d.todo) tick(+d.todo, !e.detail);
   else if (el.id === 'pp') started ? setPlaying(!playing) : start(app, undefined, true);
   else if (d.song) { if (started) playSong(+d.song); else { set(+d.song); start(+d.song, undefined, true); } }
