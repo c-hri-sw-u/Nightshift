@@ -5,9 +5,6 @@
 *{box-sizing:border-box;margin:0;padding:0}body{width:1280px;background:transparent;font:400 21px/1.42 Archivo;color:#a9a9a6}
 .wide{font-family:Archivo;font-weight:800;font-stretch:125%;text-transform:uppercase;line-height:1;white-space:nowrap}
 #name-dark,#name-light{display:inline-block;font-size:60px;padding:4px 2px;letter-spacing:-.01em}#name-dark{color:#f1efe6}#name-light{color:#131314}
-#console{position:relative;width:1280px;height:560px;border-radius:26px;overflow:hidden;background:#10100f}
-#console::before{content:"";position:absolute;inset:-30px;background:url(SITE/img/deck.webp) 50% 88%/1340px auto;filter:blur(9px)}
-#console img{position:relative;width:1180px;display:block;margin:0 auto;filter:drop-shadow(0 14px 26px #000000b0)}
 /* The second of each pair is for phones */
 .how{width:1280px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;position:relative}#how-phone{width:560px;grid-template-columns:1fr 1fr;font-size:20px}
 .time{background:#191917;border-radius:18px;padding:34px 24px 28px;width:1280px}#time-phone{width:560px;font-size:22px;padding:30px 14px 26px}
@@ -18,7 +15,6 @@
 .how .go svg{width:20px}
 </style>
 <span id="name-dark" class="wide">Nightshift</span><br><span id="name-light" class="wide">Nightshift</span>
-<div id="console"><img src="deck.png"></div>
 <ul id="how" class="how"></ul><br><ul id="how-phone" class="how"></ul><br><div id="time" class="time"></div><br><div id="time-phone" class="time"></div>
 <script>
 const O = '#ff6b3d', B = '#9ebdff', W = '#e6e3db';

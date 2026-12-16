@@ -28,7 +28,7 @@ A third one does launch the real app, for about four seconds: it opens and close
 build/Nightshift.app/Contents/MacOS/Nightshift --debug-capture out.png
 ```
 
-The README's pictures come from `docs/images/source`: `--snapshot-deck out.png <cover 1> <cover 2>` draws the open deck at four times its size, and `make.js` puts the pictures together.
+The README's pictures come from `docs/images/source`: `mac.js` photographs the website's pretend Mac in the middle of a mix, and `make.js` draws the others. `--snapshot-deck out.png <cover 1> <cover 2>` draws the app's own open deck at four times its size.
 
 ## Localization
 

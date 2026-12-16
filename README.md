@@ -17,7 +17,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-e6e3db?style=flat-square&labelColor=2a2a2d" alt="License: GPL 3.0"></a>
 </p>
 
-![The open decks, hanging from the top of the screen: one song playing on Deck A, the next one waiting on Deck B](docs/images/console.png)
+![A Mac’s screen: the decks hang from the notch, mixing two songs, with a Notes window of shortcuts behind them and Spotify playing in the corner](docs/images/mac.png)
 
 ## How it works
 
@@ -101,6 +101,10 @@ open build/Nightshift.app
 ```
 
 Needs Xcode 15.2 or later. The code layout, developer tools and release steps are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## The name
+
+It comes from the film *Club Kid* (Jordan Firstman, 2026), where a ten-year-old picks it as his DJ name. Not DJ Nightshift, not The Nightshift. Just Nightshift.
 
 ## License
 
