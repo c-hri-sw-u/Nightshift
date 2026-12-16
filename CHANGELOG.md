@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- The source picker and the MIX / SCRATCH menu look the way they do on the website. The source picker is a pill again, with the app's icon at the right size, and both menus open right under their button.
+
 ## 0.2.3
 
 - Nightshift updates itself: it looks for a new version once a day, shows what is new, and installs it when you say so. Never while the decks are in use: the update then waits in the menu until you stop. **Check for Updates…** in the menu looks at once, and **Check Automatically** turns the daily look off.
