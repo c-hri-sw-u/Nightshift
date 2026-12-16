@@ -521,7 +521,7 @@ const trayMenu = () => {
     ...isPhone.matches ? [] : [{ label: shown ? 'Hide Deck' : 'Show Deck', run() { setPinned(!shown); open(!shown); } }, null],
     { label: 'Source', off: true }, ...sourceMenu().slice(0, APPS.length).map(i => ({ ...i, mark: '' })),
     ...captured ? [{ label: 'Stop Capturing', run: stopCapture }] : [],
-    null, { label: 'Island', off: true, hint: '▸' }, { label: 'Scratch Sensitivity', off: true, hint: '▸' }, { label: 'Reverse Scratch Direction', on: backward, run() { backward = !backward; } },
+    null, { label: 'Island', off: true, hint: '▸' }, { label: 'Scratch Sensitivity', off: true, hint: '▸' }, { label: 'Reverse Scratch Direction', on: backward, run() { backward = !backward; } }, { label: 'Launch at Login', off: true },
     ...isPhone.matches ? [] : [null, { label: 'Keyboard Shortcuts…', run() { open(true); setPinned(true); card(true); } }],
     null, { label: 'Quit Nightshift', off: true },
   ];

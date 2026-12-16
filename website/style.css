@@ -7,7 +7,7 @@
   --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,monospace;
   --ink:#f0efeb; --soft:#a9a9a6; --dusk:#222224; --night:#131314; --sun:#ff9a62;
   /* The console's own palette, from Skin.swift */
-  --body:#222225; --bodytop:#2a2a2d; --key:#343438; --recess:#0b0b0d; --off:#f1efe6; --label:#808080;
+  --body:#1a1a1c; --bodytop:#212123; --key:#343438; --recess:#0b0b0d; --off:#f1efe6; --label:#808080;
   --orange:#ff6b3d; --ice:#9ebdff; --green:#85e699; --red:#ff544d;
 }
 *{box-sizing:border-box;min-width:0}
@@ -162,7 +162,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .menu .logo{width:1.15em;height:1.15em}.menu button:focus em{color:inherit}
 .menu hr{height:1px;margin:5px 9px;border:0;background:#ffffff24}
 [hidden]{display:none!important}
-.stop{color:var(--red);font:500 9px/17px var(--mono)}
+.stop{color:var(--red);font:500 9.5px/17px var(--mono)}
 .pin{width:18px;height:18px;display:grid;place-items:center}
 .pin.on path{stroke:var(--orange);fill:var(--orange)}
 .k,.pad{background:var(--key)}

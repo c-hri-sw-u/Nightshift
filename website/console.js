@@ -118,7 +118,7 @@ const pin = '<svg width="11" height="13" viewBox="0 0 11 13" fill="none" stroke=
 function consolePanel(decks) {
   return `<div class="panel">${notchShape(778, 286, 10, 24)}
     <div class="head"><div><button class="src" id="source" aria-haspopup="menu" title="The app to play with"><i></i><span></span> ${chevron}</button><span class="status" id="status"></span></div>
-      <div><button class="out well" id="mode" aria-haspopup="menu" style="font-size:7.5px" title="MIX or SCRATCH, and settings">MIX ${chevron}</button><span class="out well" id="delay" title="How far the deck you hear is behind the player"></span><button class="stop" id="stop">Stop</button><button id="pin" class="pin" title="Keep the decks open when the pointer leaves" aria-label="Keep the decks open">${pin}</button></div></div>
+      <div><button class="out well" id="mode" aria-haspopup="menu" title="MIX or SCRATCH, and settings">MIX ${chevron}</button><span class="out well" id="delay" title="How far the deck you hear is behind the player"></span><button class="stop" id="stop">Stop</button><button id="pin" class="pin" title="Keep the decks open when the pointer leaves" aria-label="Keep the decks open">${pin}</button></div></div>
     <div class="row3">${deckUnit(0, decks[0])}${mixer()}${deckUnit(1, decks[1])}<div class="card" id="card" hidden></div></div></div>`;
 }
 
