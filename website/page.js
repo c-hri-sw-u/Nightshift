@@ -727,7 +727,7 @@ box.addEventListener('wheel', e => {
 // Buttons reached with the keyboard or a screen reader come as clicks without a pointer
 $('screen').addEventListener('click', e => {
   const el = e.target.closest('button');
-  if (isPhone.matches && started && e.target.closest('.panel')) { if (!e.target.closest('.platter')) tip('On a Mac, this works too', 2200); return; }
+  if (isPhone.matches && started && e.target.closest('.panel')) { if (!e.target.closest('.platter')) tip('Try more features\non your Mac', 2200); return; }
   if (!el) { if (e.target.closest('.island')) open(true); return; }
   const d = el.dataset;
   if (el.id === 'start') wake();
