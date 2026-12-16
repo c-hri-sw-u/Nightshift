@@ -357,8 +357,6 @@ let front = 'Finder';   // Or 'player', or 'Notes'
 const nameFront = () => { $('front').textContent = front === 'player' ? APPS[app].menu : front; $('notes').classList.toggle('front', front === 'Notes'); };
 const toPlayer = () => { front = playerShown() ? 'player' : 'Finder'; };
 $('screen').addEventListener('pointerdown', e => { const to = e.target.closest('.player') ? 'player' : e.target.closest('.notes') ? 'Notes' : e.target === $('screen') && 'Finder'; if (to) { front = to; nameFront(); } });
-// A player on the decks is silenced by Nightshift, which plays its sound instead
-const MUTED = '<div class="muted"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7.8v4.4h2.8L10 15.8V4.2L5.8 7.8ZM13 8l4 4m0-4-4 4"/></svg>Muted here</div>';
 function drawPlayer() {
   const { song: now } = nowPlaying(), next = order[(order.indexOf(now) + 1) % order.length], a = APPS[app];
   const pp = `<button id="pp" aria-label="${playing ? 'Pause' : 'Play'}"><svg width="14" height="16" viewBox="0 0 14 16" fill="#131314">${playing ? '<rect width="5" height="16" rx="1.5"/><rect x="9" width="5" height="16" rx="1.5"/>' : '<path d="M2 1v14l11-7Z"/>'}</svg></button>`;
@@ -373,7 +371,11 @@ function drawPlayer() {
     () => `<header>${lights}<span>${logo(a)}</span></header><div class="sleeve">${thumb(now)}</div><div class="now">${words}${pp}</div>${bar}<ul class="list">${row(next)}</ul>`,
     // A video in a browser
     () => `<header>${lights}<span class="url">${logo(a)}</span></header><div class="video"><svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><svg y="-35" width="160" height="160" viewBox="0 0 100 100">${now.cover}</svg></svg>${bar}</div><div class="now">${words}${pp}</div><ul class="list">${row(next)}</ul>`,
-  ][app]() + (captured ? MUTED : '');
+  ][app]();
+  // Where the sound comes from: the player itself, until Nightshift silences it and plays it on the decks
+  const at = captured ? 'Muted here' : direct && playing ? 'Playing here' : '';
+  if (at) $('sound').textContent = at;
+  $('sound').classList.toggle('show', !!at);
   drawPlayer.now = now;
   $$('[data-app]').forEach((b, i) => b.classList.toggle('on', i === app));
   nameFront();
