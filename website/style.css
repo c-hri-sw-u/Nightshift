@@ -216,8 +216,6 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 /* Notes: to begin with, its title bar behind the decks. What is between it and the player's window is the way to the download */
 .screen{--side:clamp(20px,4vw,64px);--nl:clamp(20px,2.4vw,48px);--nw:min(60%,860px);--nh:min(600px,100% - var(--i)*1.92 - 154px)}
 .notes{--nav:clamp(170px,15.2vw,240px);position:absolute;left:var(--nl);width:var(--nw);bottom:calc(var(--i)*1.92 + 4px);height:var(--nh);display:flex;border-radius:14px;overflow:hidden;background:#fff;color:#1d1d1f;box-shadow:0 0 0 .5px #00000066,0 18px 50px #00000080;font:16px/1.45 var(--ui);transition:filter .9s}
-/* The page's own button, not a window: always in front, and beside the player rather than over it */
-.screen.noted .down{left:min((100% + var(--nl) + var(--nw) - var(--side) - 352px)/2,100% - var(--side) - 352px - 114px)}
 /* Windows: behind the decks and the Dock, the one last used in front of the other */
 .screen{isolation:isolate}.screen::before{z-index:-4}.notes,.player,.sound{z-index:-2}
 .screen[data-top=Notes] .notes,.screen[data-top=player] :is(.player,.sound){z-index:-1}
@@ -287,7 +285,7 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 .coach strong{display:block;margin:3px 0 5px;font-size:1.12em;line-height:1.25}
 .bit{position:absolute;z-index:-1;top:0;pointer-events:none}.bit svg{display:block}
 /* Once the tour is over: the way down to the download */
-.down{position:absolute;z-index:2;left:50%;bottom:calc(var(--i)*1.92 + 12px);display:flex;gap:14px;align-items:center;height:64px;padding:0 32px 0 36px;border-radius:16px;background:var(--off);color:#131314;font:600 22px/1 "Archivo",var(--ui);white-space:nowrap;box-shadow:0 10px 34px #00000080;transform:translate(-50%,14px);opacity:0;visibility:hidden;transition:opacity 1.2s .5s,transform 1.2s .5s cubic-bezier(.2,.8,.3,1),visibility 0s .5s,left .35s cubic-bezier(.2,.8,.3,1)}
+.down{position:absolute;z-index:2;left:50%;bottom:calc(var(--i)*1.92 + 12px);display:flex;gap:14px;align-items:center;height:64px;padding:0 32px 0 36px;border-radius:16px;background:var(--off);color:#131314;font:600 22px/1 "Archivo",var(--ui);white-space:nowrap;box-shadow:0 10px 34px #00000080;transform:translate(-50%,14px);opacity:0;visibility:hidden;transition:opacity 1.2s .5s,transform 1.2s .5s cubic-bezier(.2,.8,.3,1),visibility 0s .5s}
 .down.show{opacity:1;visibility:visible;transform:translate(-50%,0)}.down:hover{background:#fff}
 .down.show svg{animation:nod 1.9s 2s ease-in-out infinite}@keyframes nod{50%{transform:translateY(3px)}}
 @media(prefers-reduced-motion:reduce){.down.show svg,.coach.won.show small path{animation:none}}

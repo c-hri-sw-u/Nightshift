@@ -426,7 +426,7 @@ function openNotes() {
     return;
   }
   const was = !notes.hidden;
-  notes.hidden = false; notesIcon.classList.add('open'); $('screen').classList.add('noted');
+  notes.hidden = false; notesIcon.classList.add('open');
   // Left with its buttons under the decks, where nobody could close it: back to where it opens
   const p = box.querySelector('.panel').getBoundingClientRect(), r = notes.getBoundingClientRect();
   if (spot && r.left + 60 > p.left && r.left < p.right && r.top + 12 < p.bottom) { spot = null; notes.style.left = notes.style.top = ''; }
@@ -434,7 +434,7 @@ function openNotes() {
   if (!was) notes.animate?.([{ opacity: 0, transform: 'translateY(14px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1)' });
 }
 // Minimized, it is still open: the dot stays
-function closeNotes(quit) { notes.hidden = true; $('screen').classList.remove('noted'); if (quit) notesIcon.classList.remove('open'); toPlayer(); nameFront(); }
+function closeNotes(quit) { notes.hidden = true; if (quit) notesIcon.classList.remove('open'); toPlayer(); nameFront(); }
 // Where it has been dragged to: between the menu bar and the Dock, and between the sides. Not dragged yet, it is where the styles put it
 let spot = null;
 function keepIn() {
