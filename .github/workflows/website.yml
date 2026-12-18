@@ -1,5 +1,5 @@
 name: Website
-# Publishes website/ to GitHub Pages: https://c-hri-sw-u.github.io/Nightshift/
+# Publishes website/ to GitHub Pages: https://nightshift.gochris.work/
 on:
   push:
     branches: [website]
