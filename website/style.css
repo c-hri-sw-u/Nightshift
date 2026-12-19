@@ -337,9 +337,9 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 .more{margin-top:22px}
 .more summary{display:flex;align-items:center;gap:6px 18px;padding:14px 10px;color:var(--soft);font-size:16px;cursor:pointer;list-style:none}
 .more summary::-webkit-details-marker{display:none}.more summary b{font-size:clamp(23px,2.1vw,30px);font-weight:600;line-height:1.15;letter-spacing:-.015em;color:var(--ink)}.more summary:hover,.more summary:hover b{color:var(--off)}
-.more i{position:relative;flex:none;width:20px;height:20px;margin-left:auto}
-.more i::before,.more i::after{content:"";position:absolute;left:0;top:9px;width:20px;height:2px;background:currentColor;transition:transform .25s}
-.more i::after{transform:rotate(90deg)}.more[open] i::after{transform:none}
+.more>summary i{position:relative;flex:none;width:20px;height:20px;margin-left:auto}
+.more>summary i::before,.more>summary i::after{content:"";position:absolute;left:0;top:9px;width:20px;height:2px;background:currentColor;transition:transform .25s}
+.more>summary i::after{transform:rotate(90deg)}.more[open]>summary i::after{transform:none}
 .moves .wall{margin-top:10px;gap:10px}
 .wall li{display:flex;flex-direction:column;padding:18px;border-radius:12px;background:#111110}
 .wall .two{grid-column:span 2}
@@ -349,6 +349,7 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:6px;background:#3
 .wall strong{font:700 30px/40px var(--wide);letter-spacing:-.02em}
 .keys{display:flex;flex-wrap:wrap;gap:5px}.keys kbd{display:grid;place-items:center;min-width:24px;height:24px;padding:0 5px;font-size:12px}
 .faq{border-top:1px solid #ffffff1a}.faq .more{margin:0;border-top:1px solid #ffffff1a}.faq h2+.more{margin-top:30px;border-top:0}.faq .more summary{flex-wrap:nowrap;position:static;padding:18px 10px}.faq .more summary b{font-size:clamp(18px,1.5vw,22px)}.faq .more summary i{position:relative;right:auto;top:auto}
+.faq .fig{padding:4px 10px 34px;font-family:var(--ui)}   /* A picture under an answer: figures.js draws it */
 .faq .more p{padding:0 10px 24px;max-width:62ch;color:var(--soft);font-size:clamp(17px,1.3vw,19px);line-height:1.5}
 .star{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px;border-top:1px solid #ffffff1a}
 .band.star{padding-block:clamp(34px,3.4vw,50px)}.star p{color:var(--soft);font-size:clamp(19px,1.65vw,24px)}.star p b{font-weight:600;color:var(--ink)}

@@ -484,8 +484,9 @@ function openMenu(from, items, byKey) {
   el.innerHTML = items.map((i, n) => i ? `<button role="menuitem${'on' in i ? 'checkbox' : ''}" ${'on' in i ? `aria-checked="${i.on}"` : ''} data-item="${n}" tabindex="-1" ${i.off ? 'disabled' : ''}>${ticks ? `<b>${i.on ? '✓' : i.mark || ''}</b>` : ''}${i.icon || ''}<span>${i.label}</span>${i.hint ? `<em>${i.hint}</em>` : ''}</button>` : '<hr>').join('');
   const r = from.getBoundingClientRect(), box = $('screen').getBoundingClientRect();
   $('screen').append(el);
-  el.style.left = clamp(r.left - box.left - 9, 6, box.width - el.offsetWidth - 24) + 'px';   // 9 is the screen's border
-  el.style.top = r.bottom - box.top - 4 + 'px';
+  const edge = $('screen').clientLeft;   // the screen's border: 9, or 6 on a phone
+  el.style.left = clamp(r.left - box.left - edge, 6, box.width - el.offsetWidth - 24) + 'px';
+  el.style.top = r.bottom - box.top - edge + 5 + 'px';
   from.setAttribute('aria-expanded', 'true');
   menu = { el, from };
   const all = $$('button:not(:disabled)', el);
