@@ -1128,6 +1128,7 @@ enum SelfTest {
 
         sandChecks(check)
         effectChecks(check)
+        scratchChecks(check)
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
@@ -1333,6 +1334,58 @@ enum SelfTest {
         s = Scene(speed: -20, touching: true, spinning: true, peak: 0.5, echoMix: 0.6, reduceMotion: true)
         run(calm, 1, &s)
         check("Reduce Motion: no light from the hand, Spin or the echo", calm.isDark, "")
+    }
+
+    /// The record under a hand: the hand's position arrives in steps, and the record should still turn evenly
+    static func scratchChecks(_ check: (String, Bool, String) -> Void) {
+        let sr = 48_000.0, n = 128
+
+        /// Plays a tone, then drags the record backward at a steady `speed`, with `rate` updates a second.
+        /// Returns the slowest and fastest the record turned (as a share of the hand's speed) and the loudest output.
+        func drag(speed: Double, rate: Double, tone: Double) -> (slow: Double, fast: Double, peak: Float) {
+            let e = ScratchEngine(sampleRate: sr, seconds: 12)
+            var input = [Float](repeating: 0, count: n), outL = input, outR = input
+            var phase = 0.0, frame = 0, nextUpdate = 0.0
+            var slow = Double.infinity, fast = 0.0, peak: Float = 0
+            let touchAt = Int(6 * sr), measureFrom = Int(6.4 * sr), end = Int(7.4 * sr)
+            while frame < end {
+                for i in 0..<n { input[i] = Float(sin(phase) * 0.5); phase += 2 * .pi * tone / sr }
+                if frame >= touchAt {
+                    if !e.a.touching { e.a.touching = true; nextUpdate = Double(frame) }
+                    while nextUpdate <= Double(frame) {
+                        e.a.gestureAccum -= speed * sr / rate
+                        nextUpdate += sr / rate
+                    }
+                }
+                e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
+                frame += n
+                if frame > measureFrom {
+                    slow = min(slow, -e.a.velocity / speed); fast = max(fast, -e.a.velocity / speed)
+                    for i in 0..<n { peak = max(peak, abs(outL[i])) }
+                }
+            }
+            return (slow, fast, peak)
+        }
+        for rate in [60.0, 120] {
+            let d = drag(speed: 1, rate: rate, tone: 440)
+            check("a steady hand turns the record evenly, at \(Int(rate)) updates a second", d.slow > 0.75 && d.fast < 1.25,
+                  String(format: "%.2f to %.2f of the hand's speed", d.slow, d.fast))
+        }
+        let high = drag(speed: 3, rate: 120, tone: 12_000).peak
+        check("a fast scratch leaves out what would fold back as noise", high < 0.02, String(format: "peak %.4f", high))
+        let slowPeak = drag(speed: 0.3, rate: 120, tone: 1_000).peak, fastPeak = drag(speed: 2, rate: 120, tone: 1_000).peak
+        check("a slow scratch is quieter than a fast one", slowPeak < 0.4 && fastPeak > 0.55,
+              String(format: "%.2f at 0.3x, %.2f at 2x", slowPeak, fastPeak))
+
+        // At normal speed the cartridge changes nothing, right after a scratch included
+        var c = Cartridge(sampleRate: sr)
+        var worst: Float = 0
+        for i in 0..<Int(sr) {
+            let x = Float(sin(Double(i) * 0.05)) * 0.5
+            let y = c.process(x, x, speed: i < 9_600 ? 2 : 1).0
+            if i > 9_600 + 4_800 { worst = max(worst, abs(y - x)) }
+        }
+        check("the cartridge is flat at normal speed", worst < 1e-3, String(format: "off by %.6f", worst))
     }
 
     static func tempoChecks(_ check: (String, Bool, String) -> Void) {

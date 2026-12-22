@@ -8,6 +8,8 @@
 - Three dots beside the pin open the menu bar icon's menu, right on the deck.
 - The key that halves the loop reads **/2**, as ÷2 looked like a plus.
 - The A and B beside the crossfader follow it: the letter of the deck it leaves dims.
+- Scratching sounds more like a record. The record turns evenly under your fingers instead of lurching with every update from the trackpad, and slows down under your hand rather than stopping dead.
+- The sound follows the speed the way a cartridge does: quieter when the record is slow, with more middle when it is fast. Fast scratches and backspins no longer pick up harsh digital noise.
 
 ## 0.4.0
 
