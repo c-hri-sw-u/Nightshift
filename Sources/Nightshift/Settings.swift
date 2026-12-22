@@ -247,7 +247,7 @@ private struct GeneralPage: View {
                 Row("Launch at login") { Switch("Launch at login", $settings.launchAtLogin) }
                 if settings.canUpdate {
                     Row("Check for updates automatically") {
-                        Button { settings.checkForUpdates() } label: { Text("Check Now").modifier(Pill()) }
+                        Button { settings.checkForUpdates() } label: { KeyLabel(title: "Check Now") }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Check for updates now")
                         Switch("Check for updates automatically", $settings.automaticUpdates)
@@ -321,6 +321,23 @@ private struct Switch: View {
     }
 }
 
+/// A key with a word on it, lit from behind while on
+private struct KeyLabel: View {
+    let title: String
+    var on = false
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 11, weight: .medium))
+            .keyPrint(.black, lit: on)
+            .fixedSize()
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .background(KeyFace(corner: 5, lit: on ? 1 : 0))
+            .contentShape(Rectangle())
+    }
+}
+
 /// One of a few: a row of keys, the chosen one lit
 private struct Choice<Value: Equatable>: View {
     let options: [(title: String, value: Value)]
@@ -331,14 +348,7 @@ private struct Choice<Value: Equatable>: View {
             ForEach(Array(options.enumerated()), id: \.offset) { _, option in
                 let on = selection == option.value
                 Button { selection = option.value } label: {
-                    Text(option.title)
-                        .font(.system(size: 11, weight: .medium))
-                        .keyPrint(.black, lit: on)
-                        .fixedSize()
-                        .padding(.horizontal, 9)
-                        .frame(height: 22)
-                        .background(KeyFace(corner: 5, lit: on ? 1 : 0))
-                        .contentShape(Rectangle())
+                    KeyLabel(title: option.title, on: on)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
