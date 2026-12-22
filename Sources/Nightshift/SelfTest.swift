@@ -1127,6 +1127,7 @@ enum SelfTest {
         }
 
         sandChecks(check)
+        effectChecks(check)
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
@@ -1214,6 +1215,113 @@ enum SelfTest {
         let red = Mosaic.colors(of: cover(0.1, 0.9))
         let left = red[Sand.index(-8, 0)], right = red[Sand.index(8, 0)]
         check("the lamps have the cover's colors, the right way round", left[0] > left[1] * 1.5 && abs(right[0] - right[1]) < 2, "")
+    }
+
+    /// The moving mosaics on the covers, drawn 30 times a second
+    static func effectChecks(_ check: (String, Bool, String) -> Void) {
+        typealias Scene = CoverEffects.Scene
+        let lamps = WaitingRecord.lamps
+        var t = 0.0
+        func run(_ fx: CoverEffects, _ seconds: Double, _ s: inout Scene, each: (Double) -> Void = { _ in }) {
+            for _ in 0..<Int((seconds * 30).rounded()) {
+                t += 1.0 / 30
+                s.turned += s.speed / 30 / 1.8
+                fx.advance(to: t, s)
+                each(t)
+            }
+        }
+        func angle(_ l: WaitingRecord.Lamp) -> Double {   // Clockwise from the needle, -π…π
+            let x = atan2(Double(l.j), Double(l.i)) - CoverEffects.needle
+            return atan2(sin(x), cos(x))
+        }
+
+        // Filter: left covers from the top, right from the bottom, and the more it is turned the more
+        var shares: [Double] = [], form = true, mirrored = true
+        for w in [0.1, 0.3, 0.6, 1.0] {
+            let left = CoverEffects(), right = CoverEffects()
+            var a = Scene(filter: -w), b = Scene(filter: w)
+            run(left, 0.2, &a); run(right, 0.2, &b)
+            shares.append(Double(lamps.filter { left.covered[$0.k] }.count) / Double(lamps.count))
+            let clear = lamps.filter { !left.covered[$0.k] }.map(\.j).min() ?? 12, under = lamps.filter { left.covered[$0.k] }.map(\.j).max() ?? -12
+            form = form && under < clear
+            mirrored = mirrored && lamps.allSatisfy { left.covered[$0.k] == right.covered[Sand.index($0.i, -$0.j)] }
+        }
+        check("filter: to the left the mosaic comes from the top, to the right from the bottom", form && mirrored, "")
+        check("filter: the more it is turned, the more is covered", zip(shares, shares.dropFirst()).allSatisfy { $0 < $1 } && shares[0] > 0 && shares[3] < 0.85,
+              shares.map { String(format: "%.0f%%", $0 * 100) }.joined(separator: " "))
+        let knob = CoverEffects()
+        var s = Scene(speed: 1, peak: 0.5, filter: 0.015)
+        run(knob, 0.3, &s)
+        check("filter: nothing at the middle of the knob", knob.isDark, "")
+        s.filter = -0.5
+        var shapes = Set<[Bool]>()
+        run(knob, 1, &s) { _ in shapes.insert(knob.covered) }
+        let lively = shapes.count
+        s.peak = 0; s.speed = 0; shapes = []
+        run(knob, 1, &s) { _ in shapes.insert(knob.covered) }
+        check("filter: its edge moves with the sound and rests without it", lively >= 8 && shapes.count == 1, "\(lively) shapes in a second, \(shapes.count) at rest")
+        s.filter = 0
+        run(knob, 0.3, &s)
+        check("filter: back at the middle, the cover is whole", knob.isDark, "")
+
+        // Echo: a stab, then its repeats
+        let echo = CoverEffects()
+        s = Scene(speed: 1, peak: 0.5, echoMix: 0.6, echoFeedback: 0.6, echoTime: 0.4)
+        let began = t
+        run(echo, 0.1, &s)
+        s.peak = 0
+        var births: [Double: Double] = [:]
+        run(echo, CoverEffects.tail(time: 0.4, feedback: 0.6) + 1.5, &s) { _ in
+            for (at, how) in zip(echo.ringTimes, echo.ringStrengths) { births[at] = how }
+        }
+        let times = births.keys.sorted()
+        let onTime = times.enumerated().allSatisfy { abs($1 - times[0] - Double($0) * 0.4) < 0.002 && abs(times[0] - began - 0.4) < 0.1 }
+        let weaker = zip(times, times.dropFirst()).allSatisfy { abs(births[$1]! / births[$0]! - 0.6) < 0.01 }
+        check("echo: a ring for each repeat, in time and as much weaker", times.count == 7 && onTime && weaker, "\(times.count) rings")
+        check("echo: dark once it has died away", echo.isDark, "")
+        s.peak = 0.5
+        run(echo, 1.5, &s)
+        let on = !echo.isDark
+        s.echoMix = 0
+        run(echo, 1.2, &s)
+        check("echo: gone with the knob", on && echo.isDark, "")
+
+        // Scratching: the light lies where the hand has taken the record
+        var ahead: [Double] = []
+        for speed in [1.5, -1.5] {
+            let hand = CoverEffects()
+            s = Scene(speed: speed, touching: true, peak: 0.5)
+            run(hand, 0.3, &s)
+            func sum(_ side: (Double) -> Bool) -> Double { lamps.filter { hypot(Double($0.i), Double($0.j)) > 3 && side(angle($0)) }.reduce(0) { $0 + hand.light[$1.k] } }
+            let after = sum { $0 > 0.2 && $0 < 1 }, before = sum { $0 < -0.2 && $0 > -1 }
+            ahead.append((after - before) / max(after + before, 0.001))
+            s.speed = 0   // The hand rests on the record
+            run(hand, 1.5, &s)
+            check("scratching \(speed > 0 ? "forward" : "back"): a still hand leaves the cover clear", hand.isDark, "")
+        }
+        check("scratching: the light goes the way of the hand", ahead[0] > 0.9 && ahead[1] < -0.9, String(format: "%.2f forward, %.2f back", ahead[0], ahead[1]))
+
+        // Spin: two arms, as far round as each other, and dark when the record stops
+        let spin = CoverEffects()
+        s = Scene(speed: -20, spinning: true, peak: 0.5)
+        var arms = false, peak = 0.0
+        for _ in 0..<40 {
+            let speed = s.speed
+            run(spin, 1.0 / 30, &s) { _ in
+                peak = max(peak, spin.fade)
+                if speed > -3 && speed < -2 {
+                    arms = lamps.contains { spin.light[$0.k] > 0.3 } && lamps.allSatisfy { abs(spin.light[$0.k] - spin.light[Sand.index(-$0.i, -$0.j)]) < 0.05 }
+                }
+            }
+            s.speed *= exp(-1 / 30 / 0.116)
+            if s.speed > -0.02 { s.speed = 0; s.spinning = false }
+        }
+        check("Spin: two arms, and nothing left when the record stops", arms && peak > 0.8 && spin.isDark, String(format: "mosaic at %.0f%%", peak * 100))
+
+        let calm = CoverEffects()
+        s = Scene(speed: -20, touching: true, spinning: true, peak: 0.5, echoMix: 0.6, reduceMotion: true)
+        run(calm, 1, &s)
+        check("Reduce Motion: no light from the hand, Spin or the echo", calm.isDark, "")
     }
 
     static func tempoChecks(_ check: (String, Bool, String) -> Void) {

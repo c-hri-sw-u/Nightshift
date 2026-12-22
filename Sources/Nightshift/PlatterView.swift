@@ -14,6 +14,9 @@ struct PlatterView: View {
     /// The hourglass is on the record: from the start of the wait until the light that ends it has passed
     @State private var hourglass = false
     @State private var ended: Date?
+    @State private var effects = CoverEffects()
+    /// The layer of the effects is on the record: while there is one, and until its light is out
+    @State private var showsEffects = false
 
     /// Deck A, waiting for the delay to build: seconds to go
     private var waiting: Double? {
@@ -91,7 +94,7 @@ struct PlatterView: View {
 
                 // The part that turns
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { time in
-                    let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)   // 33⅓ rpm: one turn = 1.8 s
+                    let turns = model.turns(id)
                     // One record or the other, never one showing through the other
                     ZStack {
                         if let warmUp {
@@ -131,6 +134,9 @@ struct PlatterView: View {
                     .animation(nil, value: warmUp == nil)
 
                 if waits { WaitingRecord(sand: sand, mosaic: mosaic.image(of: artwork), building: waiting, ended: ended).padding(inset + 0.4 * u) }
+                else if warmUp == nil && model.isRunning && (showsEffects || model.hasEffect(id)) {
+                    EffectsRecord(effects: effects, artwork: artwork, scene: { model.effectScene(id) }).padding(inset + 0.4 * u)
+                }
 
                 Tonearm(parked: waiting != nil || warmUp?.armUp == true, move: armMove).allowsHitTesting(false)
 
@@ -144,6 +150,16 @@ struct PlatterView: View {
         }
         .aspectRatio(1, contentMode: .fit)
         .opacity(model.isRunning ? 1 : 0.6)
+        .onChange(of: model.hasEffect(id), initial: true) { _, now in
+            if now { showsEffects = true }
+        }
+        .task(id: model.hasEffect(id)) {
+            guard !model.hasEffect(id), showsEffects else { return }
+            // Long enough for the light to go out, and for the echo to die away
+            let tail = model.echoMix > 0 ? CoverEffects.tail(time: model.effectScene(id).echoTime, feedback: model.echoFeedback) : 0
+            try? await Task.sleep(for: .seconds(tail + 1.3))
+            if !Task.isCancelled { showsEffects = false }
+        }
         .onChange(of: waiting != nil, initial: true) { was, now in
             if now {
                 hourglass = true

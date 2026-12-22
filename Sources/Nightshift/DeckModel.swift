@@ -601,6 +601,22 @@ final class DeckModel: ObservableObject {
 
     /// Frames the record has turned through, for drawing the rotation
     func rotationFrames(_ id: DeckID) -> Double { deck(id)?.rotationFrames ?? 0 }
+    /// Turns of a record so far, at 33⅓ rpm: 1.8 s each
+    func turns(_ id: DeckID) -> Double { rotationFrames(id) / (sampleRate * 1.8) }
+
+    /// Whether something is being done to a deck's sound that shows on its cover
+    func hasEffect(_ id: DeckID) -> Bool {
+        isRunning && (isTouching(id) || status(id).spinning || abs(id == .a ? filterA : filterB) >= CoverEffects.detent
+            || (echoMix > 0 && Double(status(id).peak) > CoverEffects.silence))
+    }
+
+    /// What the moving mosaics on its cover are drawn from
+    func effectScene(_ id: DeckID) -> CoverEffects.Scene {
+        guard let e = engine, let d = deck(id) else { return .init() }
+        return .init(turned: turns(id), speed: d.velocity, touching: isTouching(id), spinning: d.spinning, peak: Double(d.peak),
+                     filter: Double(d.filter), beat: d.filter == 0 ? nil : beatPhase(id),
+                     echoMix: echoMix, echoFeedback: echoFeedback, echoTime: e.echoTime)
+    }
 
     // MARK: Waveforms
     /// The loudness of everything in Deck A's buffer, one peak per 1/150 s, kept up to date off the audio thread
@@ -1008,7 +1024,7 @@ final class DeckModel: ObservableObject {
     /// The beat grid of a deck's song (for the self-tests)
     func beatGridForTests(_ k: Int) -> (origin: Double, period: Double)? { beatGrid(k) }
 
-    /// Where in its beat a deck is, 0…1 (for the self-tests)
+    /// Where in its beat a deck is, 0…1
     func beatPhase(_ id: DeckID) -> Double? {
         guard let g = beatGrid(id.rawValue), let d = deck(id) else { return nil }
         let x = (position(d) - g.origin) / g.period

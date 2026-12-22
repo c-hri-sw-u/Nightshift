@@ -10,7 +10,8 @@ final class Sand {
     /// How much of the upper half is full at the start (with more, the heap would reach up into the neck), and how long
     /// before the end its last grain leaves
     private static let fill = 0.8, tail = 1.5
-    private static let half = 12, side = 25
+    private static let half = 12
+    static let side = 25
     private static let dt = 1.0 / 60
     private static let gravity = 48.0, topSpeed = 30.0   // In cells
 
@@ -231,59 +232,75 @@ final class Mosaic {
     /// 25 × 25 pixels, a lamp each. Made once per cover
     func image(of cover: NSImage?) -> Image {
         if let made, cover === self.cover { return made }
-        var pixels = [UInt8](repeating: 255, count: Self.side * Self.side * 4)
+        var pixels = [UInt8](repeating: 255, count: Sand.side * Sand.side * 4)
         for (k, c) in Self.colors(of: cover).enumerated() {
             for n in 0..<3 { pixels[k * 4 + n] = UInt8(c[n].rounded()) }
         }
-        let bitmap = pixels.withUnsafeMutableBytes { Self.context($0.baseAddress, Self.side)?.makeImage() }
-        let image = bitmap.map { Image(decorative: $0, scale: 1).interpolation(.none) } ?? Image(nsImage: NSImage())
+        let image = Self.image(&pixels) ?? Image(nsImage: NSImage())
         self.cover = cover
         made = image
         return image
     }
 
-    private static let side = 25, fine = 8   // `fine`: pixels looked at along a lamp's side
+    /// The cover's radius against the lamps', which end just inside it
+    static let coverSize = 74 / 73.6
+
+    /// 25 × 25 pixels, a lamp each
+    static func image(_ pixels: inout [UInt8]) -> Image? {
+        pixels.withUnsafeMutableBytes { context($0.baseAddress, Sand.side)?.makeImage() }
+            .map { Image(decorative: $0, scale: 1).interpolation(.none) }
+    }
 
     private static func context(_ data: UnsafeMutableRawPointer?, _ side: Int) -> CGContext? {
         CGContext(data: data, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
 
-    /// Red, green and blue of each lamp, 0…255, by `Sand.index`. Covers are evened out first, so the hourglass reads as
-    /// well on a black one as on a white one. Without a cover, gray
+    /// Red, green and blue of each lamp, 0…255, by `Sand.index`, with the hourglass in them
     static func colors(of cover: NSImage?) -> [[Double]] {
+        var colors = averages(of: cover, side: Sand.side, fine: 8, across: 2 * Sand.radius * coverSize)
+        let lamps = WaitingRecord.lamps
+        even(&colors, over: lamps.map(\.k))
+        var shown = [[Double]](repeating: [0, 0, 0], count: colors.count)
+        for lamp in lamps { shown[lamp.k] = colors[lamp.k].map { $0 * (lamp.around ? around : glass) } }
+        return shown
+    }
+
+    /// The cover in `side` × `side` cells, each its average there, looked at `fine` times along a side. The cover is
+    /// `across` cells wide. Without one, gray
+    static func averages(of cover: NSImage?, side: Int, fine: Int, across: Double) -> [[Double]] {
         var colors = [[Double]](repeating: [115, 115, 115], count: side * side)
+        guard let cover, let cg = cover.cgImage(forProposedRect: nil, context: nil, hints: nil), cg.width > 0, cg.height > 0 else { return colors }
         let big = side * fine
         var pixels = [UInt8](repeating: 0, count: big * big * 4)
-        if let cover, let cg = cover.cgImage(forProposedRect: nil, context: nil, hints: nil), cg.width > 0, cg.height > 0 {
-            pixels.withUnsafeMutableBytes { bytes in
-                guard let ctx = context(bytes.baseAddress, big) else { return }
-                // As large as on the record, which it fills
-                let across = 2 * Sand.radius * 74 / 73.6 * Double(fine)
-                let scale = across / Double(min(cg.width, cg.height))
-                let w = Double(cg.width) * scale, h = Double(cg.height) * scale
-                ctx.interpolationQuality = .medium
-                ctx.setFillColor(gray: 0, alpha: 1)
-                ctx.fill(CGRect(x: 0, y: 0, width: big, height: big))
-                ctx.draw(cg, in: CGRect(x: (Double(big) - w) / 2, y: (Double(big) - h) / 2, width: w, height: h))
-            }
-            for j in 0..<side {
-                for i in 0..<side {
-                    var sum = [0, 0, 0]
-                    for y in 0..<fine { for x in 0..<fine {
-                        let p = ((j * fine + y) * big + i * fine + x) * 4
-                        for n in 0..<3 { sum[n] += Int(pixels[p + n]) }
-                    } }
-                    colors[j * side + i] = sum.map { Double($0) / Double(fine * fine) }
-                }
+        pixels.withUnsafeMutableBytes { bytes in
+            guard let ctx = context(bytes.baseAddress, big) else { return }
+            // As on the record, which it fills
+            let scale = across * Double(fine) / Double(min(cg.width, cg.height))
+            let w = Double(cg.width) * scale, h = Double(cg.height) * scale
+            ctx.interpolationQuality = .medium
+            ctx.setFillColor(gray: 0, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: big, height: big))
+            ctx.draw(cg, in: CGRect(x: (Double(big) - w) / 2, y: (Double(big) - h) / 2, width: w, height: h))
+        }
+        for j in 0..<side {
+            for i in 0..<side {
+                var sum = [0, 0, 0]
+                for y in 0..<fine { for x in 0..<fine {
+                    let p = ((j * fine + y) * big + i * fine + x) * 4
+                    for n in 0..<3 { sum[n] += Int(pixels[p + n]) }
+                } }
+                colors[j * side + i] = sum.map { Double($0) / Double(fine * fine) }
             }
         }
-        let lamps = WaitingRecord.lamps
-        let mean = lamps.reduce(0) { $0 + 0.2126 * colors[$1.k][0] + 0.7152 * colors[$1.k][1] + 0.0722 * colors[$1.k][2] } / Double(lamps.count)
+        return colors
+    }
+
+    /// Evens covers out, so a mosaic reads as well on a black one as on a white one. `cells`: those that show
+    static func even(_ colors: inout [[Double]], over cells: [Int]) {
+        let mean = cells.reduce(0) { $0 + 0.2126 * colors[$1][0] + 0.7152 * colors[$1][1] + 0.0722 * colors[$1][2] } / Double(cells.count)
         let gain = min(3, max(0.75, 115 / (mean + 8)))
-        var shown = [[Double]](repeating: [0, 0, 0], count: side * side)
-        for lamp in lamps { shown[lamp.k] = colors[lamp.k].map { min(255, $0 * gain + 26) * (lamp.around ? around : glass) } }
-        return shown
+        for k in colors.indices { colors[k] = colors[k].map { min(255, $0 * gain + 26) } }
     }
 }
 

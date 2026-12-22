@@ -141,6 +141,7 @@ Mixer:
 - **Kill keys**: the label under each EQ knob is a key. Click it to take that band out completely (it lights up), click again to bring it back; the knob keeps its position. Option-click kills only while the button is held.
 - **FILTER** (one per deck, at the outer ends of the knob row): left of center is low-pass, right is high-pass; it snaps to the center, which is off.
 - **ECHO / TIME / FDBK**: echo amount, delay time (in beats while the tempo is known) and feedback.
+- **On the covers**: these show on the records as moving mosaics in the cover's own colors. Scratching draws a trail of light that turns with the record, broader when it is louder; **Spin** two arms; the echo a ring for each repeat, weaker as they are. The filter covers the cover from the top (low-pass) or from the bottom (high-pass), further the more you turn it, for as long as it is on. With Reduce Motion on, only the filter shows, and its edge stays still.
 
 Deck B's small buttons under **GRAB** choose how many seconds to grab, and whether the sample loops or stops at its end.
 
