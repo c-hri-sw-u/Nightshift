@@ -128,7 +128,7 @@ final class DeckModel: ObservableObject {
     @Published var autoHandoff = UserDefaults.standard.object(forKey: "autoHandoff") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoHandoff, forKey: "autoHandoff") }
     }
-    /// The console's metal, chosen in the menu bar icon's menu
+    /// The console's metal, chosen in the settings
     @Published var theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .black
     func choose(_ theme: Theme) {
         self.theme = theme
@@ -142,8 +142,16 @@ final class DeckModel: ObservableObject {
     private var grooveArmed = false
     /// The opening the warm-up beat was last matched to: where it starts, and how much of it had been heard
     private var grooveMatched: (start: Double, frames: Double)?
-    /// The keyboard shortcuts card over the console (? or the mode menu)
-    @Published var showShortcuts = false
+    /// Opens the settings window at a page (? opens the shortcuts). The app sets it
+    var openSettings: (SettingsPage) -> Void = { _ in }
+    /// The part of the deck a tip is about: it stays lit while the rest dims
+    @Published var hint: Hint?
+    /// A source was chosen by hand. The app puts a word about the audio permission before the very first one
+    lazy var pick: (AudioSource) -> Void = { [weak self] in self?.start($0) }
+    /// Starts the tips again. The app sets it
+    var showTips: () -> Void = {}
+    /// Sound has come in from the captured app, so macOS lets us hear it
+    var hearsSource: Bool { (engine?.a.writeIndex ?? 0) > 4_800 }
     /// Pitch in percent, -8 … +8 (applies in MIX)
     @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0); if !syncing { syncLock[0] = false } } }
     @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1); if !syncing { syncLock[1] = false } } }
@@ -226,8 +234,12 @@ final class DeckModel: ObservableObject {
 
     // Gesture feel
     /// Milliseconds of audio per point of finger travel on the trackpad
-    @Published var sensitivity: Double = 3.0
-    @Published var reverseDirection = false
+    @Published var sensitivity = UserDefaults.standard.object(forKey: "sensitivity") as? Double ?? 3.0 {
+        didSet { UserDefaults.standard.set(sensitivity, forKey: "sensitivity") }
+    }
+    @Published var reverseDirection = UserDefaults.standard.bool(forKey: "reverseDirection") {
+        didSet { UserDefaults.standard.set(reverseDirection, forKey: "reverseDirection") }
+    }
 
     // State (refreshed at 20 Hz)
     @Published private(set) var a = DeckStatus()
@@ -1317,7 +1329,7 @@ final class DeckModel: ObservableObject {
         }
         guard down else { return false }
         if code == 44 && shift {   // ?
-            if !isRepeat { showShortcuts.toggle() }
+            if !isRepeat { openSettings(.shortcuts) }
             return true
         }
         if let i = cueKeys.firstIndex(of: code) {
@@ -1374,6 +1386,20 @@ final class DeckModel: ObservableObject {
     }
 
     /// `songs`: two songs for the README's picture, playing a minute behind; without them, a few seconds of made-up ones
+    /// MIX with `heard` seconds of a song in, for the hourglass
+    func loadWaitingPreview(heard: Double) {
+        let e = ScratchEngine(sampleRate: 48_000, seconds: 70)
+        apply(to: e)
+        engine = e
+        isRunning = true
+        activeSourceID = "preview"
+        activeName = "Music"
+        status = "Capturing Music (48000 Hz)."
+        renderPreview(blocks: Int(heard * 48_000 / 512))
+        baseArt = Song(art: nil, title: "First Song — Some Artist")
+        poll()
+    }
+
     func loadPreview(mix: Bool = false, seconds: Double = 10, songs: [Song]? = nil) {
         mixMode = false   // The previews start in SCRATCH; the MIX one switches over once it has two songs
         let e = ScratchEngine(sampleRate: 48_000, seconds: seconds)

@@ -18,7 +18,10 @@ final class PanelState: ObservableObject {
 
 /// Borderless panel that can take the keyboard without activating the app
 final class NotchPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    /// Only while the deck is open: when another window of ours closes, AppKit hands the keyboard to the next one that
+    /// can have it, and a closed deck would swallow what is typed for the app in use
+    var takesKeys = false
+    override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
     // Borderless windows are not constrained to the visible frame, but be explicit: this one covers the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -47,6 +50,10 @@ final class NotchController {
     private var keyMonitor: Any?
     private var hoverTicks = 0
     private var outsideSince: Date?
+    /// Opened from the menu: the pointer still has to get here, so the deck waits for it this long
+    private var waitForPointer: Date?
+    /// A tip is under the deck: it stays open wherever the pointer is, but Esc still closes it
+    var hold = false { didSet { if oldValue && !hold { waitForPointer = Date().addingTimeInterval(4) } } }
     private var islandRect = NSRect.zero     // In screen coordinates
     private var observers: [NSObjectProtocol] = []
     private var cancellables: Set<AnyCancellable> = []
@@ -178,22 +185,46 @@ final class NotchController {
         return NSRect(x: islandRect.minX - ear, y: islandRect.minY, width: islandRect.width + ear * 2, height: islandRect.height + 2)
     }
 
+    /// From the menu. Not pinned: once the pointer has been on the deck, it closes when the pointer leaves, as always
     func toggle() {
         if state.expanded {
             model.pinned = false
             collapse()
         } else {
-            model.pinned = true
             expand()
+            waitForPointer = Date().addingTimeInterval(8)
         }
     }
+
+    /// From the menu, apart from showing the deck: pinned, it stays open wherever the pointer is. Pinning a closed deck opens it
+    func togglePin() {
+        if state.expanded && model.pinned {
+            model.pinned = false
+            waitForPointer = Date().addingTimeInterval(8)
+        } else {
+            expand()
+            model.pinned = true
+        }
+    }
+
+    /// Where the deck is on screen while open; nothing while closed
+    var openFrame: NSRect { state.expanded ? consoleRect : NSRect(x: islandRect.midX, y: islandRect.maxY, width: 0, height: 0) }
+
+    /// The middle of the lower edge of the deck or, while closed, of the island; for what hangs under it
+    var underside: NSPoint {
+        state.expanded ? NSPoint(x: consoleRect.midX, y: consoleRect.minY) : NSPoint(x: islandRect.midX, y: islandRect.minY)
+    }
+
+    var level: NSWindow.Level { panel.level }
 
     func expand() {
         guard !state.expanded else { return }
         outsideSince = nil
+        waitForPointer = nil
         state.showConsole = true
         state.islandVisible = true
         panel.ignoresMouseEvents = false
+        panel.takesKeys = true
         panel.orderFrontRegardless()
         model.refreshSources()
         withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) { state.expanded = true }
@@ -208,6 +239,7 @@ final class NotchController {
         model.cut(.b, false)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { state.expanded = false }
         panel.ignoresMouseEvents = true
+        panel.takesKeys = false
         // A non-activating panel that is key keeps the keyboard until it leaves the screen, so take it off
         // and put it straight back.
         if panel.isKeyWindow {
@@ -234,7 +266,10 @@ final class NotchController {
             return
         }
         let inside = consoleRect.insetBy(dx: -10, dy: -10).contains(mouse)
-        if inside || model.pinned || model.isTouching || NSEvent.pressedMouseButtons != 0 {
+        if inside || hold || model.pinned || model.isTouching || NSEvent.pressedMouseButtons != 0 {
+            outsideSince = nil
+            if inside { waitForPointer = nil }
+        } else if let until = waitForPointer, Date() < until {
             outsideSince = nil
         } else if let since = outsideSince {
             if Date().timeIntervalSince(since) > 0.45 { collapse() }
@@ -247,10 +282,6 @@ final class NotchController {
     private func handleKey(code: UInt16, down: Bool, flags: NSEvent.ModifierFlags, isRepeat: Bool, windowNumber: Int) -> Bool {
         guard state.expanded, windowNumber == panel.windowNumber else { return false }
         if !flags.intersection([.command, .control]).isEmpty { return false }
-        if down && code == 53 && model.showShortcuts {   // Esc closes the shortcuts card first
-            model.showShortcuts = false
-            return true
-        }
         if down && code == 53 {   // Esc
             model.pinned = false
             collapse()
@@ -295,9 +326,10 @@ struct NotchShape: Shape {
         p.move(to: CGPoint(x: rect.minX - t, y: rect.minY))
         p.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.minY + t), control: CGPoint(x: rect.minX, y: rect.minY))
         p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - b))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + b, y: rect.maxY), control: CGPoint(x: rect.minX, y: rect.maxY))
+        // True arcs, like the sheet's corners inside them: a quad curve is squarer, and the black edge bulged at the corners
+        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX + b, y: rect.maxY), radius: b)
         p.addLine(to: CGPoint(x: rect.maxX - b, y: rect.maxY))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY - b), control: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY - b), radius: b)
         p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + t))
         p.addQuadCurve(to: CGPoint(x: rect.maxX + t, y: rect.minY), control: CGPoint(x: rect.maxX, y: rect.minY))
         p.closeSubpath()
@@ -337,6 +369,15 @@ struct NotchRootView: View {
         }
         .frame(width: width, height: height)
         .clipShape(shape(expanded: expanded))
+        .overlay {
+            // The last tip: this is where the deck lives
+            if model.hint == .notch && !expanded {
+                shape(expanded: false).stroke(Skin.light, lineWidth: 1.6)
+                    .shadow(color: Color(hex: 0xdcebf0).opacity(0.8), radius: 5)
+                    .shadow(color: Color(hex: 0xdcebf0).opacity(0.4), radius: 12)
+                    .transition(.opacity)
+            }
+        }
         .opacity(state.islandVisible || state.showConsole ? 1 : 0)
         .animation(.spring(response: 0.36, dampingFraction: 0.8), value: model.isRunning)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -344,7 +385,7 @@ struct NotchRootView: View {
     }
 
     private func shape(expanded: Bool) -> NotchShape {
-        NotchShape(topRadius: expanded ? 10 : 6, bottomRadius: expanded ? 24 : 10)
+        NotchShape(topRadius: expanded ? 10 : 6, bottomRadius: expanded ? Layout.corner : 8.5)
     }
 }
 

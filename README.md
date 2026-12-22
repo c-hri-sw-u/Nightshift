@@ -64,7 +64,7 @@ Deck A then waits up to a minute while the delay builds. **PLAY** starts at once
 
 ### Permissions
 
-- **System audio recording**, asked the first time. No prompt, or no sound? Open **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, and pick the app again.
+- **System audio recording**, asked when you first pick an app. Nothing is saved or sent. No prompt, or no sound? Open **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, and pick the app again.
 - **Control of Spotify or Apple Music**, only if you use them: it reads the song’s name and cover, and when the song changes. You can decline it.
 
 ## Keys

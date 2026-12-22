@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0
+
+- The first launch opens the deck and shows you around in four short tips, on the deck itself. Close them at any point; **Show Tips** on the settings' About page brings them back.
+- Before macOS asks about recording audio, Nightshift says why. If no sound comes in, it says what to turn on and takes you there.
+- The minute before Deck A starts is an hourglass on its record: the time in large cells of light, with sand heaping up under it.
+- A settings window, with a page for the basics, one for every keyboard shortcut in a size you can read, and one about the app. The menu bar icon's menu is down to the deck, the sources, Settings and Quit.
+- Show Deck and Pin Deck are two things in the menu now. A deck that is only shown closes when the pointer leaves it.
+- Scratch sensitivity and direction are remembered.
+- The deck's two menus open right under their buttons, with every item in view.
+- Lit keys look right again: their light fills the key, with round corners, instead of sticking out at the bottom right.
+- The black edge around the console is as wide at the corners as along the sides.
+- The record has as much room above it as beside it, and the song names no longer float above an empty strip.
+- A new app icon: a record and its tonearm in cells of light, on black metal.
+
 ## 0.3.0
 
 - A new look: one sheet of blasted metal instead of three cards. Keys light up from behind when they are on, the level meter and the song names shine through the metal, and the record stands out from the panel, with its progress as a ring of light in the rim.

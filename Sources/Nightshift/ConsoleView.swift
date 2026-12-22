@@ -4,11 +4,13 @@ import SwiftUI
 enum Layout {
     static let deckWidth: CGFloat = 275
     static let mixerWidth: CGFloat = 201
-    static let bodyHeight: CGFloat = 240
+    static let bodyHeight: CGFloat = 237
     /// The song name's row at the foot of each deck (part of `bodyHeight`)
     static let songStrip: CGFloat = 16
     static let gap: CGFloat = 1.5      // The seams between the three parts of the sheet
     static let margin: CGFloat = 5     // The black edge left, right and below
+    static let corner: CGFloat = 24    // The panel's bottom corners
+    static let plateCorner = corner - margin     // The sheet's: around the same centre, so the black edge stays as wide
     static let platter: CGFloat = 176
     static let minHeaderHeight: CGFloat = 32
 
@@ -33,26 +35,31 @@ struct ConsoleView: View {
             }
             .frame(height: Layout.bodyHeight)
             .environment(\.metal, model.theme.deck)
-            .overlay { if model.showShortcuts { ShortcutsCard() } }
         }
         .padding(.horizontal, Layout.margin)
         .padding(.bottom, Layout.margin)
         .frame(width: Layout.width, height: Layout.height(header: notch.height))
+        .overlayPreferenceValue(HintFrames.self) { frames in
+            GeometryReader { geo in
+                if let hint = model.hint, let frame = frames[hint] { HintLight(hint: hint, target: geo[frame]).transition(.opacity) }
+            }
+            .animation(.easeInOut(duration: 0.3), value: model.hint)
+            .allowsHitTesting(false)
+        }
         .onAppear { model.refreshSources() }
     }
 
     /// MIX, while Deck A waits for the delay to build: first listening for the song's beat, then (with the
     /// warm-up beat on) playing along until Deck A comes in
     private var waitStage: (title: String, detail: String, listening: Bool)? {
-        guard model.isRunning, model.mixMode, let building = model.mix.building, !model.a.motorRunning else { return nil }
-        let wait = Int(building.rounded(.up))
-        let when = String(format: "%d:%02d", wait / 60, wait % 60)
+        // How long it takes is on the record itself, large
+        guard model.isRunning, model.mixMode, model.mix.building != nil, !model.a.motorRunning else { return nil }
         guard let bpm = model.mix.bpm[0], model.mix.bpmSure[0] else {
             return ("Listening for the beat",
-                    model.warmUpBeat ? "The warm-up beat starts once it's found" : "Deck A comes in at \(when)", true)
+                    model.warmUpBeat ? "Drums start once it's found" : "Deck A starts by itself", true)
         }
         return (model.warmUpBeat ? String(format: "Warm-up beat · %.0f BPM", bpm) : String(format: "%.0f BPM", bpm),
-                "Deck A comes in on the beat in \(when)", false)
+                "Deck A comes in on the beat", false)
     }
 
     /// What the decks are doing. While all is well that is one short line; the full one says what to check when there is
@@ -68,6 +75,7 @@ struct ConsoleView: View {
         HStack(spacing: 0) {
             HStack(spacing: 8) {
                 SourceMenu()
+                    .anchorPreference(key: HintFrames.self, value: .bounds) { [.source: $0] }
                 if let stage = waitStage {
                     // MIX, while Deck A waits for the delay: what is happening, so the wait doesn't feel dead
                     VStack(alignment: .leading, spacing: 1) {
@@ -104,16 +112,17 @@ struct ConsoleView: View {
                 Spacer(minLength: 0)
                 ModeMenu(options: ["Mix", "Scratch"], selection: Binding(get: { model.mixMode ? 0 : 1 }, set: { model.mixMode = $0 == 0 }),
                          toggles: [("Auto hand-off", $model.autoHandoff, [0]), ("Warm-up beat", $model.warmUpBeat, [0])],
-                         actions: [("Keyboard Shortcuts   ?", { model.showShortcuts = true })])
+                         actions: [("Keyboard Shortcuts   ?", { model.openSettings(.shortcuts) }), ("Settings…", { model.openSettings(.general) })])
                     .help("MIX: both decks play songs from the buffer, a little behind the player, taking turns, so you can mix from one song into the next. SCRATCH: Deck A plays live, Deck B is a sample deck. Auto hand-off: when a song ends without a mix, the other deck starts the next one by itself.")
                 if model.isRunning {
-                    Text(model.mixMode ? (model.mix.building.map { String(format: "Starts in %d:%02d", Int($0.rounded(.up)) / 60, Int($0.rounded(.up)) % 60) } ?? String(format: "Delay %.0fs", model.mix.delay))
-                                       : String(format: "Buffer %.0fs", model.buffered))
-                        .font(Skin.caption(10)).monospacedDigit()
-                        .foregroundStyle(model.mixMode && model.mix.building == nil && model.mix.delay < 15 ? Skin.orange : Skin.label)
-                        .lineLimit(1).fixedSize()
-                        .padding(.horizontal, 2)
-                        .help(model.mixMode ? "How far the deck you hear is behind the player: how long a mix can overlap before you catch up" : "Seconds of audio held for scratching")
+                    if !model.mixMode || model.mix.building == nil {   // Until then the record counts down
+                        Text(model.mixMode ? String(format: "Delay %.0fs", model.mix.delay) : String(format: "Buffer %.0fs", model.buffered))
+                            .font(Skin.caption(10)).monospacedDigit()
+                            .foregroundStyle(model.mixMode && model.mix.delay < 15 ? Skin.orange : Skin.label)
+                            .lineLimit(1).fixedSize()
+                            .padding(.horizontal, 2)
+                            .help(model.mixMode ? "How far the deck you hear is behind the player: how long a mix can overlap before you catch up" : "Seconds of audio held for scratching")
+                    }
                     Button { model.stop() } label: { Text("Stop").modifier(Pill()) }
                         .buttonStyle(.plain)
                         .help("Stop capturing and give the app its own sound back")
@@ -159,7 +168,7 @@ struct SourceMenu: View {
         }
         for source in model.sources {
             let active = model.activeSourceID == source.id
-            let item = ActionItem(source.name) { if active { model.stop() } else { model.start(source) } }
+            let item = ActionItem(source.name) { if active { model.stop() } else { model.pick(source) } }
             item.state = active || source.isPlaying ? .on : .off
             if !active { item.onStateImage = NSImage(systemSymbolName: "music.note", accessibilityDescription: "Playing") }
             if let icon = source.icon?.copy() as? NSImage {
@@ -194,15 +203,14 @@ struct DeckUnit: View {
             .frame(height: Layout.platter + 5 + 17, alignment: .top)   // The keys end where the readouts do
             songStrip
         }
-        .padding(.horizontal, 11)
-        .padding(.top, 9)
+        .padding([.horizontal, .top], 11)
         .frame(width: Layout.deckWidth, height: Layout.bodyHeight, alignment: .top)
         .background(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 Plate(part: id == .a ? .left : .right)
-                Screw().offset(x: 9, y: 8)
-                Screw().offset(x: 9, y: 176)
-                Screw().offset(x: 180, y: 176)
+                Screw().offset(x: 9, y: 10)
+                Screw().offset(x: 9, y: 178)
+                Screw().offset(x: 180, y: 178)
             }
         }
         .onHover { inside in if inside { model.hoverDeck = id } }
@@ -321,10 +329,8 @@ struct DeckUnit: View {
         let pitch = (id == .a ? model.pitchA : model.pitchB) + model.bendPercent[id.rawValue]   // With a held bend
         let st = model.status(id)
         HStack(spacing: 6) {
-            if id == .a, let building = model.mix.building, !st.motorRunning {
-                let wait = Int(building.rounded(.up))
-                Readout(value: String(format: "%d:%02d", wait / 60, wait % 60), unit: "to start", tone: .dim)
-                    .help("Deck A starts by itself once the delay has built up. PLAY starts it now, with less delay; LIVE plays the player as it is.")
+            if id == .a, model.mix.building != nil, !st.motorRunning {
+                EmptyView()   // The time to go is on the record
             } else if model.mix.empty[id.rawValue] {
                 Readout(value: "Waiting", tone: .dim)
                     .help("This deck gets the next song as soon as the player starts it")
@@ -726,51 +732,6 @@ struct WaveformView: View {
             }
             ctx.fill(ticks, with: .color(tint.opacity(0.5)))
         }
-    }
-}
-
-/// Every keyboard shortcut on one card over the console: ? or a menu opens it, ?, Esc or a click closes it
-struct ShortcutsCard: View {
-    @EnvironmentObject var model: DeckModel
-
-    var body: some View {
-        let groups = Shortcuts.groups
-        ZStack {
-            RoundedRectangle(cornerRadius: 19).fill(Color(white: 0.085))
-                .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-            HStack(alignment: .top, spacing: 18) {
-                column([groups[0], groups[1], groups[7]])   // Record, decks, panel
-                column([groups[2], groups[3]])              // Crossfader, volume faders
-                column([groups[4], groups[5], groups[6]])   // MIX, SCRATCH, knobs and faders
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { model.showShortcuts = false }
-        .help("Click, ? or Esc to close")
-    }
-
-    private func column(_ part: [Shortcuts.Group]) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ForEach(Array(part.enumerated()), id: \.offset) { _, group in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(group.title).font(Skin.caption(7)).tracking(0.6).foregroundStyle(Skin.label)
-                    ForEach(Array(group.rows.enumerated()), id: \.offset) { _, row in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(row.keys).font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(Skin.offWhite)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                                .frame(width: 76, alignment: .leading)
-                            Text(row.effect).font(.system(size: 8.5)).foregroundStyle(Color(white: 0.62))
-                                .lineLimit(1).minimumScaleFactor(0.75)
-                        }
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

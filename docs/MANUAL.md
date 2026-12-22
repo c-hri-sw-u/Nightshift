@@ -32,7 +32,7 @@ Nightshift has two modes, picked from the menu at the top right: **MIX** (where 
 
 In **MIX** (the mode Nightshift starts in) both decks play from Deck A's buffer, a little behind the player, so the end of one song and the start of the next are in your hands at the same time:
 
-1. Deck A plays 60 seconds behind the player. Right after you start capturing there isn't that much yet, so Deck A waits, silent, at the start of what has been heard: the top shows **BUILDING 0:42** and the deck **STARTS 0:42**. Once a minute is there it starts by itself, from the beginning, so nothing is skipped or heard twice. Can't wait? **LIVE** plays the player as it is (no delay), and **PLAY** starts at once with the delay built so far. While it waits, the **warm-up beat** keeps you company: the needle goes down (a soft thump and a scrape) and you hear quiet vinyl crackle while it listens for the beat; the crackle drops to a whisper once the drums start and is gone when Deck A comes in (at once with LIVE or PLAY). Then, once the song's tempo is known (about six seconds in; until then the top line says it is listening for the beat, and the BPM readout moves), a drum machine plays along at that tempo, hi-hats first, then the kick, then claps, with a snare roll in the last bar, and Deck A drops in on the next beat exactly as it ends. Its level is automatic: about 4 dB under how loud the song sounds where Deck A comes in (its first eight bars there, already in the buffer, measured the way loudness meters do, so a kick drum's deep low end doesn't count for more than you hear), so the song comes in as a lift whether it opens quietly or Deck A starts in a loud stretch, and it doesn't stop dead: the hi-hats carry on under the song for two bars, fading, and the kick for one, unless the song opens with a low end of its own. It stops the moment you press LIVE or PLAY, goes through the echo and master like everything else, and can be switched off in the mode menu (it's remembered). From then on **DELAY** shows how far behind the player you are; it turns orange under 15 seconds. (Switching to MIX later, with a minute already heard, drops Deck A back straight away.)
+1. Deck A plays 60 seconds behind the player. Right after you start capturing there isn't that much yet, so Deck A waits, silent, at the start of what has been heard. Its record is an hourglass meanwhile: the time to go in cells of light, sand falling through it into a heap, and the ring in the rim filling up. At zero a slanted row of light rolls over the record, uncovers the song's cover, and the tonearm comes down. Once a minute is there it starts by itself, from the beginning, so nothing is skipped or heard twice. Can't wait? **LIVE** plays the player as it is (no delay), and **PLAY** starts at once with the delay built so far. While it waits, the **warm-up beat** keeps you company: the needle goes down (a soft thump and a scrape) and you hear quiet vinyl crackle while it listens for the beat; the crackle drops to a whisper once the drums start and is gone when Deck A comes in (at once with LIVE or PLAY). Then, once the song's tempo is known (about six seconds in; until then the top line says it is listening for the beat, and the BPM readout moves), a drum machine plays along at that tempo, hi-hats first, then the kick, then claps, with a snare roll in the last bar, and Deck A drops in on the next beat exactly as it ends. Its level is automatic: about 4 dB under how loud the song sounds where Deck A comes in (its first eight bars there, already in the buffer, measured the way loudness meters do, so a kick drum's deep low end doesn't count for more than you hear), so the song comes in as a lift whether it opens quietly or Deck A starts in a loud stretch, and it doesn't stop dead: the hi-hats carry on under the song for two bars, fading, and the kick for one, unless the song opens with a low end of its own. It stops the moment you press LIVE or PLAY, goes through the echo and master like everything else, and can be switched off in the mode menu (it's remembered). From then on **DELAY** shows how far behind the player you are; it turns orange under 15 seconds. (Switching to MIX later, with a minute already heard, drops Deck A back straight away.)
 2. When the player moves on to the next song, Nightshift marks where it starts. The deck that is not playing waits there (**NEXT READY**), and the playing deck counts down the time left of its song (**0:24 LEFT**). Until then the waiting deck is empty (**WAITING**) and won't start.
 3. Press **PLAY** on the waiting deck and bring it in with the crossfader, the EQ and the filter. The deck you mixed out of stops at the end of its own song (it never runs on into the next one) and then waits for the song after. So the decks take turns: songs 1, 3, 5 on Deck A, 2, 4, 6 on Deck B.
 
@@ -67,10 +67,13 @@ On a MacBook with a notch, the island is the notch. On any other screen Nightshi
 - While open, the console covers the middle of the menu bar.
 - A drawn island stays out of other apps' full-screen spaces.
 
-The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Scratch Sensitivity** (how far the record moves per point of finger travel), **Reverse Scratch Direction**, **Launch at Login** (off until you turn it on), **Quit Nightshift**, and **Island**:
+The disc icon in the menu bar has **Show Deck / Hide Deck**, **Pin Deck / Unpin Deck** (pinned, it stays open wherever the pointer is; pinning a closed deck opens it), the source list, **Settings…** and **Quit Nightshift**. A deck opened with Show Deck waits a few seconds for the pointer, then closes like any other when the pointer leaves.
 
-- **Always Show** (default): the island is always there to hover.
-- **Only When a Source Is Active**: it disappears while nothing is captured; open the deck with **Show Deck** instead.
+**Settings** (also in the mode menu) has three pages:
+
+- **General**: the theme; the **Island** (**Always**, or only **While capturing**: then it disappears while nothing is captured, and **Show Deck** opens the deck instead); scratch **Sensitivity** (how far the record moves per point of finger travel) and **Reverse direction**; **Auto hand-off** and **Warm-up beat**; **Launch at login** (off until you turn it on) and automatic update checks, with **Check Now** beside them.
+- **Shortcuts**: every key. **?** opens it too.
+- **About**: the version, **Check for Updates…** and links.
 
 ## Controls
 
@@ -83,7 +86,7 @@ With the pointer over a record:
 | Lift your fingers | Release; the motor pulls the record back to normal speed |
 | Click and drag with the mouse | Same as above (for use without a trackpad) |
 
-Keyboard shortcuts work once the panel has the keyboard, which happens when you click it or touch a record. **?** shows them all on a card over the console (also **Keyboard Shortcuts** in the mode menu and the menu-bar menu); ?, Esc or a click closes it.
+Keyboard shortcuts work once the panel has the keyboard, which happens when you click it or touch a record. **?** shows them all in the settings window (also **Keyboard Shortcuts** in the mode menu); ? or Esc closes it.
 
 | Key | Effect |
 |---|---|
@@ -104,7 +107,7 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | L or Return | Deck A back to live |
 | G | Grab into Deck B's next empty pad |
 | K | DRUM on / off |
-| ? | Show or hide all the shortcuts |
+| ? | Show all the shortcuts |
 | N | MIX: put the deck that isn't playing at the start of the next song |
 | O | MIX: loop on / off for the deck under the pointer |
 | Y | MIX: SYNC the deck under the pointer to the other one |

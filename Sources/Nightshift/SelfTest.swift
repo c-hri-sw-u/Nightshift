@@ -1035,7 +1035,7 @@ enum SelfTest {
             m.stop()
         }
 
-        // Every key the panel answers to is on the shortcuts card
+        // Every key the panel answers to is on the shortcuts page
         MainActor.assumeIsolated {
             let m = DeckModel()
             m.loadPreview(mix: true)
@@ -1048,7 +1048,7 @@ enum SelfTest {
                     _ = m.handleKey(code: code, down: false, shift: shift, isRepeat: false)
                 }
             }
-            check("every handled key is on the shortcuts card", missing.isEmpty, "missing key codes \(Set(missing).sorted())")
+            check("every handled key is on the shortcuts page", missing.isEmpty, "missing key codes \(Set(missing).sorted())")
             m.stop()
         }
 
@@ -1061,6 +1061,7 @@ enum SelfTest {
                   String(format: "drums %.2f, tone %.2f", drums?.lowShare ?? -1, tone?.lowShare ?? -1))
         }
 
+        sandChecks(check)
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
@@ -1100,6 +1101,24 @@ enum SelfTest {
             if noise > 0 { out[i] += Float(random() * 2 - 1) * noise }
         }
         return out
+    }
+
+    static func sandChecks(_ check: (String, Bool, String) -> Void) {
+        let whole = Sand(), bit = Sand()
+        var fault: String?
+        for k in 1...1200 {   // As the deck draws it, a few frames at a time
+            bit.advance(to: Double(k) * 0.05, of: 60)
+            if fault == nil { fault = bit.fault() }
+        }
+        let t0 = Date()
+        whole.advance(to: 60, of: 60)
+        let took = Date().timeIntervalSince(t0) * 1000
+        check("the hourglass's sand heaps up on the record", fault == nil && bit.count >= 112, fault ?? "\(bit.count) grains")
+        check("a deck opened late has the same heap", whole.lampsAtEnd() == bit.lampsAtEnd(), String(format: "%.0f ms for the whole minute", took))
+        whole.advance(to: 5, of: 60)
+        check("the hourglass starts again with the next wait", whole.count <= 10 && whole.time <= 5, "\(whole.count) grains")
+        let widths = Sand.glyphs.allSatisfy { _, rows in rows.count == 7 && rows.allSatisfy { $0.count == rows[0].count } }
+        check("the hourglass's digits are whole", widths && Sand.glyphs.count == 11, "\(Sand.glyphs.count) glyphs")
     }
 
     static func tempoChecks(_ check: (String, Bool, String) -> Void) {
