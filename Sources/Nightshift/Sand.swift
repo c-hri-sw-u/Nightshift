@@ -102,6 +102,8 @@ final class Sand {
 
     private func isFree(_ i: Int, _ j: Int) -> Bool { Self.isInside(i, j) && cells[Self.index(i, j)] < 0 }
 
+    private func isTaken(_ i: Int, _ j: Int) -> Bool { Self.isInside(i, j) && cells[Self.index(i, j)] >= 0 }
+
     /// Whether the grain at `i`, `j` can drop a cell. The neck lets one through only when it is time for it
     private func canFall(_ i: Int, _ j: Int) -> Bool { isFree(i, j + 1) && (j != -1 || through < due) }
 
@@ -186,7 +188,9 @@ final class Sand {
     private func settle(_ g: Int, _ q: inout Grain) {
         guard q.i != 0 else { return }
         let way = q.i > 0 ? -1 : 1
-        guard isFree(q.i + way, q.j) else { return }
+        // Only on top of the sand there: a gap on its way up through a falling column is not filled from the side, or
+        // the middle would never sink
+        guard isFree(q.i + way, q.j), !isTaken(q.i + way, q.j - 1) else { return }
         guard random() < (q.j == -1 || isFree(q.i + way, q.j + 1) ? 7 : 2.5) * Self.dt else { return }
         shift(g, &q, way, glow: 0.2)
         q.speed = 3
