@@ -19,6 +19,12 @@
           "name": "2-label",
           "glass": true,
           "opacity": 0.95
+        },
+        {
+          "image-name": "4-ring-rest.svg",
+          "name": "4-ring-rest",
+          "glass": true,
+          "opacity": 0.4
         }
       ],
       "shadow": {

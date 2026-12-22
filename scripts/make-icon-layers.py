@@ -2,7 +2,7 @@
 """Draws the vector layers of Nightshift's app icon, for Icon Composer.
 
 A record in square cells of light on black metal, as the level meter is in the console: a lit label with its hole, and
-the song's progress as a ring round the rim. This only writes the shapes, into Resources/AppIcon.icon/Assets. The
+the song's progress as a ring round the rim, the part still to play half lit. This only writes the shapes, into Resources/AppIcon.icon/Assets. The
 background, the glass and the glow are set in Icon Composer, which keeps them in icon.json: open
 Resources/AppIcon.icon there to change them. build.sh compiles the result with actool.
 
@@ -31,12 +31,14 @@ def layer(x, y):
     turn = (math.atan2(y - MIDDLE, x - MIDDLE) / math.tau + 0.25) % 1
     if 0.6 <= r < 2.3:
         return "2-label"
-    return "3-ring" if r > 5.3 and turn <= PROGRESS else "1-unlit"
+    if r > 5.3:
+        return "3-ring" if turn <= PROGRESS else "4-ring-rest"
+    return "1-unlit"
 
 
 def main():
     ASSETS.mkdir(parents=True, exist_ok=True)
-    layers = {"1-unlit": [], "2-label": [], "3-ring": []}
+    layers = {"1-unlit": [], "2-label": [], "3-ring": [], "4-ring-rest": []}
     for y in range(N):
         for x in range(N):
             if name := layer(x, y):
