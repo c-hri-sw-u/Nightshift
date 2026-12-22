@@ -1113,12 +1113,15 @@ enum SelfTest {
         let t0 = Date()
         whole.advance(to: 60, of: 60)
         let took = Date().timeIntervalSince(t0) * 1000
-        check("the hourglass's sand heaps up on the record", fault == nil && bit.count >= 112, fault ?? "\(bit.count) grains")
-        check("a deck opened late has the same heap", whole.lampsAtEnd() == bit.lampsAtEnd(), String(format: "%.0f ms for the whole minute", took))
+        check("the hourglass's sand all runs through", fault == nil && bit.above == 0 && bit.count > 60,
+              fault ?? "\(bit.above) of \(bit.count) grains still above")
+        check("a deck opened late has the same sand", whole.lampsAtEnd() == bit.lampsAtEnd(), String(format: "%.0f ms for the whole minute", took))
         whole.advance(to: 5, of: 60)
-        check("the hourglass starts again with the next wait", whole.count <= 10 && whole.time <= 5, "\(whole.count) grains")
-        let widths = Sand.glyphs.allSatisfy { _, rows in rows.count == 7 && rows.allSatisfy { $0.count == rows[0].count } }
-        check("the hourglass's digits are whole", widths && Sand.glyphs.count == 11, "\(Sand.glyphs.count) glyphs")
+        let five = whole.above
+        whole.advance(to: 30, of: 60)
+        let half = Double(whole.above) / Double(whole.count)
+        check("the hourglass starts again with the next wait", five >= whole.count * 85 / 100, "\(five) of \(whole.count) grains above after 5 s")
+        check("halfway through, half the sand is below", abs(half - 0.5) < 0.05, String(format: "%.0f%% above", half * 100))
     }
 
     static func tempoChecks(_ check: (String, Bool, String) -> Void) {

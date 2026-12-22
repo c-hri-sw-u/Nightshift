@@ -52,7 +52,7 @@ struct ConsoleView: View {
     /// MIX, while Deck A waits for the delay to build: first listening for the song's beat, then (with the
     /// warm-up beat on) playing along until Deck A comes in
     private var waitStage: (title: String, detail: String, listening: Bool)? {
-        // How long it takes is on the record itself, large
+        // How long it takes is on the record and in the readout under it
         guard model.isRunning, model.mixMode, model.mix.building != nil, !model.a.motorRunning else { return nil }
         guard let bpm = model.mix.bpm[0], model.mix.bpmSure[0] else {
             return ("Listening for the beat",
@@ -115,7 +115,7 @@ struct ConsoleView: View {
                          actions: [("Keyboard Shortcuts   ?", { model.openSettings(.shortcuts) }), ("Settings…", { model.openSettings(.general) })])
                     .help("MIX: both decks play songs from the buffer, a little behind the player, taking turns, so you can mix from one song into the next. SCRATCH: Deck A plays live, Deck B is a sample deck. Auto hand-off: when a song ends without a mix, the other deck starts the next one by itself.")
                 if model.isRunning {
-                    if !model.mixMode || model.mix.building == nil {   // Until then the record counts down
+                    if !model.mixMode || model.mix.building == nil {   // Until then Deck A's readout counts down
                         Text(model.mixMode ? String(format: "Delay %.0fs", model.mix.delay) : String(format: "Buffer %.0fs", model.buffered))
                             .font(Skin.caption(10)).monospacedDigit()
                             .foregroundStyle(model.mixMode && model.mix.delay < 15 ? Skin.orange : Skin.label)
@@ -289,11 +289,11 @@ struct DeckUnit: View {
                 ChipKey(title: "Rev", active: model.isReversing(id)) { model.setReverse(id, $0) }
                     .help("Hold to play backward (R)")
             }
-            // Loop with its length either side, like PITCH below: ÷2 and ×2
+            // Loop with its length either side, like PITCH below: /2 and ×2
             let k = id.rawValue
             let canLoop = model.mix.loopReady[k] || model.mix.looping[k]
             HStack(spacing: 4) {
-                ChipKey(title: "÷2", active: false) { if $0 { model.changeLoop(id, by: -1) } }
+                ChipKey(title: "/2", active: false) { if $0 { model.changeLoop(id, by: -1) } }
                     .frame(width: 19)
                     .help("Half the loop length ([)")
                 LoopKey(beats: model.loopBeats[k], active: model.mix.looping[k], enabled: model.mix.loopReady[k],
@@ -329,8 +329,10 @@ struct DeckUnit: View {
         let pitch = (id == .a ? model.pitchA : model.pitchB) + model.bendPercent[id.rawValue]   // With a held bend
         let st = model.status(id)
         HStack(spacing: 6) {
-            if id == .a, model.mix.building != nil, !st.motorRunning {
-                EmptyView()   // The time to go is on the record
+            if id == .a, let building = model.mix.building, !st.motorRunning {
+                let wait = Int(building.rounded(.up))
+                Readout(value: String(format: "%d:%02d", wait / 60, wait % 60), unit: "to start")
+                    .help("Deck A starts by itself once the delay has built up. PLAY starts it now, with less delay; LIVE plays the player as it is.")
             } else if model.mix.empty[id.rawValue] {
                 Readout(value: "Waiting", tone: .dim)
                     .help("This deck gets the next song as soon as the player starts it")
@@ -351,7 +353,7 @@ struct DeckUnit: View {
         }
     }
 
-    /// The song's tempo at the deck's pitch (click for ×2, ÷2, back), with a tag above it showing the pitch while
+    /// The song's tempo at the deck's pitch (click for double, half, back), with a tag above it showing the pitch while
     /// it is being turned or bent
     private func bpmReadout(pitch: Double) -> some View {
         let k = id.rawValue
@@ -361,8 +363,8 @@ struct DeckUnit: View {
                 Readout(value: String(format: "%.1f", bpm), unit: sure ? "BPM" : "BPM?", tone: sure ? .lit : .dim)
                     .contentShape(Rectangle())
                     .onTapGesture { model.cycleTempoFactor(id) }
-                    .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: ×2, then ÷2, then back."
-                               : "Not sure of this tempo: the beat doesn't stand out clearly. Click for ×2, then ÷2, then back.")
+                    .help(sure ? "The song's tempo at this deck's pitch. Click if it reads double or half: double, then half, then back."
+                               : "Not sure of this tempo: the beat doesn't stand out clearly. Click for double, then half, then back.")
             } else if model.mix.building != nil && id == .a && model.mixMode {
                 TimelineView(.periodic(from: .now, by: 0.3)) { t in
                     let i = Int(t.date.timeIntervalSinceReferenceDate / 0.3) % 3
@@ -616,9 +618,11 @@ struct MixerView: View {
                 .background(Well())
             Spacer(minLength: 0)
             HStack(spacing: 7) {
-                Text("A")
+                // The deck the fader leaves dims with it; in the middle both are lit
+                let x = model.crossfaderOverride ?? model.crossfader
+                Text("A").opacity(1 - 0.75 * max(0, x * 2 - 1))
                 Crossfader(value: $model.crossfader, held: model.crossfaderOverride)
-                Text("B")
+                Text("B").opacity(1 - 0.75 * max(0, 1 - x * 2))
             }
             .font(.system(size: 10, weight: .semibold)).foregroundStyle(metal.ink)
             Spacer(minLength: 0)

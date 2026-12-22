@@ -43,7 +43,7 @@ enum Shortcuts {
         Group(title: "Mix", rows: [
             Row(keys: "N", effect: "The waiting deck to the next song", codes: [45]),
             Row(keys: "O", effect: "Loop on / off", codes: [31]),
-            Row(keys: "[  ]", effect: "Loop length ÷2 / ×2", codes: [33, 30]),
+            Row(keys: "[  ]", effect: "Half / double the loop length", codes: [33, 30]),
             Row(keys: "Y", effect: "Sync to the other deck", codes: [16]),
         ]),
         Group(title: "Scratch", rows: [
@@ -54,7 +54,7 @@ enum Shortcuts {
         Group(title: "Knobs and faders", rows: [
             Row(keys: "Drag · two fingers", effect: "Turn or slide (⇧ for fine steps)"),
             Row(keys: "⌥-click · double-click", effect: "Back to the default"),
-            Row(keys: "Click the BPM", effect: "×2, ÷2, back (a half- or double-time read)"),
+            Row(keys: "Click the BPM", effect: "Double, half, back (a half- or double-time read)"),
         ]),
         Group(title: "Windows", rows: [
             Row(keys: "?", effect: "These shortcuts", codes: [44]),

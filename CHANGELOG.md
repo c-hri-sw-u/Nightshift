@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The hourglass on Deck A's record has two halves now: the sand running from one to the other shows how far the wait is, and the readout under the record counts down.
+- The key that halves the loop reads **/2**, as ÷2 looked like a plus.
+- The A and B beside the crossfader follow it: the letter of the deck it leaves dims.
+
 ## 0.4.0
 
 - The first launch opens the deck and shows you around in four short tips, on the deck itself. Close them at any point; **Show Tips** on the settings' About page brings them back.
