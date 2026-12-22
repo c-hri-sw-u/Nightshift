@@ -45,6 +45,9 @@ final class CoverEffects {
     private var rings: [Ring] = []
     private var last: Double?
     private var turned = 0.0
+    /// How fast the hand moves the record, and how loud that is. A trackpad reports a movement in steps, and between two
+    /// of them the record stands still and is silent for a moment, so both are taken over a few pictures
+    private var pull = 0.0, loud = 0.0
     private var loudest = 0.0       // Lately: a player that is turned down draws like any other
     private var line = 0.0          // What is left in the echo, against `loudest`
     private var heard = 0.0         // The loudest since the last repeat
@@ -91,6 +94,7 @@ final class CoverEffects {
     private func restart(at t: Double, _ s: Scene) {
         last = t
         turned = s.turned
+        pull = 0; loud = s.peak
         traces = []; rings = []
         line = 0; heard = 0; nextRepeat = nil
         loudest = max(s.peak, 0.05)
@@ -112,9 +116,12 @@ final class CoverEffects {
         }
         let way = s.turned - turned
         // A jump to somewhere else in the song is not a way the record turned
-        if s.touching && abs(s.speed) > 0.35 && way != 0 && abs(way) < 30 * dt / 1.8 {
-            traces.append(Trace(at: t, from: turned, to: s.turned, loud: min(1, s.peak / loudest),
-                                power: min(1, max(0, 0.25 + (abs(s.speed) - 0.4) / 1.8))))
+        let jumped = abs(way) > 30 * dt / 1.8
+        loud = max(s.peak, loud * exp(-dt / 0.08))
+        if !s.touching { pull = 0 } else if !jumped { pull += (way * 1.8 / dt - pull) * (1 - exp(-dt / 0.05)) }
+        if abs(pull) > 0.35 && way != 0 && !jumped {
+            traces.append(Trace(at: t, from: turned, to: s.turned, loud: min(1, loud / loudest),
+                                power: min(1, max(0, 0.25 + (abs(pull) - 0.4) / 1.8))))
         }
         guard !traces.isEmpty else { return }
         for trace in traces {

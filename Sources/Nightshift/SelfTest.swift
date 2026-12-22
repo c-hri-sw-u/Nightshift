@@ -1301,6 +1301,17 @@ enum SelfTest {
         }
         check("scratching: the light goes the way of the hand", ahead[0] > 0.9 && ahead[1] < -0.9, String(format: "%.2f forward, %.2f back", ahead[0], ahead[1]))
 
+        // A trackpad moves the record in steps: every other picture finds it standing still and silent
+        let steps = CoverEffects()
+        s = Scene(touching: true)
+        var dimmest = 1.0
+        for k in 0..<20 {
+            s.peak = k % 2 == 0 ? 0.5 : 0
+            if k % 2 == 0 { s.turned += 3.0 / 30 / 1.8 }
+            run(steps, 1.0 / 30, &s) { _ in if k > 6 { dimmest = min(dimmest, steps.light.max() ?? 0) } }
+        }
+        check("scratching: the light holds between a trackpad's steps", dimmest > 0.8, String(format: "%.2f at the dimmest", dimmest))
+
         // Spin: two arms, as far round as each other, and dark when the record stops
         let spin = CoverEffects()
         s = Scene(speed: -20, spinning: true, peak: 0.5)
