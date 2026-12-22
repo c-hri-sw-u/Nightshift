@@ -1,15 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
-- The hourglass on Deck A's record has two halves now, over the song's cover as a mosaic: the sand running from one to the other shows how far the wait is, and the readout under the record counts down, in orange.
-- The crackle and drums while Deck A waits come from a record now: a white-label **Warm-up** turns on Deck B until they have died away, then makes room for the next song.
-- What you do to the sound shows on the covers, which turn into a mosaic of lights for it: scratching leaves a trail of light where your hand took the record, Spin throws two arms around, each repeat of the echo is a ring going out, and the filter covers the part of the cover it takes away: from the top for the highs, from the bottom for the lows.
+- Scratching sounds more like a record. It turns evenly under your fingers, slows down under your hand rather than stopping dead, and gets quieter when it is slow. Fast scratches and backspins no longer pick up harsh digital noise.
+- What you do shows on the covers, as a moving mosaic in their own colors: a trail of light where your hand took the record, two arms on a Spin, a ring for each repeat of the echo. The filter covers the cover from the top or from the bottom, for as long as it is on.
+- The minute before Deck A starts is an hourglass with two halves, on the song's cover. The time left is in the readout under the record, in orange.
+- The crackle and drums during that minute come from a record now: a white-label **Warm-up** on Deck B, which makes room for the next song when they have died away.
 - Three dots beside the pin open the menu bar icon's menu, right on the deck.
 - The key that halves the loop reads **/2**, as ÷2 looked like a plus.
 - The A and B beside the crossfader follow it: the letter of the deck it leaves dims.
-- Scratching sounds more like a record. The record turns evenly under your fingers instead of lurching with every update from the trackpad, and slows down under your hand rather than stopping dead.
-- The sound follows the speed the way a cartridge does: quieter when the record is slow, with more middle when it is fast. Fast scratches and backspins no longer pick up harsh digital noise.
 
 ## 0.4.0
 
