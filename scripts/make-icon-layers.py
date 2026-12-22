@@ -22,10 +22,8 @@ START = (-30.0, -24.0)      # The first cell, partly outside: the icon's edge cu
 CENTER = (2, 11)            # The cell with the record's hole
 RADIUS = 8.6
 LABEL = 2.6
-BEAMS = (62, 3.6, 1.0), (-4, 5.0, 0.5)  # Direction in degrees, half its width at the rim in cells, strength
-STEPS = 0.0, 0.16, 0.36, 0.62, 0.9      # The brightness a beam steps through, cell by cell, to its middle line
-WEAVE = 0.7                 # Every second cell of a beam is this much as bright: some life, but no checkerboard
-DARK = 0.06                 # Grooves outside the beams
+BEAMS = (0.7, 0.2, 1.0), (0.08, 0.16, 0.8)      # Direction from 0 (right) to 1 (straight up), spread, strength
+GROOVES = 1.0, 0.5, 0.85, 0.4                   # How much of the light each groove catches, in turn
 ARM = {(11, 2), (12, 2), (11, 3), (12, 3),          # Its base
        (11, 4), (11, 5), (10, 6), (9, 7),
        (7, 8), (8, 8), (7, 9), (8, 9)}              # Its head
@@ -39,30 +37,18 @@ def cell(x, y):
     if r >= RADIUS:
         return None
     if r < 0.75:
-        return "1-grooves", DARK    # The hole
+        return "1-grooves", 0.06    # The hole
     if r < LABEL:
-        return "2-label", 0.96
-    lit = light(x - CENTER[0], CENTER[1] - y)
-    to_arm = min(math.hypot(x - i, y - j) for i, j in ARM)      # In cells
-    if r > RADIUS - 1 and to_arm >= 1.5:
-        return "4-rim", 0.32 + 0.6 * lit
-    lit *= 0.8 * (0.62 + 0.38 * (r - LABEL) / (RADIUS - 1 - LABEL))     # Stronger towards the rim
-    if (x + y) % 2 == 0:
-        lit *= WEAVE
-    lit *= min(1, max(0.2, 0.2 + 0.8 * (to_arm - 1) / 1.6))     # Fades beside the arm, which stands free
-    lit += DARK
+        return "2-label", 1.0
+    angle = math.atan2(CENTER[1] - y, x - CENTER[0]) / (math.pi / 2)
+    light = max(strength * math.exp(-((angle - beam) / spread) ** 2) for beam, spread, strength in BEAMS)
+    beside_arm = any(max(abs(x - i), abs(y - j)) <= 1 for i, j in ARM)
+    if r > RADIUS - 1 and not beside_arm:
+        return "4-rim", 0.38 + 0.62 * light
+    lit = 0.08 + 0.72 * light * GROOVES[round(r) % 4]
+    if beside_arm:
+        lit *= 0.45         # The arm stands free
     return ("5-light" if lit >= 0.2 else "1-grooves"), lit
-
-
-def light(dx, dy):
-    """How much of the beams falls on a cell, from the record's middle"""
-    most = 0.0
-    for degrees, half, strength in BEAMS:
-        c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-        along, off = dx * c + dy * s, abs(dy * c - dx * s)
-        if along > 0:
-            most = max(most, strength * (1 - off / (half * along / 8 + 0.9)))
-    return STEPS[min(len(STEPS) - 1, int(most * 4.6 + 0.35))]
 
 
 def visible(start):
