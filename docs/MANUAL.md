@@ -67,7 +67,7 @@ On a MacBook with a notch, the island is the notch. On any other screen Nightshi
 - While open, the console covers the middle of the menu bar.
 - A drawn island stays out of other apps' full-screen spaces.
 
-The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Settings…** and **Quit Nightshift**. A deck opened from there waits a few seconds for the pointer, then closes like any other when the pointer leaves.
+The disc icon in the menu bar has **Show Deck / Hide Deck**, **Pin Deck / Unpin Deck** (pinned, it stays open wherever the pointer is; pinning a closed deck opens it), the source list, **Settings…** and **Quit Nightshift**. A deck opened with Show Deck waits a few seconds for the pointer, then closes like any other when the pointer leaves.
 
 **Settings** (also in the mode menu) has three pages:
 

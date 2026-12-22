@@ -191,6 +191,17 @@ final class NotchController {
         }
     }
 
+    /// From the menu, apart from showing the deck: pinned, it stays open wherever the pointer is. Pinning a closed deck opens it
+    func togglePin() {
+        if state.expanded && model.pinned {
+            model.pinned = false
+            waitForPointer = Date().addingTimeInterval(8)
+        } else {
+            expand()
+            model.pinned = true
+        }
+    }
+
     /// Where the deck is on screen while open; nothing while closed
     var openFrame: NSRect { state.expanded ? consoleRect : NSRect(x: islandRect.midX, y: islandRect.maxY, width: 0, height: 0) }
 

@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let expanded = controller?.isExpanded ?? false
         menu.addItem(ActionItem(expanded ? "Hide Deck" : "Show Deck") { [weak self] in self?.controller?.toggle() })
+        menu.addItem(ActionItem(expanded && model.pinned ? "Unpin Deck" : "Pin Deck") { [weak self] in self?.controller?.togglePin() })
         menu.addItem(.separator())
 
         let header = NSMenuItem(title: "Source", action: nil, keyEquivalent: "")
