@@ -6,7 +6,7 @@ const { chromium } = require(process.env.PLAYWRIGHT || 'playwright-core');
   const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
   try {
     const p = await browser.newPage({ viewport: { width: 1308, height: 860 }, deviceScaleFactor: 2 });
-    await p.goto(process.argv[2] || 'https://gochris.work/Nightshift/');
+    await p.goto(process.argv[2] || 'https://nightshift.gochris.work/');
     await p.click('#start'); await p.waitForTimeout(1500);
     await p.click('#skip'); await p.waitForTimeout(1500);
     await p.click('[data-front="Notes"]');

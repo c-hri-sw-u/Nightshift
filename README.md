@@ -7,14 +7,14 @@
 </h1>
 <p align="center"><b>DJ whatever’s playing.</b><br>Two decks in your Mac’s notch, for Spotify, Apple Music, YouTube in a browser, anything that makes sound.</p>
 <p align="center">
-  <a href="https://gochris.work/Nightshift/"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
+  <a href="https://nightshift.gochris.work/"><b>Try it in your browser</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/c-hri-sw-u/Nightshift/releases/latest"><b>Download for Mac</b></a> &nbsp;·&nbsp;
   <a href="docs/MANUAL.md"><b>Manual</b></a>
 </p>
 <p align="center">
-  <a href="https://github.com/c-hri-sw-u/Nightshift/releases/latest"><img src="https://img.shields.io/github/v/release/c-hri-sw-u/Nightshift?style=flat-square&label=release&labelColor=2a2a2d&color=ff6b3d" alt="Latest release"></a>
-  <img src="https://img.shields.io/badge/macOS-14.2%2B-9ebdff?style=flat-square&labelColor=2a2a2d" alt="macOS 14.2 or later">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-e6e3db?style=flat-square&labelColor=2a2a2d" alt="License: GPL 3.0"></a>
+  <a href="https://github.com/c-hri-sw-u/Nightshift/releases/latest"><img src="https://img.shields.io/github/v/release/c-hri-sw-u/Nightshift?style=flat-square&label=release&labelColor=1c1d1f&color=f8fdff" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/macOS-14.2%2B-a4aaad?style=flat-square&labelColor=1c1d1f" alt="macOS 14.2 or later">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-e6e9ea?style=flat-square&labelColor=1c1d1f" alt="License: GPL 3.0"></a>
 </p>
 
 ![A Mac’s screen: the decks hang from the notch, mixing two songs, with a Notes window of shortcuts behind them and Spotify playing in the corner](docs/images/mac.png)
@@ -36,11 +36,12 @@ There is no virtual sound card to install: Nightshift uses a Core Audio process 
 ## What you can do
 
 - **Scratch.** Two fingers on the trackpad are your hand on the record.
-- **Mix.** The next song waits on the other deck at its first beat. SYNC matches the tempo, and the crossfader takes you over. If you don’t mix, the music carries on by itself.
+- **Mix.** The next song waits on the other deck at its first beat. Sync matches the tempo, and the crossfader takes you over. If you don’t mix, the music carries on by itself.
 - **Loop and cue.** Loops of ½ to 8 beats, and four hot cues a deck.
 - **Shape the sound.** Three-band EQ with kills, filter, echo in beats, backspin, reverse, slip.
 - **See it coming.** Both waveforms, with the next three seconds in view.
-- **Sample and drum.** In SCRATCH mode, grab the last few seconds onto Deck B, or play its pads as a drum machine.
+- **Sample and drum.** In Scratch mode, grab the last few seconds onto Deck B, or play its pads as a drum machine.
+- **Pick the metal.** Black, silver, or black with a silver mixer, in the settings.
 
 The [manual](docs/MANUAL.md) goes through every control.
 
@@ -60,11 +61,11 @@ Needs macOS 14.2 or later. No notch? Nightshift draws a small island at the top 
 2. Rest the pointer on the notch, and the decks drop down.
 3. Click **Choose source** and pick the app.
 
-Deck A then waits up to a minute while the delay builds. **PLAY** starts at once.
+The first time, four short tips show you around. Deck A then waits up to a minute while the delay builds, its record an hourglass that counts down. **Play** starts at once.
 
 ### Permissions
 
-- **System audio recording**, asked when you first pick an app. Nothing is saved or sent. No prompt, or no sound? Open **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, and pick the app again.
+- **System audio recording**, asked when you first pick an app. Nothing is saved or sent. If no sound comes in, Nightshift says so and takes you to the setting. To get there yourself, open **System Settings → Privacy & Security → Screen & System Audio Recording → System Audio Recording Only**, turn Nightshift on, and pick the app again.
 - **Control of Spotify or Apple Music**, only if you use them: it reads the song’s name and cover, and when the song changes. You can decline it.
 
 ## Keys
@@ -75,7 +76,7 @@ Click the decks once, then, with the pointer over a record:
 |---|---|
 | Two fingers | Hold and scratch the record |
 | <kbd>M</kbd> | Start or stop |
-| <kbd>Y</kbd> | Match the tempo (SYNC) |
+| <kbd>Y</kbd> | Match the tempo (Sync) |
 | <kbd>O</kbd> | Loop |
 | <kbd>B</kbd> / hold <kbd>R</kbd> | Backspin / reverse |
 | <kbd>1</kbd>–<kbd>4</kbd>, <kbd>5</kbd>–<kbd>8</kbd> | Cues on Deck A, on Deck B |
