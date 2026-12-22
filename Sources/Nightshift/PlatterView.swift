@@ -9,6 +9,16 @@ struct PlatterView: View {
     @Environment(\.isSnapshot) private var isSnapshot
     @Environment(\.metal) private var metal
     let id: DeckID
+    @State private var sand = Sand()
+    /// The hourglass is on the record: from the start of the wait until the light that ends it has passed
+    @State private var hourglass = false
+    @State private var ended: Date?
+
+    /// Deck A, waiting for the delay to build: seconds to go
+    private var waiting: Double? {
+        guard id == .a, model.isRunning, model.mixMode, !model.status(.a).motorRunning else { return nil }
+        return model.mix.building
+    }
 
     /// How much of the arc is drawn. Deck A: full at live, shrinking as the record falls behind in the buffer.
     /// Deck B: position inside the sample.
@@ -19,9 +29,8 @@ struct PlatterView: View {
         // otherwise how far behind live it is
         if model.mixMode {
             // Waiting for the delay to build: the arc fills up as it does, and Deck A starts when it is full
-            if id == .a, let wait = model.mix.building, !st.motorRunning {
-                return min(1, max(0, 1 - wait / DeckModel.mixLagSeconds))
-            }
+            if let waiting { return min(1, max(0, 1 - waiting / DeckModel.mixLagSeconds)) }
+            if hourglass { return 1 }
             if let p = model.mix.progress[id.rawValue] { return min(1, max(0, p)) }
             return st.following ? 1 : max(0, 1 - st.lag / max(model.heldSeconds, 1))
         }
@@ -39,6 +48,7 @@ struct PlatterView: View {
     var body: some View {
         let touching = model.isTouching(id)
         let artwork = model.mixMode ? model.mixArtwork[id.rawValue] : (id == .a ? model.artwork : model.sampleArtwork)
+        let waits = waiting != nil || (hourglass && model.isRunning && model.mixMode)
         GeometryReader { geo in
             let d = min(geo.size.width, geo.size.height)
             let u = d / 176          // The record is drawn for 176 points
@@ -60,9 +70,9 @@ struct PlatterView: View {
                 // The ring: how far the song is. Brighter while the record is being held
                 Circle().stroke(Color(hex: 0x060707).opacity(0.6), lineWidth: 2.2).padding(rim)
                 let ring = Circle().trim(from: 0, to: arc).rotation(.degrees(-90))
-                ring.stroke(Skin.light, style: StrokeStyle(lineWidth: 3, lineCap: .round)).padding(rim)
-                    .blur(radius: 1.5).opacity(touching ? 0.4 : 0.15)
-                ring.stroke(Skin.light.opacity(touching ? 1 : 0.6), style: StrokeStyle(lineWidth: 1.7, lineCap: .round)).padding(rim)
+                ring.stroke(Skin.light, style: StrokeStyle(lineWidth: waits ? 5 : 3, lineCap: .round)).padding(rim)
+                    .blur(radius: waits ? 3 : 1.5).opacity(waits ? 0.6 : touching ? 0.4 : 0.15)
+                ring.stroke(Skin.light.opacity(touching || waits ? 1 : 0.6), style: StrokeStyle(lineWidth: waits ? 2.5 : 1.7, lineCap: .round)).padding(rim)
 
                 // Vinyl
                 Circle().fill(Color(hex: 0x0a0b0c)).padding(inset - u)
@@ -97,17 +107,34 @@ struct PlatterView: View {
                 // Spindle
                 Circle().fill(Color(hex: 0xe6e9ea)).frame(width: 5, height: 5)
 
-                Tonearm().allowsHitTesting(false)
+                if waits { WaitingRecord(sand: sand, building: waiting, ended: ended).padding(inset + 0.4 * u) }
+
+                Tonearm(parked: waiting != nil).allowsHitTesting(false)
 
                 if !isSnapshot {
                     ScratchPad(model: model, deck: id).clipShape(Circle())
                 }
             }
             .frame(width: d, height: d)
+            .anchorPreference(key: HintFrames.self, value: .bounds) { id == .a ? [.record: $0, .countdown: $0] : [:] }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .aspectRatio(1, contentMode: .fit)
         .opacity(model.isRunning ? 1 : 0.6)
+        .onChange(of: waiting != nil, initial: true) { was, now in
+            if now {
+                hourglass = true
+                ended = nil
+            } else if was && hourglass {
+                let start = Date()
+                ended = start
+                DispatchQueue.main.asyncAfter(deadline: .now() + WaitingRecord.sweepSeconds) {
+                    guard ended == start else { return }
+                    hourglass = false
+                    ended = nil
+                }
+            }
+        }
     }
 }
 
@@ -149,9 +176,12 @@ struct RecordFace: View {
     }
 }
 
-/// A slim tonearm resting on the record
+/// A slim tonearm resting on the record, or parked beside it until the record starts
 struct Tonearm: View {
+    var parked = false
+
     @Environment(\.metal) private var metal
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { geo in
@@ -159,25 +189,30 @@ struct Tonearm: View {
             let pivot = CGPoint(x: 163.7 * u, y: 14.1 * u)
             let head = CGPoint(x: 132 * u, y: 70.4 * u)
             ZStack {
-                Path { p in
-                    p.move(to: pivot)
-                    p.addLine(to: head)
+                ZStack {
+                    Path { p in
+                        p.move(to: pivot)
+                        p.addLine(to: head)
+                    }
+                    .stroke(Color(hex: 0xc9cdce), style: StrokeStyle(lineWidth: 2.2 * u, lineCap: .round))
+                    .shadow(color: .black.opacity(0.5), radius: 0.8, x: 1, y: 2.4)
+                    // Headshell
+                    RoundedRectangle(cornerRadius: 1.2)
+                        .fill(LinearGradient(colors: Skin.cap, startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 8.6 * u, height: 15 * u)
+                        .rotationEffect(.degrees(30))
+                        .shadow(color: .black.opacity(0.4), radius: 0.8, x: 0.8, y: 1.4)
+                        .position(head)
                 }
-                .stroke(Color(hex: 0xc9cdce), style: StrokeStyle(lineWidth: 2.2 * u, lineCap: .round))
-                .shadow(color: .black.opacity(0.5), radius: 0.8, x: 1, y: 2.4)
+                .rotationEffect(.degrees(parked ? -40.5 : 0), anchor: UnitPoint(x: 163.7 / 176, y: 14.1 / 176))
+                // Down as the light that ends the wait passes under it
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).delay(parked ? 0 : 0.4), value: parked)
                 // Pivot
                 Circle().fill(LinearGradient(colors: metal.knob, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 17.2 * u, height: 17.2 * u)
                     .shadow(color: .black.opacity(0.47), radius: 0.6, y: 1.5)
                     .position(pivot)
                 Circle().fill(Color(hex: 0x4a4e50)).frame(width: 4 * u, height: 4 * u).position(pivot)
-                // Headshell
-                RoundedRectangle(cornerRadius: 1.2)
-                    .fill(LinearGradient(colors: Skin.cap, startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .frame(width: 8.6 * u, height: 15 * u)
-                    .rotationEffect(.degrees(30))
-                    .shadow(color: .black.opacity(0.4), radius: 0.8, x: 0.8, y: 1.4)
-                    .position(head)
             }
         }
     }

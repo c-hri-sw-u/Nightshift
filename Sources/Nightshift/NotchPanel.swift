@@ -52,6 +52,8 @@ final class NotchController {
     private var outsideSince: Date?
     /// Opened from the menu: the pointer still has to get here, so the deck waits for it this long
     private var waitForPointer: Date?
+    /// A tip is under the deck: it stays open wherever the pointer is, but Esc still closes it
+    var hold = false { didSet { if oldValue && !hold { waitForPointer = Date().addingTimeInterval(4) } } }
     private var islandRect = NSRect.zero     // In screen coordinates
     private var observers: [NSObjectProtocol] = []
     private var cancellables: Set<AnyCancellable> = []
@@ -208,6 +210,13 @@ final class NotchController {
     /// Where the deck is on screen while open; nothing while closed
     var openFrame: NSRect { state.expanded ? consoleRect : NSRect(x: islandRect.midX, y: islandRect.maxY, width: 0, height: 0) }
 
+    /// The middle of the lower edge of the deck or, while closed, of the island; for what hangs under it
+    var underside: NSPoint {
+        state.expanded ? NSPoint(x: consoleRect.midX, y: consoleRect.minY) : NSPoint(x: islandRect.midX, y: islandRect.minY)
+    }
+
+    var level: NSWindow.Level { panel.level }
+
     func expand() {
         guard !state.expanded else { return }
         outsideSince = nil
@@ -257,7 +266,7 @@ final class NotchController {
             return
         }
         let inside = consoleRect.insetBy(dx: -10, dy: -10).contains(mouse)
-        if inside || model.pinned || model.isTouching || NSEvent.pressedMouseButtons != 0 {
+        if inside || hold || model.pinned || model.isTouching || NSEvent.pressedMouseButtons != 0 {
             outsideSince = nil
             if inside { waitForPointer = nil }
         } else if let until = waitForPointer, Date() < until {
@@ -360,6 +369,15 @@ struct NotchRootView: View {
         }
         .frame(width: width, height: height)
         .clipShape(shape(expanded: expanded))
+        .overlay {
+            // The last tip: this is where the deck lives
+            if model.hint == .notch && !expanded {
+                shape(expanded: false).stroke(Skin.light, lineWidth: 1.6)
+                    .shadow(color: Color(hex: 0xdcebf0).opacity(0.8), radius: 5)
+                    .shadow(color: Color(hex: 0xdcebf0).opacity(0.4), radius: 12)
+                    .transition(.opacity)
+            }
+        }
         .opacity(state.islandVisible || state.showConsole ? 1 : 0)
         .animation(.spring(response: 0.36, dampingFraction: 0.8), value: model.isRunning)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

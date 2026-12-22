@@ -17,7 +17,7 @@ enum SettingsPage: String, CaseIterable {
     /// 14-inch MacBook, so ? never puts the tabs behind the deck
     var size: CGSize {
         switch self {
-        case .general: return CGSize(width: 480, height: 568)
+        case .general: return CGSize(width: 480, height: 584)
         case .shortcuts: return CGSize(width: 824, height: 576)
         case .about: return CGSize(width: 480, height: 400)
         }
@@ -54,6 +54,7 @@ final class AppSettings: ObservableObject {
         set { objectWillChange.send(); updates?.automatic = newValue }
     }
     func checkForUpdates() { updates?.check() }
+    func openRecordingSettings() { Welcome.openRecordingSettings() }
 
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development build"
@@ -222,7 +223,7 @@ private struct GeneralPage: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 17) {
+        VStack(alignment: .leading, spacing: 15) {
             section("Look") {
                 HStack(spacing: 12) {
                     ForEach(Theme.allCases, id: \.self) { theme in
@@ -244,6 +245,9 @@ private struct GeneralPage: View {
                 Row("Warm-up beat", "Drums play along until Deck A comes in") { Switch("Warm-up beat", $model.warmUpBeat) }
             }
             section("App") {
+                Row("No sound? Allow system audio recording") {
+                    Button { settings.openRecordingSettings() } label: { KeyLabel(title: "Open System Settings") }.buttonStyle(.plain)
+                }
                 Row("Launch at login") { Switch("Launch at login", $settings.launchAtLogin) }
                 if settings.canUpdate {
                     Row("Check for updates automatically") {
@@ -322,7 +326,7 @@ private struct Switch: View {
 }
 
 /// A key with a word on it, lit from behind while on
-private struct KeyLabel: View {
+struct KeyLabel: View {
     let title: String
     var on = false
 
@@ -480,6 +484,7 @@ private struct KeyCaps: View {
 // MARK: About
 
 private struct AboutPage: View {
+    @EnvironmentObject var model: DeckModel
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
@@ -494,6 +499,8 @@ private struct AboutPage: View {
                 if settings.canUpdate {
                     Button { settings.checkForUpdates() } label: { Text("Check for Updates…").modifier(Pill()) }
                 }
+                Button { model.showTips() } label: { Text("Show Tips").modifier(Pill()) }
+                    .help("The tips from the first launch, again")
                 link("Website", "https://gochris.work/Nightshift/")
                 link("GitHub", "https://github.com/c-hri-sw-u/Nightshift")
             }

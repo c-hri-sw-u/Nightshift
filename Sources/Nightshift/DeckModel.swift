@@ -144,6 +144,14 @@ final class DeckModel: ObservableObject {
     private var grooveMatched: (start: Double, frames: Double)?
     /// Opens the settings window at a page (? opens the shortcuts). The app sets it
     var openSettings: (SettingsPage) -> Void = { _ in }
+    /// The part of the deck a tip is about: it stays lit while the rest dims
+    @Published var hint: Hint?
+    /// A source was chosen by hand. The app puts a word about the audio permission before the very first one
+    lazy var pick: (AudioSource) -> Void = { [weak self] in self?.start($0) }
+    /// Starts the tips again. The app sets it
+    var showTips: () -> Void = {}
+    /// Sound has come in from the captured app, so macOS lets us hear it
+    var hearsSource: Bool { (engine?.a.writeIndex ?? 0) > 4_800 }
     /// Pitch in percent, -8 … +8 (applies in MIX)
     @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0); if !syncing { syncLock[0] = false } } }
     @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1); if !syncing { syncLock[1] = false } } }
@@ -1378,6 +1386,20 @@ final class DeckModel: ObservableObject {
     }
 
     /// `songs`: two songs for the README's picture, playing a minute behind; without them, a few seconds of made-up ones
+    /// MIX with `heard` seconds of a song in, for the hourglass
+    func loadWaitingPreview(heard: Double) {
+        let e = ScratchEngine(sampleRate: 48_000, seconds: 70)
+        apply(to: e)
+        engine = e
+        isRunning = true
+        activeSourceID = "preview"
+        activeName = "Music"
+        status = "Capturing Music (48000 Hz)."
+        renderPreview(blocks: Int(heard * 48_000 / 512))
+        baseArt = Song(art: nil, title: "First Song — Some Artist")
+        poll()
+    }
+
     func loadPreview(mix: Bool = false, seconds: Double = 10, songs: [Song]? = nil) {
         mixMode = false   // The previews start in SCRATCH; the MIX one switches over once it has two songs
         let e = ScratchEngine(sampleRate: 48_000, seconds: seconds)

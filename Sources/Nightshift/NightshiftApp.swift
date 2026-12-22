@@ -22,6 +22,11 @@ enum NightshiftMain {
             exit(Snapshot.writeSettings(to: args[i + 1], theme: theme) ? 0 : 1)
         }
 
+        // The hourglass at three moments and the cards of the first launch
+        if let i = args.firstIndex(of: "--snapshot-welcome"), i + 1 < args.count {
+            exit(Snapshot.writeWelcome(to: args[i + 1], theme: theme) ? 0 : 1)
+        }
+
         // The open deck by itself, large, for the README: out.png, then the two songs' covers
         if let i = args.firstIndex(of: "--snapshot-deck"), i + 3 < args.count {
             exit(Snapshot.writeDeck(to: args[i + 1], covers: [args[i + 2], args[i + 3]], theme: theme) ? 0 : 1)
@@ -50,10 +55,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private var updates: Updates?
     private var settings: SettingsWindow?
+    private var welcome: Welcome?
     var debugCapturePath: String?
     var debugUpdates: Double?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let real = debugCapturePath == nil && debugUpdates == nil
+        let firstTime = real && Welcome.shouldRun()   // Before the updater saves its settings
         let controller = NotchController(model: model)
         self.controller = controller
 
@@ -83,6 +91,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = SettingsWindow(model: model, controller: controller, updates: updates)
         self.settings = settings
         model.openSettings = { [weak settings] in settings?.show($0) }
+        if real {
+            let welcome = Welcome(model: model, controller: controller)
+            self.welcome = welcome
+            if firstTime {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { welcome.start() }
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -111,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let active = model.activeSourceID == source.id
             let item = ActionItem(source.name) { [weak self] in
                 guard let self else { return }
-                if active { self.model.stop() } else { self.model.start(source) }
+                if active { self.model.stop() } else { self.model.pick(source) }
             }
             item.state = active ? .on : .off
             if let icon = source.icon?.copy() as? NSImage {
@@ -296,6 +311,51 @@ enum Snapshot {
         .padding(20)
         .background(Color(red: 0.42, green: 0.46, blue: 0.55))
         return save(pages, scale: 2, to: path)
+    }
+
+    /// `--snapshot-welcome`: the deck under each tip, and the tips
+    static func writeWelcome(to path: String, theme: Theme) -> Bool {
+        _ = NSApplication.shared
+        let notch = CGSize(width: 190, height: 34)
+        func deck(_ heard: Double?, _ hint: Hint?) -> some View {
+            let model = DeckModel()
+            model.theme = theme
+            if let heard { model.loadWaitingPreview(heard: heard) }
+            model.hint = hint
+            let state = PanelState()
+            state.notch = notch
+            state.isVirtual = false
+            state.expanded = hint != .notch
+            state.showConsole = hint != .notch
+            return fakeNotch(notch, NotchRootView(state: state).environmentObject(model))
+                .frame(width: Layout.width + 40, height: hint == .notch ? 60 : Layout.height(header: notch.height) + 20)
+        }
+        func card(_ card: Welcome.Card, touring: Bool = true) -> some View {
+            WelcomeText(card: card, touring: touring, source: "Spotify") { _ in }
+        }
+        let content = HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 14) {
+                deck(nil, .source)
+                card(.source)
+                card(.permission)
+                card(.silent, touring: false)
+                card(.play)
+                deck(20, .notch)
+                card(.notch)
+            }
+            VStack(spacing: 14) {
+                deck(18, .countdown)
+                card(.wait)
+                deck(57, nil)
+                deck(18, .record)
+                card(.record)
+            }
+        }
+        .padding(.vertical, 20)
+        .background(Color(red: 0.42, green: 0.46, blue: 0.55))
+        .environment(\.isSnapshot, true)
+        .environment(\.colorScheme, .dark)
+        return save(content, scale: 2, to: path)
     }
 
     private static func save<V: View>(_ content: V, scale: CGFloat, to path: String) -> Bool {
