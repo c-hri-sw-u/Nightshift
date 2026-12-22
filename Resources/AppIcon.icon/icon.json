@@ -9,8 +9,8 @@
     {
       "layers": [
         {
-          "image-name": "3-ring.svg",
-          "name": "3-ring",
+          "image-name": "3-arm.svg",
+          "name": "3-arm",
           "glass": true,
           "opacity": 0.95
         },
@@ -21,8 +21,8 @@
           "opacity": 0.95
         },
         {
-          "image-name": "4-ring-rest.svg",
-          "name": "4-ring-rest",
+          "image-name": "4-rim.svg",
+          "name": "4-rim",
           "glass": true,
           "opacity": 0.4
         }
@@ -79,8 +79,8 @@
     {
       "layers": [
         {
-          "image-name": "3-ring.svg",
-          "name": "3-ring-glow",
+          "image-name": "3-arm.svg",
+          "name": "3-arm-glow",
           "glass": false
         },
         {
@@ -89,8 +89,8 @@
           "glass": false
         },
         {
-          "image-name": "4-ring-rest.svg",
-          "name": "4-ring-rest-glow",
+          "image-name": "4-rim.svg",
+          "name": "4-rim-glow",
           "glass": false,
           "opacity": 0.4
         }
