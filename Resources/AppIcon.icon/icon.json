@@ -1,52 +1,49 @@
 {
-  "fill" : "system-dark",
-  "groups" : [
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.20800,0.21600,0.22700,1.00000",
+      "srgb:0.07100,0.07500,0.07800,1.00000"
+    ]
+  },
+  "groups": [
     {
-      "layers" : [
+      "layers": [
         {
-          "image-name" : "7-spindle.svg",
-          "name" : "7-spindle"
+          "image-name": "4-grain.png",
+          "name": "4-grain",
+          "glass": false
         },
         {
-          "fill" : "none",
-          "image-name" : "6-light.svg",
-          "name" : "6-light"
+          "image-name": "3-light.svg",
+          "name": "3-light",
+          "glass": false
         },
         {
-          "blend-mode" : "normal",
-          "fill" : "automatic",
-          "glass" : false,
-          "hidden" : false,
-          "image-name" : "5-rim-arc.svg",
-          "name" : "5-rim-arc"
+          "image-name": "2-glow.png",
+          "name": "2-glow",
+          "glass": false
         },
         {
-          "image-name" : "4-label.svg",
-          "name" : "4-label"
-        },
-        {
-          "image-name" : "3-record.svg",
-          "name" : "3-record"
-        },
-        {
-          "image-name" : "2-well.svg",
-          "name" : "2-well"
+          "image-name": "1-cells.svg",
+          "name": "1-cells",
+          "glass": false
         }
       ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "shadow": {
+        "kind": "none",
+        "opacity": 0.5
       },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.5
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0.5
       }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [
+  "supported-platforms": {
+    "circles": [
       "watchOS"
     ],
-    "squares" : "shared"
+    "squares": "shared"
   }
 }
