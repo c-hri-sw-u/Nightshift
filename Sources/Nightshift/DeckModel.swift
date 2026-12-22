@@ -128,6 +128,12 @@ final class DeckModel: ObservableObject {
     @Published var autoHandoff = UserDefaults.standard.object(forKey: "autoHandoff") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoHandoff, forKey: "autoHandoff") }
     }
+    /// The console's metal, chosen in the menu bar icon's menu
+    @Published var theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .black
+    func choose(_ theme: Theme) {
+        self.theme = theme
+        UserDefaults.standard.set(theme.rawValue, forKey: "theme")
+    }
     /// MIX: while Deck A waits for the delay, a drum beat at the song's tempo builds up to the moment it starts.
     /// Kept between launches.
     @Published var warmUpBeat = UserDefaults.standard.object(forKey: "warmUpBeat") as? Bool ?? true {

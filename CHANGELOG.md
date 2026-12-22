@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A new look: one sheet of blasted metal instead of three cards. Keys light up from behind when they are on, the level meter and the song names shine through the metal, and the record stands out from the panel, with its progress as a ring of light in the rim.
+- Choose the metal under **Theme** in the menu bar icon's menu: black, silver, or black with a silver mixer. Black is the default.
+- One color instead of many: everything is lit white, and orange is left for a song that is about to end.
+
 ## 0.2.5
 
 - Nightshift can open by itself when you log in: turn on **Launch at Login** in the menu bar icon's menu. It is off until you do.

@@ -1,41 +1,20 @@
 import AppKit
 import SwiftUI
 
-/// The look of the console: matte graphite bodies with large soft corners, recessed black display windows, flat
-/// keys with tiny LEDs, small spaced monospaced labels, and one accent color per deck used sparingly.
-/// Everything is drawn in SwiftUI; there are no image assets.
+/// Colors and type shared by both metals (see Metal.swift for the metals themselves). The console has one light, white,
+/// and one color, orange, kept for what is running out.
 enum Skin {
-    // Body
-    static let body = Color(red: 0.102, green: 0.102, blue: 0.110)
-    static let bodyTop = Color(red: 0.128, green: 0.128, blue: 0.137)
-    static let key = Color(red: 0.205, green: 0.205, blue: 0.22)
-    static let recess = Color(red: 0.045, green: 0.045, blue: 0.05)
+    static let light = Color(hex: 0xf8fdff)
+    static let offWhite = Color(hex: 0xf1efe6)
+    static let label = Color(hex: 0x8f9497)
+    static let orange = Color(hex: 0xff7a45)
+    /// Fader caps and the knobs of the silver metal
+    static let cap = [Color(hex: 0xf1f3f3), Color(hex: 0xa3a7a9)]
+    /// The slots faders run in, on both metals
+    static let slot = Color(hex: 0x0c0d0e)
 
-    // Ink
-    static let offWhite = Color(red: 0.90, green: 0.89, blue: 0.86)
-    static let label = Color(white: 0.50)
-
-    // Accents
-    static let orange = Color(red: 1.0, green: 0.42, blue: 0.24)
-    static let ice = Color(red: 0.62, green: 0.74, blue: 1.0)
-    static let green = Color(red: 0.52, green: 0.90, blue: 0.60)
-    static let red = Color(red: 1.0, green: 0.33, blue: 0.30)
-    static let cueColors: [Color] = [
-        orange,
-        Color(red: 0.96, green: 0.80, blue: 0.42),
-        Color(red: 0.52, green: 0.88, blue: 0.70),
-        Color(red: 0.74, green: 0.62, blue: 0.98),
-    ]
-
-    static func tint(_ id: DeckID) -> Color { id == .a ? orange : ice }
-
-    /// Small uppercase monospaced labels, like the print on hardware
-    static func caption(_ size: CGFloat = 7) -> Font {
-        .system(size: size, weight: .medium, design: .monospaced)
-    }
-
-    /// The readouts, and what stands in a row with them at the top right: the mode and Stop
-    static let readout = caption(9.5)
+    /// Printed labels
+    static func caption(_ size: CGFloat = 8) -> Font { .system(size: size, weight: .medium) }
 }
 
 private struct SnapshotKey: EnvironmentKey {
@@ -50,52 +29,10 @@ extension EnvironmentValues {
     }
 }
 
-/// A matte, soft-cornered body: a faint light on the top edge and a soft shadow underneath, nothing else
-struct Plate: View {
-    var corner: CGFloat = 18
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        shape.fill(LinearGradient(colors: [Skin.bodyTop, Skin.body], startPoint: .top, endPoint: .bottom))
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.10), Color.white.opacity(0.0)],
-                                                       startPoint: .top, endPoint: .center), lineWidth: 1))
-            .shadow(color: .black.opacity(0.45), radius: 6, y: 3)
-    }
-}
-
-/// A recessed black window, for displays and fader slots
-struct Well: View {
-    var corner: CGFloat = 5
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
-        shape.fill(Skin.recess)
-            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.black.opacity(0.9), Color.white.opacity(0.07)],
-                                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
-    }
-}
-
-/// A tiny status light
-struct LED: View {
-    let color: Color
-    let on: Bool
-    var size: CGFloat = 4
-
-    var body: some View {
-        Circle()
-            .fill(on ? color : Color.black.opacity(0.55))
-            .frame(width: size, height: size)
-            .shadow(color: on ? color.opacity(0.7) : .clear, radius: 2)
-    }
-}
-
 /// Shared spacing for the mixer, so its rows and columns sit on one grid
 enum Grid {
-    static let column: CGFloat = 6     // Gap between columns
-    static let row: CGFloat = 6        // Gap between rows
     static let labelGap: CGFloat = 2   // Gap between a control and its label
-    static let labelSize: CGFloat = 7
-    static let sliderHeight: CGFloat = 16
+    static let labelSize: CGFloat = 8
 }
 
 /// Mouse and trackpad input for a fader, as an AppKit view so it also gets scroll events: click or drag anywhere
@@ -197,25 +134,30 @@ private struct FaderMath {
     }
 }
 
-/// The flat matte cap shared by the faders
+/// The metal cap shared by the faders
 struct FaderCap: View {
     let vertical: Bool
 
+    @Environment(\.metal) private var metal
+
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 3, style: .continuous)
-        shape.fill(LinearGradient(colors: [Skin.offWhite, Skin.offWhite.opacity(0.84)], startPoint: .top, endPoint: .bottom))
-            .overlay(Capsule().fill(Color.black.opacity(0.45))
+        RoundedRectangle(cornerRadius: 2)
+            .fill(LinearGradient(colors: Skin.cap, startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(Rectangle().fill(Color(hex: 0x0d0f10))
                 .frame(width: vertical ? nil : 1, height: vertical ? 1 : nil)
-                .padding(vertical ? .horizontal : .vertical, 2.5))
-            .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
+                .padding(vertical ? .horizontal : .vertical, 1.2))
+            .shadow(color: metal.shadow, radius: 0.8, x: 0.8, y: 1.6)
     }
 }
 
 private struct FaderLabel: View {
     let text: String
 
+    @Environment(\.metal) private var metal
+
     var body: some View {
-        Text(text).font(Skin.caption(Grid.labelSize)).tracking(0.6).foregroundStyle(Skin.label).lineLimit(1).fixedSize()
+        Text(text).font(Skin.caption(Grid.labelSize)).foregroundStyle(metal.soft).lineLimit(1).fixedSize()
+            .frame(height: 10)
     }
 }
 
@@ -225,14 +167,12 @@ struct VFader: View {
     @Binding var value: Double
     let range: ClosedRange<Double>
     var reset: Double
-    var tint: Color = Skin.offWhite
-    /// Fill from the default mark rather than from the bottom (a pitch fader)
-    var fromMark = false
     /// Where a held key has put the fader, if one is held: the cap shows it, the value stays
     var held: Double?
 
     @Environment(\.isSnapshot) private var isSnapshot
-    private let capH: CGFloat = 9
+    @Environment(\.metal) private var metal
+    private let capH: CGFloat = 10.5
 
     var body: some View {
         let math = FaderMath(range: range, bipolar: false)
@@ -244,19 +184,19 @@ struct VFader: View {
                 ZStack(alignment: .bottom) {
                     // One mark at the default position
                     HStack {
-                        Rectangle().fill(Color.white.opacity(0.3)).frame(width: 5, height: 1)
+                        Rectangle().fill(metal.soft).frame(width: 4, height: 1)
                         Spacer(minLength: 0)
-                        Rectangle().fill(Color.white.opacity(0.3)).frame(width: 5, height: 1)
+                        Rectangle().fill(metal.soft).frame(width: 4, height: 1)
                     }
-                    .frame(width: 30)
+                    .frame(width: 20)
                     .offset(y: -(capH / 2 + travel * unity))
-                    Well(corner: 3).frame(width: 6)
-                    let base = fromMark ? unity : 0
-                    Capsule().fill(tint.opacity(0.9))
-                        .frame(width: 2, height: max(0, travel * abs(f - base)))
-                        .offset(y: -capH / 2 - travel * min(f, base))
+                    Capsule().fill(Skin.slot).frame(width: 5)
+                        .background(Capsule().fill(metal.light).frame(width: 5).offset(x: 0.6))
+                    Capsule().fill(Skin.light.opacity(0.55))
+                        .frame(width: 1.6, height: max(0, travel * f))
+                        .offset(y: -capH / 2)
                     FaderCap(vertical: true)
-                        .frame(width: 18, height: capH)
+                        .frame(width: 20, height: capH)
                         .offset(y: -travel * f)
                     if !isSnapshot {
                         FaderInput(vertical: true, inset: capH / 2,
@@ -273,7 +213,7 @@ struct VFader: View {
     }
 }
 
-/// A small matte knob. A thin arc shows the value: from the top in either direction when `bipolar`, otherwise
+/// A small metal knob. A thin arc shows the value: from the top in either direction when `bipolar`, otherwise
 /// from the start of the travel. Drag up or right (or two-finger scroll) to turn, Shift for fine steps;
 /// Option-click or double-click returns to the default.
 struct Knob: View {
@@ -282,8 +222,6 @@ struct Knob: View {
     var range: ClosedRange<Double> = -1...1
     var reset: Double = 0
     var bipolar = true
-    var tint: Color = Skin.offWhite
-    var size: CGFloat = 17
     /// When set, the label under the knob is a kill key for this band
     var kill: Binding<Bool>?
     /// Added for display only (a pitch bend while it is held): the pointer shows value + offset, and the part
@@ -296,6 +234,8 @@ struct Knob: View {
     enum Centre { case snap, tick }
 
     @Environment(\.isSnapshot) private var isSnapshot
+    @Environment(\.metal) private var metal
+    private let size: CGFloat = 21
     /// Turning done while the knob is held at its centre, not yet enough to leave it
     @State private var pull: Double = 0
 
@@ -343,24 +283,23 @@ struct Knob: View {
         VStack(spacing: Grid.labelGap) {
             ZStack {
                 Circle().trim(from: 0, to: 0.75)
-                    .stroke(Color.white.opacity(0.09), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .stroke(metal.track, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
                     .rotationEffect(.degrees(135))
                 Circle().trim(from: min(set, origin) * 0.75, to: max(set, origin) * 0.75)
-                    .stroke(tint, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                    .stroke(metal.value, style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
                     .rotationEffect(.degrees(135))
                 if offset != 0 {
                     Circle().trim(from: min(f, set) * 0.75, to: max(f, set) * 0.75)
-                        .stroke(Skin.offWhite, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .stroke(metal.ink, style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
                         .rotationEffect(.degrees(135))
                 }
-                Circle().fill(Skin.key)
-                    .overlay(Circle().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.12), .clear],
-                                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                Circle().fill(LinearGradient(colors: metal.knob, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(metal.knobRim), lineWidth: 0.6))
                     .padding(3.5)
-                    .shadow(color: .black.opacity(0.4), radius: 1.5, y: 1)
-                Capsule().fill(Skin.offWhite)
-                    .frame(width: 1.5, height: size * 0.24)
-                    .offset(y: -size * 0.19)
+                    .shadow(color: metal.shadow, radius: 0.8, x: 0.7, y: 1.2)
+                Capsule().fill(metal.knobHand)
+                    .frame(width: 1.5, height: 5.4)
+                    .offset(y: -3.8)
                     .rotationEffect(.degrees(-135 + 270 * f))
                     .animation(.easeOut(duration: 0.12), value: offset)
                 if !isSnapshot {
@@ -371,9 +310,9 @@ struct Knob: View {
                                relative: true)
                 }
             }
-            .frame(width: size + 4, height: size + 4)
+            .frame(width: size, height: size)
             if let kill {
-                KillKey(label: label, on: kill, tint: tint)
+                KillKey(label: label, on: kill)
             } else {
                 FaderLabel(text: label)
             }
@@ -387,20 +326,18 @@ struct Knob: View {
 struct KillKey: View {
     let label: String
     @Binding var on: Bool
-    let tint: Color
 
+    @Environment(\.metal) private var metal
     @State private var pressed = false
     @State private var momentary = false
 
     var body: some View {
         Text(label)
-            .font(Skin.caption(Grid.labelSize)).tracking(0.6)
-            .foregroundStyle(on ? Color.black.opacity(0.85) : Skin.label)
+            .font(Skin.caption(Grid.labelSize))
+            .foregroundStyle(on ? Color(hex: 0x15191b) : metal.soft)
             .lineLimit(1).fixedSize()
-            .frame(width: 25, height: 11)
-            .background(Capsule().fill(on ? tint : Skin.key))
-            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .frame(width: 26, height: 11)
+            .background(KeyFace(corner: 3, lit: on ? 1 : 0))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -419,49 +356,47 @@ struct KillKey: View {
     }
 }
 
-/// A tiny switch key for a title row, lit in `tint` while on
-struct TitleKey: View {
+/// A small switch key, lit while on
+struct SwitchKey: View {
     let title: String
     let on: Bool
-    let tint: Color
+    var width: CGFloat = 28
     let action: () -> Void
+
+    @Environment(\.metal) private var metal
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(Skin.caption(Grid.labelSize)).tracking(0.2)
-                .foregroundStyle(on ? Color.black.opacity(0.85) : Skin.label)
+                .font(Skin.caption(Grid.labelSize))
+                .keyPrint(metal, lit: on)
                 .lineLimit(1).fixedSize()
-                .frame(width: 23, height: 11)
-                .background(Capsule().fill(on ? tint : Skin.key))
-                .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
-                                                               startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                .frame(width: width, height: 13)
+                .background(KeyFace(corner: 3, lit: on ? 1 : 0))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
-/// A small key that reports being pressed and let go, lit in the deck's color while `active`
+/// A key that reports being pressed and let go, lit while `active`
 struct ChipKey: View {
     let title: String
     let active: Bool
-    let tint: Color
     let onPress: (_ down: Bool) -> Void
 
+    @Environment(\.metal) private var metal
     @State private var pressed = false
 
     var body: some View {
         Text(title)
-            .font(Skin.caption(7)).tracking(0.3)
-            .foregroundStyle(active ? Color.black.opacity(0.85) : Color(white: 0.66))
+            .font(Skin.caption())
+            .keyPrint(metal, lit: active)
             .lineLimit(1).fixedSize()
             .frame(maxWidth: .infinity)
             .frame(height: 19)
-            .background(Capsule().fill(active ? tint : Skin.key))
-            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+            .background(KeyFace(lit: active ? 1 : 0))
+            .brightness(pressed ? -0.05 : 0)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -478,11 +413,12 @@ struct ChipKey: View {
     }
 }
 
-/// A flat hot-cue key. Its LED lights in the cue's color when the cue is set.
+/// A round hot-cue key, lit when the cue is set
 struct CuePad: View {
+    static let size: CGFloat = 26
+
     let number: Int
     let lit: Bool
-    let color: Color
     /// A lit pad that is not the one in use glows dimly
     var bright = true
     var hint = ""
@@ -492,62 +428,21 @@ struct CuePad: View {
     /// `clear` is true when Shift or Option is held
     let action: (_ clear: Bool) -> Void
 
-    var body: some View {
-        Group {
-            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-            ZStack {
-                shape.fill(flash ? Color(white: 0.34) : Skin.key)
-                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
-                                                  startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                if let title {
-                    Text(title)
-                        .font(Skin.caption(7)).tracking(0.3)
-                        .foregroundStyle(flash ? Skin.offWhite : Color(white: 0.66))
-                        .lineLimit(1).fixedSize()
-                } else {
-                    Text("\(number)")
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(lit && bright ? Skin.offWhite : Skin.label)
-                }
-                LED(color: color.opacity(bright ? 1 : 0.45), on: lit, size: 4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(4)
-            }
-            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
-        }
-        .onPress {
-            let m = NSEvent.modifierFlags
-            action(m.contains(.shift) || m.contains(.option))
-        }
-        .help(hint.isEmpty ? "Hot cue \(number): click to set or jump, Shift-click to clear" : hint)
-    }
-}
-
-/// A flat pill key with an LED
-struct DeckButton: View {
-    let title: String
-    var led: Color = Skin.green
-    var active = false
-    let action: () -> Void
+    @Environment(\.metal) private var metal
 
     var body: some View {
-        Group {
-            HStack(spacing: 5) {
-                LED(color: led, on: active)
-                Text(title).font(Skin.caption(7)).tracking(0.3)
-                    .foregroundStyle(active ? Skin.offWhite : Color(white: 0.66))
-                    .lineLimit(1).fixedSize()
-                Spacer(minLength: 0)
+        let light = flash ? 1 : lit ? (bright ? 1 : 0.55) : 0
+        Text(title ?? "\(number)")
+            .font(Skin.caption(title == nil ? 10 : 7.5))
+            .keyPrint(metal, lit: light > 0)
+            .lineLimit(1).fixedSize()
+            .frame(width: Self.size, height: Self.size)
+            .background(KeyFace(corner: Self.size / 2, lit: light))
+            .onPress {
+                let m = NSEvent.modifierFlags
+                action(m.contains(.shift) || m.contains(.option))
             }
-            .padding(.horizontal, 7)
-            .frame(maxWidth: .infinity)
-            .frame(height: 19)
-            .background(Capsule().fill(Skin.key))
-            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
-        }
-        .onPress(action)
+            .help(hint.isEmpty ? "Hot cue \(number): click to set or jump, Shift-click to clear" : hint)
     }
 }
 
@@ -558,10 +453,10 @@ struct LoopKey: View {
     let active: Bool
     let enabled: Bool
     let progress: Double?
-    let tint: Color
     let onToggle: () -> Void
     let onChange: (Int) -> Void
 
+    @Environment(\.metal) private var metal
     @State private var dragged = 0.0
     @State private var moved = false
 
@@ -569,25 +464,22 @@ struct LoopKey: View {
         let size = beats == 0.5 ? "½" : String(Int(beats))
         HStack(spacing: 2) {
             Image(systemName: "repeat").font(.system(size: 7, weight: .bold))
-            Text(size).font(Skin.caption(8))
+            Text(size).font(Skin.caption())
         }
-            .foregroundStyle(active ? Color.black.opacity(0.85) : Color(white: 0.66))
+            .keyPrint(metal, lit: active)
             .lineLimit(1).fixedSize()
             .frame(maxWidth: .infinity)
             .frame(height: 19)
-            .background(Capsule().fill(active ? tint : Skin.key))
+            .background(KeyFace(lit: active ? 1 : 0))
             .overlay(alignment: .bottom) {
                 if let progress {
                     GeometryReader { g in
                         Capsule().fill(Color.black.opacity(0.55))
-                            .frame(width: max(2, (g.size.width - 16) * progress), height: 1.5)
-                            .offset(x: 8, y: g.size.height - 4)
+                            .frame(width: max(2, (g.size.width - 8) * progress), height: 1.2)
+                            .offset(x: 4, y: g.size.height - 3.6)
                     }
                 }
             }
-            .overlay(Capsule().strokeBorder(LinearGradient(colors: [Color.white.opacity(0.09), .clear],
-                                                           startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
             .opacity(enabled || active ? 1 : 0.4)
             .contentShape(Rectangle())
             .gesture(
@@ -634,25 +526,6 @@ extension View {
     func onPress(_ action: @escaping () -> Void) -> some View { modifier(PressAction(action: action)) }
 }
 
-/// Level meter: a column of small segments, off-white with an orange top
-struct LEDMeter: View {
-    let peak: Float
-    var segments = 9
-
-    var body: some View {
-        let db = peak > 0.000_01 ? 20 * log10(Double(peak)) : -90
-        let level = max(0, min(1, (db + 36) / 36))
-        VStack(spacing: 1.5) {
-            ForEach((0..<segments).reversed(), id: \.self) { i in
-                let on = level * Double(segments) > Double(i) + 0.01
-                let color = i >= segments - 2 ? Skin.orange : Skin.offWhite
-                Capsule().fill(on ? color : Color.white.opacity(0.07))
-            }
-        }
-        .frame(width: 6)
-    }
-}
-
 /// Horizontal crossfader. 0 = Deck A, 1 = Deck B. Double-click to center.
 struct Crossfader: View {
     @Binding var value: Double
@@ -660,17 +533,17 @@ struct Crossfader: View {
     var held: Double?
 
     @Environment(\.isSnapshot) private var isSnapshot
+    @Environment(\.metal) private var metal
 
     var body: some View {
         GeometryReader { geo in
-            let capW: CGFloat = 18
+            let capW: CGFloat = 20
             let travel = geo.size.width - capW
             ZStack(alignment: .leading) {
-                Well(corner: 4).frame(height: 8)
-                Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 8)
-                    .offset(x: capW / 2 + travel * 0.5 - 0.5)
+                Capsule().fill(Skin.slot).frame(height: 6)
+                    .background(Capsule().fill(metal.light).frame(height: 6).offset(y: 0.6))
                 FaderCap(vertical: false)
-                    .frame(width: capW, height: 22)
+                    .frame(width: capW, height: 20)
                     .offset(x: travel * (held ?? value))
             }
             .frame(height: geo.size.height)
@@ -684,75 +557,53 @@ struct Crossfader: View {
                 }
             }
         }
-        .frame(height: 22)
+        .frame(height: 20)
         .help("Crossfader: A on the left, B on the right. Drag, or slide two fingers on the trackpad over it. Double-click or Option-click to centre.")
     }
 }
 
-/// A tiny two-position switch
-struct MiniSwitch: View {
-    let left: String
-    let right: String
-    @Binding var isRight: Bool
+/// The soft dark pill of the header's buttons
+struct Pill: ViewModifier {
+    var pressed = false
+    @State private var hovering = false
 
-    var body: some View {
-        HStack(spacing: 5) {
-            Text(left).foregroundStyle(isRight ? Skin.label.opacity(0.7) : Skin.offWhite)
-            ZStack(alignment: isRight ? .trailing : .leading) {
-                Well(corner: 5).frame(width: 20, height: 10)
-                Circle().fill(Skin.offWhite).frame(width: 6, height: 6).padding(2)
-            }
-            Text(right).foregroundStyle(isRight ? Skin.offWhite : Skin.label.opacity(0.7))
-        }
-        .font(Skin.caption(7)).tracking(0.6)
-        .contentShape(Rectangle())
-        .onTapGesture { isRight.toggle() }
+    func body(content: Content) -> some View {
+        content
+            .font(Skin.caption(10))
+            .foregroundStyle(Skin.offWhite)
+            .lineLimit(1)
+            .padding(.horizontal, 9)
+            .frame(height: 20)
+            .background(Capsule(style: .circular).fill(pressed ? Color(hex: 0x3f3f42) : Color(white: hovering ? 0.2 : 0.16)))
+            .overlay(Capsule(style: .circular).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
+            .fixedSize()
+            .contentShape(Capsule())
+            .onHover { hovering = $0 }
     }
 }
 
-/// A dropdown, as the website draws them: a soft dark pill with an icon, or a small recessed window like the readouts
-/// beside it; the current choice and a thin arrow. A click opens a menu under it. The app's own drawing and an NSMenu, as SwiftUI's Menu drops its label's shape and spacing.
+/// A dropdown: a pill with an icon, the current choice and a thin arrow. A click opens a menu under it. The app's own drawing and an NSMenu, as SwiftUI's Menu drops its label's shape and spacing.
 struct Dropdown<Icon: View>: View {
     let title: String
-    var recessed = false
     /// Fills the menu each time it opens
     let build: (NSMenu) -> Void
     @ViewBuilder let icon: Icon
 
     @Environment(\.isSnapshot) private var isSnapshot
     @State private var anchor = MenuAnchor()
-    @State private var hovering = false
     @State private var open = false
 
     var body: some View {
-        HStack(spacing: recessed ? 4.5 : 5) {
+        HStack(spacing: 5) {
             icon
             Text(title)
-                .font(recessed ? Skin.readout : .system(size: 10, weight: .medium))
-                .foregroundStyle(recessed ? Skin.label : Color(red: 0.945, green: 0.937, blue: 0.902))
-                .lineLimit(1)
             Chevron()
                 .stroke(Skin.label, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
                 .frame(width: 5.2, height: 2.6)
                 .padding(.horizontal, 0.9)
         }
-        .padding(.horizontal, recessed ? 7 : 8)
-        .frame(height: recessed ? 17 : 20)
-        .background {
-            if recessed {
-                // A faint light edge along the bottom only
-                let shape = RoundedRectangle(cornerRadius: 5, style: .circular)
-                shape.fill(Skin.recess)
-                    .overlay(Color.white.opacity(0.07).mask(shape.overlay(shape.offset(y: -1).blendMode(.destinationOut)).compositingGroup()))
-            } else {
-                Capsule(style: .circular).fill(open ? Color(red: 0.247, green: 0.247, blue: 0.259) : Color(white: hovering ? 0.2 : 0.16))
-                    .overlay(Capsule(style: .circular).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
-            }
-        }
+        .modifier(Pill(pressed: open))
         .background { if !isSnapshot { MenuAnchorView(anchor: anchor) } }
-        .fixedSize()
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .onTapGesture(perform: show)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
@@ -810,7 +661,7 @@ struct ModeMenu: View {
     var actions: [(title: String, run: () -> Void)] = []
 
     var body: some View {
-        Dropdown(title: options[selection], recessed: true, build: fill) { EmptyView() }
+        Dropdown(title: options[selection], build: fill) { EmptyView() }
     }
 
     private func fill(_ menu: NSMenu) {
@@ -828,21 +679,5 @@ struct ModeMenu: View {
         }
         if !actions.isEmpty { menu.addItem(.separator()) }
         for action in actions { menu.addItem(ActionItem(action.title, handler: action.run)) }
-    }
-}
-
-/// A readout in a recessed display window
-struct Readout: View {
-    let text: String
-    var color: Color = Skin.offWhite
-
-    var body: some View {
-        Text(text)
-            .font(Skin.readout)
-            .foregroundStyle(color)
-            .lineLimit(1)
-            .padding(.horizontal, 7)
-            .frame(height: 17)
-            .background(Well(corner: 5))
     }
 }
