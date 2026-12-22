@@ -12,7 +12,7 @@ const DESK_TOUR = [
     when: () => direct && !playing && playerShown(), done: () => playing, next: () => setPlaying(true), quick: true },
   { at: () => $('source'), say: () => `It’s playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
     when: () => direct, done: () => captured, next: () => { closeMenu(); capture(); }, quick: true, item: () => menu?.from.id === 'source' && menu.el.querySelector(`[data-item="${app}"]`) },
-  { at: () => $('delay'), say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> PLAY starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
+  { at: () => ui[0].plat, sides: ['below', 'right'], say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> Play starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
     when: () => !!wait, done: () => !wait, next: () => endWait(), label: 'Skip waiting', roomy: true, quick: true },
   { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Swipe up and down on it with two fingers</b> to scratch, or drag it.', fingers: 2,
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
@@ -22,9 +22,9 @@ const DESK_TOUR = [
   { at: () => ui[tour.next.k].left, say: () => `Deck ${letter(tour.next)} is empty. <b>It gets the next song when the player moves on to it</b>, any second now.`,
     begin: () => { const soon = songAt(decks[leader].pos).end - 5 * SR; if (live < soon) { live = soon; act('player', live); } },
     when: () => { tour.next = other(leader); return isEmpty(tour.next) && !decks[leader].following; }, done: () => !isEmpty(tour.next), next: () => { const end = songAt(decks[leader].pos).end + SR * .1; if (live < end) { live = end; act('player', live); } }, quick: true },
-  { at: () => part(tour.next, 'play'), sides: ['right', 'below', 'left'], say: () => `The next song is waiting on deck ${letter(tour.next)}. <b>Press its PLAY</b> to bring it in on top.`,
+  { at: () => part(tour.next, 'play'), sides: ['right', 'below', 'left'], say: () => `The next song is waiting on deck ${letter(tour.next)}. <b>Press its Play</b> to bring it in on top.`,
     begin: () => { if (Math.abs(mix.cross - .5) > .05) glide(.5); }, when: () => { tour.next = other(leader); return !decks.every(d => d.running); }, done: () => tour.next.running, next: () => press.play(tour.next) },
-  { at: () => part(tour.next, 'sync'), sides: ['right', 'below', 'left'], say: () => 'Two songs, two tempos. <b>Press SYNC</b> and the beats fall into line.',
+  { at: () => part(tour.next, 'sync'), sides: ['right', 'below', 'left'], say: () => 'Two songs, two tempos. <b>Press Sync</b> and the beats fall into line.',
     when: () => decks.every(d => d.running), done: () => decks.some(d => d.lock), next: () => press.sync(tour.next) },
   { at: () => cross, say: () => `Now <b>slide the crossfader to ${letter(tour.next)}</b>, or press <kbd>Shift</kbd> <kbd>${tour.next.k ? 'D' : 'A'}</kbd> or <kbd>Shift</kbd> <kbd>${tour.next.k ? '→' : '←'}</kbd>, and the first song is gone.`,
     when: () => decks.every(d => d.running), done: () => (tour.next.k ? mix.cross : 1 - mix.cross) > .9 && !dragging, next: () => glide(tour.next.k) },
@@ -77,7 +77,7 @@ function cheer() {
   if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
   const any = (a, b) => a + Math.random() * (b - a), N = 44;
   for (let i = 0; i < N; i++) {
-    const bit = document.createElement('i'), side = i % 2 ? 1 : -1, curl = i % 4 < 2, color = ['#ff6b3d', '#9ebdff', '#f5cc6b', '#f0efeb', '#8ee6a0'][i % 5];
+    const bit = document.createElement('i'), side = i % 2 ? 1 : -1, curl = i % 4 < 2, color = ['#f8fdff', '#c3c9cc', '#f8fdff', '#8b9296', '#dfe6e9'][i % 5];
     bit.className = 'bit';
     bit.style.cssText = `left:${side < 0 ? 6 : 94}%;color:${color}`;
     bit.innerHTML = curl ? '<svg width="15" height="58" viewBox="-1 0 14 46"><path d="M6 2C13 7 13 10 6 13S-1 20 6 24 13 31 6 35 2 41 6 44" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/></svg>' : '<svg width="8" height="20"><rect width="8" height="20" rx="1" fill="currentColor"/></svg>';
@@ -149,7 +149,7 @@ function runTour(now) {
   if (tour.doneAt && now > tour.doneAt) return nextStep();
   const s = $('screen').getBoundingClientRect(), edge = 9, X = s.left + edge, Y = s.top + edge, W = s.width - 2 * edge;
   const r = at?.getBoundingClientRect(), pad = 5, middle = r ? r.left + r.width / 2 - X : W / 2;
-  if (r) Object.assign(ring.style, { left: r.left - X - pad + 'px', top: r.top - Y - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', borderRadius: at.matches('.platter,#pp') ? '50%' : at.matches('.k') ? '99px' : '8px' });
+  if (r) Object.assign(ring.style, { left: r.left - X - pad + 'px', top: r.top - Y - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px', borderRadius: at.matches('.platter,#pp') ? '50%' : at.matches('.pill') ? '99px' : '8px' });
   if (step.fingers) Object.assign(fingers.style, { left: r.left - X + 'px', top: r.top - Y + 'px', width: r.width + 'px' });
   const w = coach.offsetWidth, h = coach.offsetHeight;
   if (!r) {   // About nothing in particular
@@ -188,16 +188,16 @@ const HINTS = [   // [what, name, text, key]
   ['[data-kill]', el => [`Kill ${el.textContent}`, 'Takes this band out completely. Click again to bring it back.']],
   ['[data-cue]', el => { const i = +el.dataset.cue, set = decks[+el.dataset.deck].cues[i] >= 0, n = i + 1 + el.dataset.deck * 4; return [`Hot cue ${n}`, set ? 'Jumps to the moment marked here. Shift-click to clear it.' : 'Marks this moment, so you can jump back to it.', n]; }],
   ['[data-bpm]', () => ['Tempo', 'Beats per minute, at this deck’s pitch. Click if it reads double or half.']],
-  ['[data-left]', el => wait ? +el.closest('[data-unit]').dataset.unit ? ['Waiting', 'This deck gets the next song as soon as the player starts it.'] : ['Starts in', 'Deck A starts by itself once a minute of music has built up. PLAY starts it now; LIVE plays the player as it is.'] : [el.textContent === 'WAITING' ? 'Waiting' : el.textContent === 'NEXT READY' ? 'Next song' : el.textContent.includes('LIVE') ? 'Live' : 'Time left', el.textContent === 'WAITING' ? captured ? 'This deck gets the next song as soon as the player starts it.' : 'Choose a source, and this deck gets what it plays.' : el.textContent === 'NEXT READY' ? 'Waiting at its first beat. Press PLAY to bring it in, or it starts by itself when the other song ends.' : el.textContent.includes('LIVE') ? 'This deck plays what the player plays, as it plays it.' : 'Until the song on this deck ends.']],
+  ['[data-left]', el => wait ? +el.closest('[data-unit]').dataset.unit ? ['Waiting', 'This deck gets the next song as soon as the player starts it.'] : ['Starts in', 'Deck A starts by itself once a minute of music has built up. Play starts it now; Live plays the player as it is.'] : [{ 'No source': 'No source', Waiting: 'Waiting', 'Next ready': 'Next song', Live: 'Live' }[el.dataset.value] || 'Time left', /^(No source|Waiting)$/.test(el.dataset.value) ? captured ? 'This deck gets the next song as soon as the player starts it.' : 'Choose a source, and this deck gets what it plays.' : el.dataset.value === 'Next ready' ? 'Waiting at its first beat. Press Play to bring it in, or it starts by itself when the other song ends.' : el.dataset.value === 'Live' ? 'This deck plays what the player plays, as it plays it.' : 'Until the song on this deck ends.']],
   ['.wave', () => ['Waveforms', 'Deck A above deck B. The line in the middle is now, and what is coming is on the right. Ticks are beats.']],
   ['.mt', () => ['Levels', 'How loud deck A, the mix (M) and deck B are.']],
-  ['#curve', () => ['Crossfader curve', 'SMOOTH blends the two songs. CUT switches sharply, for scratching.']],
+  ['#curve', () => ['Crossfader curve', 'Smooth blends the two songs. Cut switches sharply, for scratching.']],
   ['#delay', () => wait ? ['Building', 'A minute of music is building up, so you have room to mix.'] : ['Delay', 'How far what you hear is behind the player. That is the room you have to mix in.']],
   ['#sound', () => captured ? ['Muted here', `You hear it through Nightshift${wait || decks[leader].following ? '' : ', a minute late'}.`] : ['Playing here', 'You hear the player itself. Put it on the decks, and the sound moves there.']],
   ['#stop', () => ['Stop', 'Lets go of the player.']],
   ['#pin', () => ['Pin', pinned ? 'On: the decks stay open. Click, and they tuck into the notch when the pointer leaves.' : 'Keeps the decks open when the pointer leaves.']],
   ['#source', () => ['Source', 'The app whose music is on the decks.']],
-  ['#mode', () => ['Mode', 'MIX or SCRATCH, and settings.']],
+  ['#mode', () => ['Mode', 'Mix or Scratch, and settings.']],
   ['#tray', () => ['Nightshift', 'The app’s menu.']],
 ];
 const KEYS = {
@@ -215,7 +215,7 @@ const KEYS = {
   faster: ['Faster', 'Runs 4% faster while you hold it, to line up beats by ear.'],
 };
 HINTS.push(['[data-key]', el => KEYS[el.dataset.key]]);
-$$('[title]', $('screen')).forEach(el => el.removeAttribute('title'));   // These say it better, and sooner
+$('tray').removeAttribute('title');   // These say it better, and sooner
 const HINTED = HINTS.map(h => h[0]).join(',');
 
 let hintOn = null, hintTimer, hintGone = 0;

@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'playwright-core');
-const site = process.argv[2] || 'http://127.0.0.1:8787/', out = process.argv[3] || fileURLToPath(new URL('../img/share-card.jpg', import.meta.url));
+const site = process.argv[2] || 'http://127.0.0.1:8787/', out = process.argv[3] || fileURLToPath(new URL('../img/share-0.4.jpg', import.meta.url));
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
 try {
   // The decks in the middle of a mix, with nothing else on the screen

@@ -21,6 +21,9 @@ for key, name in [('minute', 'NightshiftMinute'), ('tap', 'NightshiftTap')]:
     css = css.replace('.nsminute { margin: 0 auto;', '.nsminute { margin: 0 auto; ' + DARK).replace('.nstap { margin: 0 auto;', '.nstap { margin: 0 auto; ' + DARK)
     for f in (html, css, js): pass
     html, js = html.replace('Music app A', 'Spotify'), js.replace('Music app A', 'Spotify')
+    # The app's words since 0.3.0
+    for old, new in [('PITCH', 'Pitch'), ('NEXT READY', 'Next ready')]:
+        html, js = html.replace(old, new), js.replace(old, new)
     figs[key] = {'html': html, 'js': js}
     css_all.append(css)
 out = ['// Two pictures for the questions: a minute behind, as a timeline to play, pause and drag; and where the sound goes,',

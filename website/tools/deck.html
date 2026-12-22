@@ -1,8 +1,9 @@
 <!doctype html><meta charset="utf-8"><title>Deck wallpaper</title><style>body{margin:0;background:#000}canvas{display:block}</style><canvas id="c"></canvas>
-<!-- Draws the pretend Mac's wallpaper in a shader: a record on a turntable, printed as a halftone in one ink on black.
-     ?w= and ?h= the size in pixels, ?cell= the size of a dot, ?ink= a colour without the #. Saved to img/deck.webp. -->
+<!-- Draws the pretend Mac's wallpaper in a shader: a record on a turntable, in square cells of white light behind blasted black metal, as on the app's
+     own panel.
+     ?w= and ?h= the size in pixels, ?cell= the distance between two cells, ?ink= a colour without the #. Saved to img/deck.webp. -->
 <script>
-const Q = new URLSearchParams(location.search), w = +Q.get('w') || 2880, h = +Q.get('h') || 1800, ink = Q.get('ink') || 'f58a1f';
+const Q = new URLSearchParams(location.search), w = +Q.get('w') || 2880, h = +Q.get('h') || 1800, ink = Q.get('ink') || 'f8fdff';
 const c = document.getElementById('c'); c.width = w; c.height = h; c.style.width = '100vw';
 const g = c.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false });
 const fs = `#version 300 es
@@ -48,12 +49,13 @@ float scene(vec2 u){
   return l;
 }
 void main(){
-  vec2 f=gl_FragCoord.xy, u=(2.*f-R)/R.y; float l=scene(u/1.55+vec2(0.,-.008));
-  l*=1.-.45*smoothstep(1.2,2.1,length(u*vec2(.9,1.)));
-  l=clamp(l+(n(f*.35)-.5)*.05,0.,1.); l=pow(l,.80);
-  vec2 q=mat2(.707,.707,-.707,.707)*f/cell*6.2832; float dot_=.5+.25*(cos(q.x)+cos(q.y));          // A 45 degree screen
-  float a=smoothstep(-.16,.16,l-(.06+.90*(1.-dot_)));
-  vec3 bg=vec3(.063,.062,.059)+.012*(n(f*.5)-.5); vec3 col=mix(bg,ink*(.94+.10*n(f*.4)),a*smoothstep(.06,.14,l));
+  // One sample of the scene to a cell, as bright as what is there; unlit cells are only just there
+  vec2 f=gl_FragCoord.xy, id=floor(f/cell), m=(id+.5)*cell; float l=0.;
+  for(int i=0;i<4;i++){ vec2 u=(2.*(m+cell*.25*(vec2(i&1,i>>1)*2.-1.))-R)/R.y; l+=scene(u/1.55+vec2(0.,-.008))*(1.-.45*smoothstep(1.2,2.1,length(u*vec2(.9,1.))))*.25; }
+  l=pow(clamp(l+(h(id)-.5)*.05,0.,1.),.85); l=smoothstep(.05,.95,l);
+  vec2 q=abs(f-m); float d=max(q.x,q.y), half_=cell*.41, a=1.-smoothstep(half_-.6,half_+.6,d);
+  vec3 bg=vec3(.082,.086,.092)*(1.15-.4*f.x/R.x-.35*(1.-f.y/R.y))+.022*(h(f)-.5);                     // The metal, lit from the top left
+  vec3 col=bg+ink*(.012*a+l*(a*.80*(.94+.12*h(id+7.))+.07*(1.-a)));
   o=vec4(col,1);
 }`;
 const sh = (t, s) => { const x = g.createShader(t); g.shaderSource(x, s); g.compileShader(x); if (!g.getShaderParameter(x, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(x)); return x; };
@@ -61,6 +63,6 @@ const p = g.createProgram();
 g.attachShader(p, sh(g.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}'));
 g.attachShader(p, sh(g.FRAGMENT_SHADER, fs)); g.linkProgram(p); g.useProgram(p);
 const at = n => g.getUniformLocation(p, n);
-g.uniform2f(at('R'), w, h); g.uniform1f(at('cell'), +Q.get('cell') || 8); g.uniform3f(at('ink'), ...[0, 2, 4].map(i => parseInt(ink.slice(i, i + 2), 16) / 255));
+g.uniform2f(at('R'), w, h); g.uniform1f(at('cell'), +Q.get('cell') || 15); g.uniform3f(at('ink'), ...[0, 2, 4].map(i => parseInt(ink.slice(i, i + 2), 16) / 255));
 g.viewport(0, 0, w, h); g.drawArrays(g.TRIANGLES, 0, 3); document.title = 'done';
 </script>

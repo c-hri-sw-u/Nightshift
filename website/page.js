@@ -148,7 +148,7 @@ function setPlaying(on) {
   if (captured || direct) say(direct ? '' : on ? LATE() : `${APPS[app].name} is paused`);
   drawPlayer();
 }
-const LATE = () => `${APPS[app].name} is playing. You hear it a minute late: time to mix.`;
+const LATE = () => 'Mixing one minute behind';
 function stopCapture() {
   for (const d of decks) Object.assign(d, { has: false, at: null, parked: null, running: false, cues: [-1, -1, -1, -1] });   // The decks let go too
   if (node) decks.forEach(d => { act('motor', d.k, false); [0, 1, 2, 3].forEach(i => act('setcue', d.k, i, -1)); });
@@ -225,7 +225,7 @@ const pushTone = d => send('deck', d.k, { filter: d.filter * 2 - 1, eq: d.eq.map
 const BEATS = [[.125, '⅛'], [.25, '¼'], [.5, '½'], [.75, '¾'], [1, '1'], [2, '2']];
 function pushEcho() {
   const d = decks[leader], bpm = d.at ? tempo(d) * (1 + d.pitch / 100 + d.bend) : SONGS[0].bpm, [beats, name] = BEATS[clamp(Math.floor(mix.time * 6), 0, 5)], t = beats * 60 / bpm;
-  mix.beats = name + ' BEAT';
+  mix.beats = name + ' beat';
   if (Math.abs(t - (mix.sentTime || 0)) > 1e-5) { mix.sentTime = t; send('mix', { time: t }); }
 }
 function setPitch(d, p, fromSync) {
@@ -319,23 +319,13 @@ function touch(d, on) {
   d.touching = on;
   act('touch', d.k, on);
 }
-const scratch = (d, points) => { if (!d.touching) return; moved += Math.abs(points); send('move', d.k, (backward ? -points : points) * 3 / 1000 * SR); };
+const scratch = (d, points) => { if (!d.touching) return; moved += Math.abs(points); send('move', d.k, points * 3 / 1000 * SR); };
 
 // ── The screen ──
 $('menuright').innerHTML = `<button id="tray" aria-haspopup="menu" aria-label="Nightshift" title="Nightshift">${mark(20)}</button><svg width="26" height="13" viewBox="0 0 26 13" aria-hidden="true"><rect x=".5" y=".5" width="22" height="12" rx="3.8" fill="none" stroke="currentColor" stroke-opacity=".45"/><rect x="2" y="2" width="15.5" height="9" rx="2.4" fill="currentColor"/><path d="M24 4.4v4.2a2.3 2.3 0 0 0 0-4.2Z" fill="currentColor" fill-opacity=".5"/></svg><svg width="18" height="13" viewBox="0 0 18 13" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true"><path d="M1.22 5.02A11 11 0 0 1 16.78 5.02M4.12 7.92A6.9 6.9 0 0 1 13.88 7.92"/><path d="M9 12.8L6.45 10.25A3.6 3.6 0 0 1 11.55 10.25Z" fill="currentColor" stroke="none"/></svg><span aria-hidden="true"><i>${new Date().toLocaleString('en-US', { weekday: 'short' })} </i>${new Date().toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>`;
-// While the wallpaper is being chosen: ?pick shows them all to click through, ?wall=name opens one
-const WALLS = ['deck', 'graphite', 'petrol', 'cobalt', 'ember', 'ivory', 'pleats', 'silk'], query = new URLSearchParams(location.search);
-const wallFile = w => `url(img/${w}.${w === 'deck' ? 'webp' : 'jpg'})`;
-const setWall = w => { $('screen').style.setProperty('--wall', wallFile(w)); $('screen').classList.toggle('light', w === 'ivory'); };
-if (WALLS.includes(query.get('wall'))) setWall(query.get('wall'));
-if (query.has('pick')) {
-  document.body.insertAdjacentHTML('beforeend', `<div class="pick">${WALLS.map(w => `<button data-wall="${w}" style="background-image:${wallFile(w)}"><span>${w}</span></button>`).join('')}</div>`);
-  document.querySelector('.pick').onclick = e => { const b = e.target.closest('button'); if (b) setWall(b.dataset.wall); };
-}
 
-const blank = { cover: '', arc: 0, angle: 0 };
 const box = $('notchbox');
-box.innerHTML = island() + consolePanel([blank, blank]);
+box.innerHTML = island() + consolePanel();
 const deckOf = el => decks[+el.dataset.deck];
 const PLAYS = '<svg width="18" height="20" viewBox="0 0 14 16" aria-hidden="true"><path d="M2 1v14l11-7Z" fill="currentColor"/></svg>', PAUSED = '<svg width="18" height="20" viewBox="0 0 14 16" fill="currentColor" aria-hidden="true"><rect x="1" width="4.2" height="16" rx="1.2"/><rect x="8.8" width="4.2" height="16" rx="1.2"/></svg>';
 // On a phone the decks are as large as the screen takes, and everything on them but the records is only there to be seen
@@ -343,7 +333,7 @@ function fitPhone() {
   const on = isPhone.matches, s = $('screen'), W = s.clientWidth, H = document.documentElement.clientHeight - 16;
   for (const el of $$('button,[role=slider]', box)) el.inert = on;
   if (!on) return s.style.setProperty('--s', '');
-  s.style.setProperty('--s', onSide.matches ? Math.min((W - 66) / 286, (s.clientHeight - 10) / 778) : Math.min((W - 8) / 778, Math.max(.6, (H - 76) / 286)));
+  s.style.setProperty('--s', onSide.matches ? Math.min((W - 66) / PANEL_H, (s.clientHeight - 10) / PANEL_W) : Math.min((W - 8) / PANEL_W, Math.max(.6, (H - 76) / PANEL_H)));
 }
 new ResizeObserver(fitPhone).observe($('screen'));
 for (const q of [isPhone, onSide]) q.addEventListener('change', fitPhone);
@@ -457,13 +447,13 @@ let tipTimer;
 function tip(text, ms) { clearTimeout(tipTimer); const t = $('tip'); if (text) t.textContent = text; t.classList.toggle('show', !!text); if (ms) tipTimer = setTimeout(() => t.classList.remove('show'), ms); }
 
 $('card').innerHTML = `<button aria-label="Close" id="cardclose">×</button>` + [
-  ['ON A RECORD', [['Drag', 'Hold the record, and scratch'], ['Two fingers', 'Swipe to scratch']]],
-  ['DECKS · the one under the pointer', [['1 2 3 4', 'Deck A hot cues: set, or jump'], ['5 6 7 8', 'Deck B hot cues'], ['⇧ + number', 'Clear that cue'], ['M', 'Start / stop'], ['B', 'Backspin'], ['Hold R', 'Play backward (censor with SLIP)'], ['E', 'Slip on / off'], ['L · Return', 'Deck A to live']]],
-  ['CROSSFADER', [['Hold ← or A', 'A step left; twice: left end'], ['Hold → or D', 'A step right; twice: right end'], ['Hold both', 'The middle: both decks open'], ['⇧ + ← →', 'Move the slider itself'], ['Hold Space', 'Cut the deck under the pointer']]],
-  ['VOLUME · W S for A, ↑ ↓ for B', [['Hold W or ↑', 'A step up; twice: the top'], ['Hold S or ↓', 'A step down; twice: silent'], ['⇧ + key', 'Move the fader itself']]],
-  ['MIX', [['Y', 'SYNC to the other deck'], ['N', 'The waiting deck to the next song'], ['O', 'Loop on / off'], ['[ ]', 'Loop length ÷2 / ×2']]],
-  ['KNOBS AND FADERS', [['Drag, scroll', 'Turn or slide (⇧ for fine steps)'], ['Double-click', 'Back to the default']]],
-  ['PANEL', [['?', 'This card'], ['Esc', 'Close the card, or the panel']]],
+  ['On a record', [['Drag', 'Hold the record, and scratch'], ['Two fingers', 'Swipe to scratch']]],
+  ['Decks: the one under the pointer', [['1 2 3 4', 'Deck A hot cues: set, or jump'], ['5 6 7 8', 'Deck B hot cues'], ['⇧ + number', 'Clear that cue'], ['M', 'Start / stop'], ['B', 'Backspin'], ['Hold R', 'Play backward (censor with Slip)'], ['E', 'Slip on / off'], ['L · Return', 'Deck A to live']]],
+  ['Crossfader', [['Hold ← or A', 'A step left; twice: left end'], ['Hold → or D', 'A step right; twice: right end'], ['Hold both', 'The middle: both decks open'], ['⇧ + ← →', 'Move the slider itself'], ['Hold Space', 'Cut the deck under the pointer']]],
+  ['Volume: W S for A, ↑ ↓ for B', [['Hold W or ↑', 'A step up; twice: the top'], ['Hold S or ↓', 'A step down; twice: silent'], ['⇧ + key', 'Move the fader itself']]],
+  ['Mix', [['Y', 'Sync to the other deck'], ['N', 'The waiting deck to the next song'], ['O', 'Loop on / off'], ['[ ]', 'Loop length ÷2 / ×2']]],
+  ['Knobs and faders', [['Drag, scroll', 'Turn or slide (⇧ for fine steps)'], ['Double-click', 'Back to the default']]],
+  ['Panel', [['?', 'This card'], ['Esc', 'Close the card, or the panel']]],
 ].map(([h, rows]) => `<section><h3>${h}</h3>${rows.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</section>`).join('');
 // A Mac menu under a button. Items: { label, icon, on, mark, off, hint, run }, or null for a line between them
 let menu = null;
@@ -515,22 +505,19 @@ const sourceMenu = () => [
   null, { label: 'Refresh', run() {} },
 ];
 // The menu bar icon's own menu, as in the app; what only makes sense there is dimmed
-let backward = false;
 const trayMenu = () => {
   const shown = box.classList.contains('open');
   return [
-    ...isPhone.matches ? [] : [{ label: shown ? 'Hide Deck' : 'Show Deck', run() { setPinned(!shown); open(!shown); } }, null],
+    ...isPhone.matches ? [] : [{ label: shown ? 'Hide Deck' : 'Show Deck', run() { setPinned(false); open(!shown); } }, { label: shown && pinned ? 'Unpin Deck' : 'Pin Deck', run() { const on = !(shown && pinned); setPinned(on); if (on) open(true); } }, null],
     { label: 'Source', off: true }, ...sourceMenu().slice(0, APPS.length).map(i => ({ ...i, mark: '' })),
     ...captured ? [{ label: 'Stop Capturing', run: stopCapture }] : [],
-    null, { label: 'Island', off: true, hint: '▸' }, { label: 'Scratch Sensitivity', off: true, hint: '▸' }, { label: 'Reverse Scratch Direction', on: backward, run() { backward = !backward; } }, { label: 'Launch at Login', off: true },
-    ...isPhone.matches ? [] : [null, { label: 'Keyboard Shortcuts…', run() { open(true); setPinned(true); card(true); } }],
-    null, { label: 'Quit Nightshift', off: true },
+    null, { label: 'Settings…', off: true }, { label: 'Quit Nightshift', off: true },
   ];
 };
 const modeMenu = () => [
-  { label: 'MIX', on: true, run() {} }, { label: 'SCRATCH', on: false, off: true, hint: 'in the app' },
+  { label: 'Mix', on: true, run() {} }, { label: 'Scratch', on: false, off: true, hint: 'in the app' },
   null, { label: 'Auto hand-off', on: autoHandoff, run() { autoHandoff = !autoHandoff; if (started) refresh(); } },
-  null, { label: 'Keyboard Shortcuts', hint: '?', run: () => card(true) },
+  null, { label: 'Keyboard Shortcuts', hint: '?', run: () => card(true) }, { label: 'Settings…', off: true },
 ];
 const card = on => { $('card').hidden = !(on ?? $('card').hidden); };
 
@@ -544,15 +531,32 @@ box.addEventListener('pointerenter', () => { clearTimeout(dwell); dwell = setTim
 $('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (!pinned) dwell = setTimeout(() => { if (!decks.some(d => d.touching) && !dragging && !menu) open(false); }, 450); });
 
 // ── Drawing, once a frame ──
-const ui = [0, 1].map(k => { const u = document.querySelector(`[data-unit="${k}"]`); return { u, plat: u.querySelector('.platter'), left: u.querySelector('[data-left]'), bpm: u.querySelector('[data-bpm]'), strip: u.querySelector('[data-strip]'), pads: $$('.pad', u), keys: Object.fromEntries($$('[data-key]', u).map(b => [b.dataset.key, b])), vol: document.querySelector(`[data-fader="${k}"]`) }; });
-const knobs = $$('[data-knob]'), meters = $$('[data-meter]').map(m => [...m.children]), ears = $$('i', $('islandmeter')), cross = document.querySelector('[data-cross]');
+const ui = [0, 1].map(k => { const u = document.querySelector(`[data-unit="${k}"]`); return { u, plat: u.querySelector('.platter'), left: u.querySelector('[data-left]'), bpm: u.querySelector('[data-bpm]'), strip: u.querySelector('[data-strip]'), sand: u.querySelector('.sand'), table: u.querySelector('.turntable'), arcs: $$('.posarc', u), pads: $$('.pad', u), keys: Object.fromEntries($$('[data-key]', u).map(b => [b.dataset.key, b])), vol: document.querySelector(`[data-fader="${k}"]`) }; });
+const knobs = $$('[data-knob]'), ears = $$('i', $('islandmeter')), cross = document.querySelector('[data-cross]');
 const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const minute = () => { const s = Math.ceil(wait.left * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // The wait, as the app counts it
-function drawPlatter(svg, d, song) {
-  const face = svg.querySelector('.face');
-  if (svg.song !== song) { svg.song = song; face.innerHTML = recordFace(song?.cover); }
+ui.forEach((w, k) => drawLetter(w.u.querySelector('[data-letter]'), k));
+function drawPlatter(w, d, song) {
+  const face = w.plat.querySelector('.face');
+  if (w.face !== song || !face.firstChild) { w.face = song; face.innerHTML = recordFace(song?.cover, d.k); }
   face.setAttribute('transform', `rotate(${(d.pos % TURN) / TURN * 360} 88 88)`);
-  svg.querySelector('.posarc').setAttribute('d', wait ? d.k ? '' : arc(88, 84.5, 0, 1 - wait.left) : d.at ? arc(88, 84.5, 0, clamp((d.pos - d.at.start) / (d.at.end - d.at.start), 0, 1)) : '');   // Waiting: it fills up, and the deck starts
+  const far = wait ? d.k ? 0 : 1 - wait.left : hour && !d.k ? 1 : d.at ? clamp((d.pos - d.at.start) / (d.at.end - d.at.start), 0, 1) : 0;   // Waiting: the ring fills up, and the deck starts
+  const path = arc(88, RING, 0, far);
+  if (w.arc !== path) { w.arc = path; for (const p of w.arcs) p.setAttribute('d', path); }
+  w.table.classList.toggle('held', d.touching);
+}
+// Deck A's wait on its record, as in the app: sand under the time to go, then the light that uncovers the cover
+let hour = null;   // { sand, ended }
+function drawHour(now) {
+  if (wait && (!hour || hour.ended)) hour = { sand: new Sand((LISTEN + WARMUP) * 60 / order[0].bpm) };
+  if (!wait && hour && !captured) hour = null;
+  if (hour) {
+    if (wait) hour.sand.advance(1 - wait.left, minute()); else hour.ended ??= now;
+    const since = hour.ended && (now - hour.ended) / 1000;
+    if (since > Sand.SWEEP) hour = null; else hour.sand.draw(ui[0].sand, since);
+  }
+  ui[0].sand.hidden = !hour;
+  ui[0].table.classList.toggle('waits', !!hour); ui[0].table.classList.toggle('parked', !!wait);
 }
 const peakOf = at => (t0, t1) => {
   const p = at.song.peaks, a = (t0 * SR - at.start) / 240, b = (t1 * SR - at.start) / 240;
@@ -561,7 +565,7 @@ const peakOf = at => (t0, t1) => {
   for (let i = Math.max(0, Math.floor(a)), e = Math.min(p.length, Math.max(i + 1, Math.ceil(b))); i < e; i++) m = Math.max(m, p[i]);
   return m;
 };
-const lit = level => level > 1e-4 ? clamp(Math.round((20 * Math.log10(level) + 36) / 36 * 17), 0, 17) : 0;
+const lit = level => level > 1e-4 ? clamp((20 * Math.log10(level) + 36) / 36, 0, 1) : 0;   // 36 dB from the bottom cell to the top
 const KNOB = {
   pitch: { get: d => d.pitch / 16 + .5, set: (d, v) => setPitch(d, (v - .5) * 16), rest: .5 },
   filter: { get: d => d.filter, set: (d, v) => { d.filter = v; pushTone(d); }, rest: .5 },
@@ -597,43 +601,50 @@ function drawIsland() {
   ears.forEach((e, i) => { e.style.height = playing ? 3 + 10 * Math.min(1, mix.level * [1, 1.4, .8][i]) + 'px' : ''; });
 }
 
+function readout(el, value, unit, tone) {
+  const c = el.querySelector('canvas');
+  if (el.dataset.value !== value) { el.dataset.value = value; c.setAttribute('aria-label', value); }
+  drawReadout(c, value, tone); text(el.querySelector('em'), unit);
+}
 function draw(now) {
   requestAnimationFrame(draw);
+  drawHour(now);
   for (const d of decks) {
     const w = ui[d.k], song = d.at?.song, left = d.at ? (d.at.end - d.pos) / SR : 0, ready = isReady(d);
-    drawPlatter(w.plat, d, song);
+    drawPlatter(w, d, song);
     const waits = wait && !d.k;
-    text(w.left, waits ? 'STARTS ' + minute() : !d.at || wait ? 'WAITING' : ready ? 'NEXT READY' : d.following ? '● LIVE' : clock(Math.max(0, left)) + ' LEFT');
-    w.left.style.color = !d.at || wait ? 'var(--label)' : ready || d.following ? 'var(--green)' : left < 30 ? 'var(--orange)' : 'var(--off)';
+    w.left.hidden = !!waits;   // The time to go is on the record
+    const [value, unit = '', tone = 'dim'] = !captured ? ['No source'] : !d.at || wait ? ['Waiting'] : ready ? ['Next ready', '', ''] : d.following ? ['Live', '', ''] : [clock(Math.max(0, left)), 'left', left < 30 ? 'warn' : ''];
+    readout(w.left, value, unit, tone);
     const p = d.pitch + d.bend * 100;
-    text(w.bpm.children[1], d.at && !(waits && !wait.heard) ? (tempo(d) * (1 + p / 100)).toFixed(1) + ' BPM' : '--.- BPM');
+    const known = d.at && !(waits && !wait.heard);
+    readout(w.bpm, known ? (tempo(d) * (1 + p / 100)).toFixed(1) : '−−.−', 'BPM', known ? '' : 'dim');
     text(w.bpm.children[0], (p < 0 ? '−' : '+') + Math.abs(p).toFixed(1) + '%');
     w.bpm.classList.toggle('show', !!d.bend || now < d.shown);
-    if (w.song !== song) { w.song = song; w.strip.innerHTML = song ? `${song.title} <span>${song.artist}</span>` : ''; }
+    drawName(w.strip, song ? song.title : captured ? 'Waiting for the next song' : 'No source', song?.artist || '', !song);
     w.pads.forEach((b, i) => b.classList.toggle('lit', d.cues[i] >= 0));
     const on = { play: d.running, live: d.following, next: !wait && (ready || isReady(other(d.k))), spin: d.spinning, sync: d.lock, slip: d.slip, rev: d.rev, loop: d.loopOn, slower: d.bend < 0, faster: d.bend > 0 };
     for (const n in on) w.keys[n]?.classList.toggle('on', on[n]);
     text(w.keys.loop.children[1], d.loop === .5 ? '½' : String(d.loop));
-    w.keys.loop.children[2].style.width = d.loopOn ? `calc((100% - 16px) * ${clamp((d.pos - d.loopStart) / d.loopLen, 0, 1).toFixed(3)})` : 0;   // 8 in from either end, as in the app
+    w.keys.loop.children[2].style.width = d.loopOn ? `calc((100% - 8px) * ${clamp((d.pos - d.loopStart) / d.loopLen, 0, 1).toFixed(3)})` : 0;   // 4 in from either end, as in the app
     setFader(w.vol, d.volHold ?? d.vol);
     $$('[data-kill]', ui[0].u.parentNode).forEach(b => { if ('AB'[d.k] === b.dataset.kill[0]) b.classList.toggle('on', d.kill[b.dataset.kill[1]]); });
   }
   const lead = decks[leader];
   for (const el of knobs) setKnob(el, el.knob.get(), el.knob.bend());
-  text(document.querySelector('[data-label="time"]'), mix.beats || '½ BEAT');
+  text(document.querySelector('[data-label="time"]'), mix.beats || '½ beat');
   const x = mix.hold ?? mix.cross;
-  cross.querySelector('.cap').setAttribute('transform', `translate(${x * 124} 0)`);
+  cross.querySelector('.cap').setAttribute('transform', `translate(${x * 122} 0)`);
   cross.setAttribute('aria-valuenow', Math.round(x * 100));
-  $('curve').classList.toggle('smooth', !mix.cut);
-  $('curve').children[0].className = mix.cut ? '' : 'on'; $('curve').children[2].className = mix.cut ? 'on' : '';
-  [decks[0].level, mix.level, decks[1].level].forEach((l, i) => { const n = lit(l); meters[i].forEach((b, j) => { b.className = j < n ? j > 14 ? 'hot' : 'on' : ''; }); });
+  $('curve').children[0].classList.toggle('on', !mix.cut); $('curve').children[1].classList.toggle('on', mix.cut);
+  drawMeter($('meter'), [decks[0].level, mix.level, decks[1].level].map(lit), captured, 60 / (tempo(lead) || 122), now);
   drawIsland();
   for (const d of decks) d.level *= .88;
   mix.level *= .88;
   const heardDecks = decks.filter(d => d.running), delay = Math.max(0, Math.min(...(heardDecks.length ? heardDecks : [decks[0]]).map(d => live - d.pos)) / SR);
-  text($('delay'), wait ? 'BUILDING ' + minute() : `DELAY ${delay.toFixed(0)}s`);
+  text($('delay'), wait ? '' : `Delay ${delay.toFixed(0)}s`);
   $('status').classList.toggle('wait', !!wait && playing);
-  if (wait && playing) text($('status'), wait.heard ? `Warm-up beat · ${SONGS[order[0].id].bpm} BPM\nDeck A comes in on the beat in ${minute()}` : 'Listening for the beat\nThe warm-up beat starts once it’s found');
+  if (wait && playing) text($('status'), wait.heard ? `Warm-up beat · ${SONGS[order[0].id].bpm} BPM\nDeck A comes in on the beat` : 'Listening for the beat\nDrums start once it’s found');
   if (box.classList.contains('open')) drawWave(document.querySelector('.wave'), decks.map(d => d.at && { at: d.pos / SR, speed: Math.max(.5, 1 + d.pitch / 100 + d.bend), beat: period(d) / SR, origin: d.at.start / SR, loop: d.loopOn && [d.loopStart / SR, d.loopLen / SR], peak: peakOf(d.at) }));
   const p = nowPlaying();
   if (p.song !== drawPlayer.now) drawPlayer();
@@ -671,7 +682,7 @@ function grab(e) {
       if (t > Math.PI) t -= 2 * Math.PI; else if (t < -Math.PI) t += 2 * Math.PI;
       if (!d.touching) return;
       moved += Math.abs(t) * 80;
-      send('move', d.k, (backward ? -t : t) / (2 * Math.PI) * TURN);
+      send('move', d.k, t / (2 * Math.PI) * TURN);
     } };
   } else if (el.matches('[data-knob]')) {
     const k = el.knob;
@@ -683,7 +694,7 @@ function grab(e) {
     if (again) { d.vol = 1; return pushVol(d); }
     set(e); dragging = { move: set };
   } else if (el.matches('[data-cross]')) {
-    const r = el.getBoundingClientRect(), set = ev => { const x = clamp(((ev.clientX - r.left) / r.width * 142 - 9) / 124, 0, 1); setCross(Math.abs(x - .5) < .03 ? .5 : x); };
+    const r = el.getBoundingClientRect(), set = ev => { const x = clamp(((ev.clientX - r.left) / r.width * 142 - 10) / 122, 0, 1); setCross(Math.abs(x - .5) < .03 ? .5 : x); };
     gliding++;
     if (again) return setCross(.5);
     set(e); dragging = { move: set };
@@ -721,7 +732,7 @@ box.addEventListener('wheel', e => {
     if (Math.abs(points) >= 3 || !wheelTimer[d.k]) { clearTimeout(wheelTimer[d.k]); wheelTimer[d.k] = setTimeout(() => { wheelTimer[d.k] = 0; touch(d, false); }, 110); }
   } else if (el.matches('[data-knob]')) el.knob.set(clamp(el.knob.get() + points / 110, 0, 1));
   else if (el.matches('[data-fader]')) { const d = decks[+el.dataset.fader]; d.vol = clamp(d.vol - dy / 90 * 1.5, 0, 1.5); pushVol(d); }
-  else if (el.matches('[data-cross]')) { gliding++; setCross(mix.cross + (Math.abs(dx) >= Math.abs(dy) ? dx : -dy) / 124); }
+  else if (el.matches('[data-cross]')) { gliding++; setCross(mix.cross + (Math.abs(dx) >= Math.abs(dy) ? dx : -dy) / 122); }
   else if (Math.abs(points) > 12 && performance.now() - (el.last || 0) > 180) { el.last = performance.now(); changeLoop(deckOf(el), Math.sign(points)); }
 }, { passive: false });
 
@@ -872,38 +883,51 @@ say('');
 load(0).then(() => load(1)).catch(() => {});
 requestAnimationFrame(draw);
 
-// What to try, each with the control it talks about
-const pic = inner => `<svg viewBox="0 0 280 170" aria-hidden="true"><rect width="280" height="170" rx="20" fill="#2a2a2d"/>${inner}</svg>`;
+// What to try, each with the control it talks about, as it looks in the panel: on the bare metal, or a waveform in its window
+const pic = inner => `<svg viewBox="0 0 280 170" aria-hidden="true">${inner}</svg>`;
+const litKey = (x, y, r, label, on) => (on ? `<circle cx="${x}" cy="${y}" r="${r + 7}" fill="#eaf6fa" opacity=".4" filter="url(#soft)"/>` : '')
+  + `<circle cx="${x + 1.5}" cy="${y + 3}" r="${r}" fill="#000" opacity=".6"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#dial)"/><circle cx="${x}" cy="${y}" r="${r - .7}" fill="none" stroke="url(#lip)" stroke-opacity=".7" stroke-width="1.4"/>`
+  + (on ? `<circle cx="${x}" cy="${y}" r="${r - 3}" fill="#f8fdff"/>` : '') + `<text x="${x}" y="${y + 8}" fill="${on ? '#15191b' : '#e6e9ea'}" font-size="22" font-weight="500" text-anchor="middle">${label}</text>`;
+// Words and digits in cells of light, `p` apart
+const cells = (cols, x0, y0, p, rows, fill = '#f8fdff') => `<path fill="${fill}" d="${cols.map((c, x) => Array.from({ length: rows }, (_, y) => c >> y & 1 ? `M${(x0 + x * p).toFixed(1)} ${(y0 + y * p).toFixed(1)}h${(p * .84).toFixed(1)}v${(p * .84).toFixed(1)}h-${(p * .84).toFixed(1)}z` : '').join('')).join('')}"/>`;
+document.body.insertAdjacentHTML('afterbegin', '<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="7"/></filter></svg>');
 $('moves').innerHTML = [
   ['Scratch', 'Swipe up and down on a record with two fingers, or drag it. Hold <kbd>←</kbd> or <kbd>→</kbd> to cut the sound while you do.',
-    `<circle cx="140" cy="150" r="118" fill="#0e0e0e"/><g fill="none" stroke="#fff" stroke-opacity=".07">${[52, 62, 72, 82, 92, 102, 112].map(r => `<circle cx="140" cy="150" r="${r}"/>`).join('')}</g><circle cx="140" cy="150" r="42" fill="#ff6b3d"/><circle cx="140" cy="150" r="5" fill="#0e0e0e"/><g fill="none" stroke="#e6e3db" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M44 52v76M34 63l10-11 10 11M34 117l10 11 10-11"/></g><g fill="#fff"><g opacity=".25"><circle cx="76" cy="112" r="10"/><circle cx="101" cy="106" r="10"/></g><circle cx="76" cy="96" r="10"/><circle cx="101" cy="90" r="10"/></g>`],
+    `<clipPath id="top"><rect width="280" height="170"/></clipPath><clipPath id="flat"><circle cx="140" cy="152" r="101"/></clipPath><g clip-path="url(#top)"><circle cx="144" cy="158" r="126" fill="url(#cast)"/><circle cx="140" cy="152" r="120" fill="url(#slope)"/><circle cx="140" cy="152" r="119.5" fill="none" stroke="url(#foot)"/>`
+    + `<circle cx="140" cy="152" r="111" fill="none" stroke="#060707" stroke-width="3"/><path d="${arc(140, 111, 0, .19)}" transform="translate(0 12)" fill="none" stroke="#f8fdff" stroke-width="2.4" stroke-linecap="round" opacity=".9"/>`
+    + `<image href="img/covers/1.jpg" x="39" y="51" width="202" height="202" clip-path="url(#flat)" transform="rotate(-14 140 152)"/><g fill="none" stroke="#fff" stroke-opacity=".06">${[40, 50, 60, 70, 80, 90].map(r => `<circle cx="140" cy="152" r="${r}"/>`).join('')}</g><circle cx="140" cy="152" r="101" fill="url(#sheen)"/><circle cx="140" cy="152" r="101" fill="none" stroke="url(#lip)" stroke-width="1.4"/><circle cx="140" cy="152" r="4" fill="#e6e9ea"/>`
+    + `<g fill="#f8fdff"><g opacity=".22"><circle cx="98" cy="136" r="10"/><circle cx="123" cy="130" r="10"/></g><g opacity=".45"><circle cx="98" cy="119" r="10"/><circle cx="123" cy="113" r="10"/></g><circle cx="98" cy="101" r="10"/><circle cx="123" cy="95" r="10"/></g></g>`],
   ['Mix', 'Deck B is waiting at its first beat. Point at it, press <kbd>Y</kbd> to match the tempo and <kbd>M</kbd> to start it, then slide the crossfader.',
-    `<rect x="28" y="78" width="224" height="14" rx="7" fill="#0b0b0d"/><text x="28" y="58" fill="#ff6b3d" font-size="22" font-weight="600">A</text><text x="238" y="58" fill="#9ebdff" font-size="22" font-weight="600">B</text><rect x="150" y="54" width="34" height="62" rx="7" fill="#dcd9d1"/><path d="M167 62v46" stroke="#0b0b0d" stroke-opacity=".5" stroke-width="2"/>`],
+    `${cells(LETTERS[0], 28, 38, 4, 7)}${cells(LETTERS[1], 229, 38, 4, 7, '#8b9397')}<rect x="28" y="106" width="224" height="13" rx="6.5" fill="#434648"/><rect x="28" y="104.5" width="224" height="13" rx="6.5" fill="#0a0b0c"/><g transform="translate(140 90) scale(2.1)">${cap(20, 20, false)}</g>`],
   ['Loop', 'Press <kbd>O</kbd> and four beats go round until you press it again. <kbd>[</kbd> and <kbd>]</kbd> halve and double it.',
-    `<rect x="84" y="38" width="112" height="94" fill="#ff6b3d" opacity=".16"/><g fill="#ff6b3d">${Array.from({ length: 49 }, (_, i) => { const f = (i % 7) / 7, h = 34 * Math.exp(-f * 3) + 4; return `<rect x="${28 + i * 4.6}" y="${85 - h}" width="2.4" height="${h * 2}" opacity="${i > 11 && i < 37 ? 1 : .35}"/>`; }).join('')}</g><path d="M84 38v94M196 38v94" stroke="#e6e3db" stroke-width="2"/>`],
+    `<rect x="14" y="25" width="252" height="122" rx="7" fill="#434648"/><rect x="14" y="24" width="252" height="122" rx="7" fill="#0b0c0d"/><rect x="84" y="36" width="112" height="98" fill="#f8fdff" opacity=".14"/><g fill="#f8fdff">${Array.from({ length: 80 }, (_, i) => { const f = (i % 10) / 10, h = 38 * Math.exp(-f * 2.6) * (.72 + .28 * Math.cos(i * 2.3)) + 2; return `<rect x="${(20 + i * 3).toFixed(1)}" y="${(85 - h).toFixed(1)}" width="1.3" height="${(h * 2).toFixed(1)}" opacity="${i > 21 && i < 59 ? 1 : .38}"/>`; }).join('')}</g><path d="M84 36v98M196 36v98" stroke="#fff" stroke-width="1.5"/>`],
   ['Cue', 'Keys <kbd>1</kbd> to <kbd>8</kbd> mark a moment, then take you back to it. Two on each deck are set already.',
-    `${[0, 1, 2, 3].map(i => `<rect x="${52 + (i % 2) * 92}" y="${22 + (i >> 1) * 66}" width="84" height="58" rx="15" fill="#3c3c41"/><text x="${94 + (i % 2) * 92}" y="${59 + (i >> 1) * 66}" fill="${i > 1 ? '#8a8a8a' : '#e6e3db'}" font-size="22" font-weight="500" text-anchor="middle">${i + 1}</text><circle cx="${124 + (i % 2) * 92}" cy="${34 + (i >> 1) * 66}" r="5" fill="${['#ff6b3d', '#f5cc6b', '#17171a', '#17171a'][i]}"/>`).join('')}`],
+    [0, 1, 2, 3].map(i => litKey(104 + (i % 2) * 72, 49 + (i >> 1) * 72, 28, i + 1, i < 2)).join('')],
 ].map(([h, p, art]) => `<li>${pic(art)}<h3>${h}</h3><p>${p}</p></li>`).join('');
 
 // The rest of what is on the decks: [name, text, picture, class]
-const dial = (x, turn) => `<circle cx="${x}" cy="40" r="23" fill="#2c2c2f"/><path d="M${x} 40V22" stroke="#f0efeb" stroke-width="4" stroke-linecap="round" transform="rotate(${turn} ${x} 40)"/>`;
+const dial = (x, v) => `<path d="${ringPath(0, 1)}" transform="translate(${x - 38} 2) scale(3.6)" fill="none" stroke="#0a0b0c" stroke-width="1.4" stroke-linecap="round"/>${v === .5 ? '' : `<path d="${ringPath(.5, v)}" transform="translate(${x - 38} 2) scale(3.6)" fill="none" stroke="#f8fdff" stroke-opacity=".8" stroke-width="1.5" stroke-linecap="round"/>`}<circle cx="${x + 2}" cy="44" r="25" fill="#000" opacity=".5"/><circle cx="${x}" cy="40" r="25" fill="url(#dial)"/><circle cx="${x}" cy="40" r="24.3" fill="none" stroke="#fff" stroke-opacity=".16"/><path d="M${x} 31V19" stroke="#f8fdff" stroke-width="4" stroke-linecap="round" transform="rotate(${v * 270 - 135} ${x} 40)"/>`;
 const tile = (w, inner) => `<svg viewBox="0 0 ${w} 84" aria-hidden="true">${inner}</svg>`;
-const peaks = (y, color, amp) => Array.from({ length: 76 }, (_, i) => { const h = amp * Math.exp(-(i % 9) / 3) + 3 + (i * 7 % 5) * .6; return `<rect x="${i * 5.6}" y="${y - h}" width="3" height="${h * 2}" rx="1.5" fill="${color}" opacity="${i < 38 ? .4 : 1}"/>`; }).join('');
+const peaks = (y, color, amp) => Array.from({ length: 141 }, (_, i) => { const h = amp * Math.exp(-(i % 17) / 6) * (.75 + .25 * Math.cos(i * 1.9)) + 1; return `<rect x="${(i * 3).toFixed(1)}" y="${(y - h).toFixed(1)}" width="1.4" height="${(h * 2).toFixed(1)}" fill="${color}" opacity="${i < 71 ? .4 : 1}"/>`; }).join('');
+const digits = cols => tile(cols.length * 12 + 4, cells(cols, 2, 12, 12, 5));
+const sheet = (x, a, b, light) => `<rect x="${x}" width="118" height="84" rx="12" fill="${a}"/><rect x="${x + .7}" y=".7" width="116.6" height="82.6" rx="11.3" fill="none" stroke="url(#lip)" stroke-opacity=".6"/><rect x="${x + 42}" y="1" width="34" height="82" fill="${b}"/><path d="M${x + 42} 0v84M${x + 76} 0v84" stroke="#050606" stroke-width="1.5"/>${[21, 97].map(c => `<circle cx="${x + c}" cy="38" r="15" fill="#0c0d0e"/><circle cx="${x + c}" cy="38" r="12.5" fill="none" stroke="#f8fdff" stroke-width="1.2" stroke-dasharray="46 99" transform="rotate(-90 ${x + c} 38)"/>`).join('')}`;
 $('wall').innerHTML = [
-  ['See it coming', 'Both songs as waveforms, three seconds either side of now. A drop shows before you hear it.', tile(425, peaks(20, '#ff6b3d', 15) + peaks(62, '#9ebdff', 15) + '<path d="M212 0v84" stroke="#f0efeb" stroke-width="2"/>'), 'two'],
-  ['EQ', 'High, mid and low on each deck, with a key to kill each one.', tile(190, dial(26, -40) + dial(88, 0) + dial(150, 55))],
-  ['Filter', 'One knob. Left takes away the highs, right the lows.', tile(190, '<path d="M3 22H88C120 22 122 78 160 80H187" fill="none" stroke="#f0efeb" stroke-width="4" stroke-linecap="round"/><path d="M3 22H88C120 22 122 78 160 80H3Z" fill="#ff6b3d" opacity=".3"/>')],
-  ['Pitch', 'Faster is higher, slower is lower, as on vinyl.', '<strong>±8%</strong>'],
-  ['Tempo', 'Worked out from the sound itself, in a few seconds.', '<strong>124.0</strong>'],
-  ['Echo', 'Repeats that land on the beat, from an eighth of one to two.', tile(425, [1, .62, .4, .25, .15, .09].map((o, i) => `<circle cx="${42 + i * 68}" cy="42" r="${38 - i * 5}" fill="#f0efeb" opacity="${o}"/>`).join(''))],
-  ['Sync', 'Matches the tempo and lines up the beats.', tile(190, [0, 1].map(r => [0, 1, 2, 3, 4].map(i => `<rect x="${8 + i * 42}" y="${4 + r * 42}" width="6" height="34" rx="3" fill="${r ? '#9ebdff' : '#ff6b3d'}"/>`).join('')).join(''))],
+  ['See it coming', 'Both songs as waveforms, three seconds either side of now. A drop shows before you hear it.', tile(425, peaks(20, '#f8fdff', 17) + peaks(62, '#a9b1b5', 17) + '<path d="M212 0v84" stroke="#fff" stroke-width="2"/>'), 'two'],
+  ['EQ', 'High, mid and low on each deck, with a key to kill each one.', tile(226, dial(38, .3) + dial(113, .5) + dial(188, .72))],
+  ['Filter', 'One knob. Left takes away the highs, right the lows.', tile(190, '<path d="M3 22H88C120 22 122 78 160 80H3Z" fill="#f8fdff" opacity=".12"/><path d="M3 22H88C120 22 122 78 160 80H187" fill="none" stroke="#f8fdff" stroke-width="3" stroke-linecap="round"/>')],
+  ['Pitch', 'Faster is higher, slower is lower, as on vinyl. Up to 8% either way.', digits([18, 23, 18, 0, ...digitColumns('8.0')])],
+  ['Tempo', 'Worked out from the sound itself, in a few seconds.', digits(digitColumns('124.0'))],
+  ['Echo', 'Repeats that land on the beat, from an eighth of one to two.', tile(425, [1, .62, .4, .25, .15, .09].map((o, i) => `<circle cx="${42 + i * 68}" cy="42" r="${38 - i * 5}" fill="#f8fdff" opacity="${o}"/>`).join(''))],
+  ['Sync', 'Matches the tempo and lines up the beats.', tile(190, [0, 1].map(r => [0, 1, 2, 3, 4].map(i => `<rect x="${8 + i * 42}" y="${4 + r * 42}" width="4" height="34" fill="${r ? '#8b9397' : '#f8fdff'}"/>`).join('')).join(''))],
   ['Every key', 'Cut, cue, loop and spin from the keyboard, with one hand on the record. Press ? to see them all.', `<span class="keys">${[...'12345678', '←', '→', ...'BRELNOY', '[', ']', '?'].map(k => `<kbd>${k}</kbd>`).join('')}</span>`, 'two'],
-  ['Slip', 'Scratch all you like. The song comes back where it would have been.', tile(190, '<path d="M3 66H187" stroke="#f0efeb" stroke-opacity=".35" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 10"/><path d="M3 66H52C70 66 66 14 84 14S98 50 110 50 122 24 132 24 136 66 150 66H187" fill="none" stroke="#ff6b3d" stroke-width="4" stroke-linecap="round"/>')],
-  ['Backspin', 'Throw the record backward and let it run out.', tile(190, '<g transform="translate(0 6) scale(.92)"><path d="M44 8A34 34 0 1 0 78 42" fill="none" stroke="#f0efeb" stroke-width="5" stroke-linecap="round"/><path d="M56 0 43 8l11 11" fill="none" stroke="#f0efeb" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="44" cy="42" r="6" fill="#ff6b3d"/></g>')],
-  ['Reverse', 'Hold a key and the song runs backward.', tile(190, '<path d="M50 8 6 42l44 34ZM100 8 56 42l44 34Z" fill="#f0efeb"/>')],
-  ['Hands off', 'Leave it alone, and the next song comes in by itself when this one ends.', tile(425, '<path d="M4 14H190C230 14 226 70 270 70" fill="none" stroke="#ff6b3d" stroke-width="10" stroke-linecap="round"/><path d="M170 70C214 70 210 14 250 14H421" fill="none" stroke="#9ebdff" stroke-width="10" stroke-linecap="round"/>')],
-  ['Grab a sound', 'In SCRATCH mode, deck B takes the last few seconds you heard, to scratch over the song.', tile(425, peaks(42, '#f0efeb', 26) + '<rect x="214" y="2" width="120" height="80" rx="10" fill="#ff6b3d" fill-opacity=".28" stroke="#ff6b3d" stroke-width="3"/>')],
-  ['Drum machine', 'Kick, snare, hat and clap on four pads. Play a bar, and it loops on the song’s beat.', tile(340, ['x...x...x...x...', '....x.......x..x', 'x.x.x.x.x.x.x.x.', '............x...'].map((row, r) => [...row].map((c, i) => `<rect x="${i * 21.4}" y="${r * 22}" width="16" height="16" rx="4" fill="${c === 'x' ? ['#ff6b3d', '#f5cc6b', '#f0efeb', '#9ebdff'][r] : '#2c2c2f'}"/>`).join('')).join(''))],
+  ['Slip', 'Scratch all you like. The song comes back where it would have been.', tile(190, '<path d="M3 66H187" stroke="#8b9397" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 9"/><path d="M3 66H52C70 66 66 14 84 14S98 50 110 50 122 24 132 24 136 66 150 66H187" fill="none" stroke="#f8fdff" stroke-width="3" stroke-linecap="round"/>')],
+  ['Backspin', 'Throw the record backward and let it run out.', tile(190, '<g transform="translate(0 6) scale(.92)"><path d="M44 8A34 34 0 1 0 78 42" fill="none" stroke="#f8fdff" stroke-width="4" stroke-linecap="round"/><path d="M56 0 43 8l11 11" fill="none" stroke="#f8fdff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="44" cy="42" r="5" fill="#8b9397"/></g>')],
+  ['Reverse', 'Hold a key and the song runs backward.', tile(190, '<path d="M50 8 6 42l44 34ZM100 8 56 42l44 34Z" fill="#f8fdff"/>')],
+  ['Hands off', 'Leave it alone, and the next song comes in by itself when this one ends.', tile(425, '<path d="M4 14H190C230 14 226 70 270 70" fill="none" stroke="#f8fdff" stroke-width="6" stroke-linecap="round"/><path d="M170 70C214 70 210 14 250 14H421" fill="none" stroke="#8b9397" stroke-width="6" stroke-linecap="round"/>')],
+  ['Grab a sound', 'In Scratch mode, deck B takes the last few seconds you heard, to scratch over the song.', tile(425, peaks(42, '#f8fdff', 30) + '<rect x="214" y="2" width="120" height="80" rx="4" fill="#f8fdff" fill-opacity=".14" stroke="#f8fdff" stroke-width="2"/>')],
+  ['Drum machine', 'Kick, snare, hat and clap on four pads. Play a bar, and it loops on the song’s beat.', tile(340, ['x...x...x...x...', '....x.......x..x', 'x.x.x.x.x.x.x.x.', '............x...'].map((row, r) => [...row].map((c, i) => `<rect x="${i * 21.4}" y="${r * 22}" width="17" height="17" fill="#f8fdff" opacity="${c === 'x' ? 1 : .08}"/>`).join('')).join(''))],
+  ['The first minute', 'Nightshift listens for a minute before it plays. Sand counts it down on the record, and then the song drops.', tile(425, Array.from({ length: 6 * 30 }, (_, n) => { const x = n % 30, y = n / 30 | 0, on = y >= 5 - Math.round(3.2 * Math.exp(-(((x - 13) / 7) ** 2))) || [[12, 0], [15, 1], [18, 0], [10, 1]].some(([a, b]) => a === x && b === y); return `<rect x="${x * 14.200}" y="${y * 14.200}" width="11.500" height="11.500" fill="#f8fdff" opacity="${on ? (.55 + (n * 7 % 9) / 20).toFixed(2) : .07}"/>`; }).join('')), 'two'],
+  ['Black or silver', 'Choose the metal: black, silver, or black with a silver mixer.', tile(394, sheet(1, '#202123', '#202123') + sheet(138, '#b4b8b9', '#b4b8b9') + sheet(275, '#202123', '#b4b8b9')), 'two'],
 ].map(([h, p, pic, cls = '']) => `<li class="${cls}">${pic}<h3>${h}</h3><p>${p}</p></li>`).join('');
 
 $('copy').onclick = async () => {
