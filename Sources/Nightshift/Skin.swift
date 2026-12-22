@@ -622,13 +622,24 @@ struct Dropdown<Icon: View>: View {
                 menu.autoenablesItems = false
                 build(menu)
                 if let view = anchor.view {
-                    menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 4 : -4), in: view)
+                    menu.popUp(positioning: nil, at: place(under: view), in: view)
                 } else {
                     menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
                 }
                 open = false
             }
         }
+    }
+
+    /// Where in the view to ask for the menu, so that its edge is 4 points under the pill, or at the menu bar's lower
+    /// edge where that is lower: no menu goes above it, and one that asks to opens with its first item scrolled away
+    private func place(under view: NSView) -> NSPoint {
+        guard let window = view.window, let screen = window.screen else { return .zero }
+        let pill = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let highest = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
+        let padding: CGFloat = 5   // The place counts from inside the menu's own top padding
+        let place = NSPoint(x: pill.minX, y: min(pill.minY - 4, highest) - padding)
+        return view.convert(window.convertPoint(fromScreen: place), from: nil)
     }
 }
 
