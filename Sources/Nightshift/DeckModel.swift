@@ -188,6 +188,10 @@ final class DeckModel: ObservableObject {
     /// MIX: each deck wears the cover of the song at its own position, not the player's current one
     @Published private(set) var mixArtwork: [NSImage?] = [nil, nil]
     @Published private(set) var mixTitles: [String?] = [nil, nil]
+    /// MIX: the warm-up record on Deck B, while Deck A waits and until the drums have died away
+    @Published private(set) var warmUp: WarmUpRecord?
+    /// Deck B was wanted for its song during this wait, so the warm-up record doesn't come back
+    private var warmUpTaken = false
     private var seenGapCount = 0
     /// MIX: which decks have a song (playing one, or parked at the start of one), where a deck was parked,
     /// and the deck that is ahead: the one playing, or the further on of two playing
@@ -379,6 +383,7 @@ final class DeckModel: ObservableObject {
         previousSong = Song()
         mixArtwork = [nil, nil]
         mixTitles = [nil, nil]
+        warmUp = nil
         seenGapCount = 0
         mix = MixInfo()
         crossfaderOverride = nil
@@ -426,6 +431,8 @@ final class DeckModel: ObservableObject {
     /// MIX starts over: Deck A has the song that is playing, Deck B waits for the next one
     private func resetMix(_ e: ScratchEngine?) {
         hasSong = [true, false]
+        warmUp = nil
+        warmUpTaken = false
         parkedAt = [nil, nil]
         songStart = [nil, nil]
         endedSong = [nil, nil]
@@ -689,6 +696,7 @@ final class DeckModel: ObservableObject {
             touchingB = on
         }
         deck(id)?.touching = on
+        if id == .b && on { takeDeckB() }
     }
 
     /// points: distance the finger moved "forward", in points
@@ -716,7 +724,28 @@ final class DeckModel: ObservableObject {
         }
     }
 
-    func backspin(_ id: DeckID) { deck(id)?.backspinRequests += 1 }
+    func backspin(_ id: DeckID) {
+        deck(id)?.backspinRequests += 1
+        if id == .b { takeDeckB() }
+    }
+
+    /// MIX: Deck B's song is wanted, so the warm-up record comes off at once. Without a song the deck keeps it
+    private func takeDeckB() {
+        guard mixMode, hasSong[1] else { return }
+        warmUpTaken = true
+        warmUp = nil
+    }
+
+    private func refreshWarmUp(_ e: ScratchEngine) {
+        let waiting = e.mixBuilding > 0 && !e.a.motorRunning
+        if !waiting && warmUp == nil { warmUpTaken = false }
+        if e.b.motorRunning { warmUpTaken = true }
+        let scene = WarmUpRecord.Scene(waiting: waiting && warmUpBeat,
+                                       onTime: warmUpBeat && e.a.motorRunning && !e.a.following && e.a.lagSeconds > e.mixLagSeconds - 0.2,
+                                       tailing: warmUpBeat && e.grooveTailing, taken: warmUpTaken)
+        let next = WarmUpRecord.next(warmUp, scene, at: Date())
+        if next != warmUp { warmUp = next }
+    }
 
     func cut(_ id: DeckID, _ held: Bool) { deck(id)?.cutHeld = held }
 
@@ -748,6 +777,7 @@ final class DeckModel: ObservableObject {
             grabTitle = title
         }
         if clear { d.cueClear[index] += 1 } else { d.cueTrigger[index] += 1 }
+        if id == .b { takeDeckB() }
     }
 
     private func flashDrum(_ k: Int) {
@@ -1027,6 +1057,7 @@ final class DeckModel: ObservableObject {
         let from = songStart[leader] ?? endedSong[leader] ?? songStartAt(position(decks[leader]))
         guard let target = markers.first(where: { $0 > from }) else { return }
         park(decks[idle], idle, at: target)
+        if idle == 1 { takeDeckB() }
     }
 
     private func park(_ d: Deck, _ index: Int, at marker: Double) {
@@ -1213,6 +1244,7 @@ final class DeckModel: ObservableObject {
         }
         if follow != echoBPM { echoBPM = follow; pushEchoTime() }
         armWarmUp(e)
+        refreshWarmUp(e)
         // A locked deck follows the other deck's tempo; it lets go when either tempo is no longer known
         for k in 0..<2 where syncLock[k] {
             let o = 1 - k

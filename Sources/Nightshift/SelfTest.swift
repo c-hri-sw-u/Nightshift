@@ -818,6 +818,71 @@ enum SelfTest {
             m.stop()
         }
 
+        // The warm-up record on Deck B: what it does as the wait begins, ends on time, or is cut short
+        do {
+            typealias Scene = WarmUpRecord.Scene
+            let t0 = Date(timeIntervalSinceReferenceDate: 0)
+            /// Looks at the scene 20 times a second, as the app does
+            func play(_ r: WarmUpRecord?, from: Double, to: Double, _ scene: Scene) -> WarmUpRecord? {
+                var r = r
+                for i in Int((from * 20).rounded())..<Int((to * 20).rounded()) { r = WarmUpRecord.next(r, scene, at: t0 + Double(i) / 20) }
+                return r
+            }
+            func endedAt(_ r: WarmUpRecord?) -> Double { r?.ended.map { $0.timeIntervalSince(t0) } ?? -1 }
+            let wait = Scene(waiting: true)
+            let start = play(nil, from: 0, to: 0.1, wait), turning = play(start, from: 0.1, to: 10, wait)
+            check("warm-up record: the arm hops onto it as the wait begins", start?.armUp == true && turning?.armUp == false && turning?.ended == nil)
+            let speed = ((turning?.turns(at: t0 + 9) ?? 0) - (turning?.turns(at: t0 + 7.2) ?? 0))
+            check("warm-up record: it turns at 33⅓ rpm", abs(speed - 1) < 0.001, String(format: "%.3f turns in 1.8 s", speed))
+            let tail = play(turning, from: 10, to: 14, Scene(onTime: true, tailing: true))
+            let over = play(tail, from: 14, to: 14.2, Scene(onTime: true))
+            check("warm-up record: it turns on until the drums have died away", tail?.ended == nil && abs(endedAt(over) - 14) < 0.01 && over?.armUp == true)
+            let still = (over?.turns(at: t0 + 20) ?? 0) - (over?.turns(at: t0 + 15.31) ?? 1)
+            check("warm-up record: it runs down, then Deck B's own record shows", still == 0 && over?.gone(at: t0 + 15.2) == 0 && over?.gone(at: t0 + 15.8) == 1
+                  && play(over, from: 14.2, to: 16, Scene(onTime: true)) == nil)
+            let quiet = play(turning, from: 10, to: 12, Scene(onTime: true))
+            check("warm-up record: without drums it stops a second after Deck A comes in", abs(endedAt(quiet) - 11) < 0.06, String(format: "%.2f", endedAt(quiet)))
+            check("warm-up record: PLAY or LIVE on Deck A ends it at once", abs(endedAt(play(turning, from: 10, to: 10.2, Scene())) - 10) < 0.01)
+            check("warm-up record: Deck B wanted for its song takes it off", play(turning, from: 10, to: 10.05, Scene(waiting: true, taken: true)) == nil)
+        }
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            let saved = m.warmUpBeat
+            m.warmUpBeat = true
+            m.loadWaitingPreview(heard: 5)
+            check("warm-up record: on Deck B while Deck A waits", m.mix.building != nil && m.warmUp != nil && m.warmUp?.ended == nil && !m.b.motorRunning)
+            m.setTouch(.b, true); m.setTouch(.b, false)
+            m.renderPreview(blocks: 4)
+            check("warm-up record: a touch leaves it on while Deck B has no song", m.warmUp != nil)
+            m.renderPreview(blocks: 150, silent: true)
+            m.renderPreview(blocks: 400)
+            m.renderPreview(blocks: 4)   // Deck B is parked at the song now
+            check("warm-up record: it stays on when the next song arrives", m.mix.nextReady[1] && m.warmUp != nil && m.warmUp?.ended == nil,
+                  "next ready \(m.mix.nextReady[1]), on \(m.warmUp != nil)")
+            m.setTouch(.b, true); m.setTouch(.b, false)
+            m.renderPreview(blocks: 4)
+            check("warm-up record: then a touch takes it off, for the rest of the wait", m.warmUp == nil && m.mix.building != nil)
+            m.stop()
+            m.loadWaitingPreview(heard: 5)
+            m.warmUpBeat = false
+            m.renderPreview(blocks: 4)
+            check("warm-up record: over when the warm-up beat is switched off", m.warmUp?.ended != nil)
+            m.warmUpBeat = true
+            m.renderPreview(blocks: 4)
+            let again = m.warmUp != nil && m.warmUp?.ended == nil
+            m.mixMode = false
+            m.renderPreview(blocks: 4)
+            check("warm-up record: back when it is switched on, gone in SCRATCH", again && m.warmUp == nil)
+            m.mixMode = true
+            m.stop()
+            check("warm-up record: gone when capturing stops", m.warmUp == nil)
+            m.warmUpBeat = false
+            m.loadWaitingPreview(heard: 5)
+            check("warm-up record: none with the warm-up beat off", m.warmUp == nil && m.mix.building != nil)
+            m.stop()
+            m.warmUpBeat = saved
+        }
+
         // The mixer's waveform has the audio around the playhead, with a long buffer as in the app
         MainActor.assumeIsolated {
             // A player turned right down (its volume comes before the tap) still draws a full-height waveform

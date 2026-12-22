@@ -20,6 +20,8 @@ struct PlatterView: View {
         return model.mix.building
     }
 
+    private var warmUp: WarmUpRecord? { id == .b && model.isRunning && model.mixMode ? model.warmUp : nil }
+
     /// How much of the arc is drawn. Deck A: full at live, shrinking as the record falls behind in the buffer.
     /// Deck B: position inside the sample.
     private var arc: Double {
@@ -28,6 +30,7 @@ struct PlatterView: View {
         // MIX: how far through its song the deck is, when the song's start and end are both known;
         // otherwise how far behind live it is
         if model.mixMode {
+            if warmUp != nil { return 0 }   // The warm-up record has no song to be anywhere in
             // Waiting for the delay to build: the arc fills up as it does, and Deck A starts when it is full
             if let waiting { return min(1, max(0, 1 - waiting / DeckModel.mixLagSeconds)) }
             if hourglass { return 1 }
@@ -36,6 +39,14 @@ struct PlatterView: View {
         }
         if id == .a { return st.following ? 1 : max(0, 1 - st.lag / max(model.heldSeconds, 1)) }
         return st.length > 0 ? min(1, st.position / st.length) : 0
+    }
+
+    /// How the arm goes where it is due. Deck A's comes down as the light that ends the wait passes under it; Deck B's
+    /// hops onto the warm-up record in time with the sound of the needle
+    private var armMove: Animation {
+        if id == .a { return .easeInOut(duration: 0.5).delay(waiting != nil ? 0 : 0.4) }
+        guard let warmUp, warmUp.ended == nil else { return .easeInOut(duration: 0.5) }
+        return warmUp.armUp ? .easeOut(duration: 0.15) : .easeIn(duration: 0.35)
     }
 
     /// Light falls from the top left
@@ -78,11 +89,16 @@ struct PlatterView: View {
                 Circle().fill(Color(hex: 0x0a0b0c)).padding(inset - u)
 
                 // The part that turns
-                TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { _ in
+                TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { time in
                     let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)   // 33⅓ rpm: one turn = 1.8 s
-                    RecordFace(id: id, artwork: artwork, diameter: d - inset * 2,
-                               caption: id == .a ? "Live" : (model.mixMode ? "Mix" : "Sample"))
-                        .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
+                    ZStack {
+                        if let warmUp { WarmUpFace(diameter: d - inset * 2, turns: warmUp.turns(at: time.date)) }
+                        RecordFace(id: id, artwork: artwork, diameter: d - inset * 2,
+                                   caption: id == .a ? "Live" : (model.mixMode ? "Mix" : "Sample"))
+                            .background { if warmUp != nil { Circle().fill(Color(hex: 0x0a0b0c)) } }
+                            .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
+                            .opacity(warmUp?.gone(at: time.date) ?? 1)
+                    }
                 }
                 .padding(inset)
 
@@ -106,10 +122,11 @@ struct PlatterView: View {
 
                 // Spindle
                 Circle().fill(Color(hex: 0xe6e9ea)).frame(width: 5, height: 5)
+                    .opacity(warmUp == nil ? 1 : 0)
 
                 if waits { WaitingRecord(sand: sand, building: waiting, ended: ended).padding(inset + 0.4 * u) }
 
-                Tonearm(parked: waiting != nil).allowsHitTesting(false)
+                Tonearm(parked: waiting != nil || warmUp?.armUp == true, move: armMove).allowsHitTesting(false)
 
                 if !isSnapshot {
                     ScratchPad(model: model, deck: id).clipShape(Circle())
@@ -179,6 +196,7 @@ struct RecordFace: View {
 /// A slim tonearm resting on the record, or parked beside it until the record starts
 struct Tonearm: View {
     var parked = false
+    var move = Animation.easeInOut(duration: 0.5)
 
     @Environment(\.metal) private var metal
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -205,8 +223,7 @@ struct Tonearm: View {
                         .position(head)
                 }
                 .rotationEffect(.degrees(parked ? -38 : 0), anchor: UnitPoint(x: 163.7 / 176, y: 14.1 / 176))
-                // Down as the light that ends the wait passes under it
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).delay(parked ? 0 : 0.4), value: parked)
+                .animation(reduceMotion ? nil : move, value: parked)
                 // Pivot
                 Circle().fill(LinearGradient(colors: metal.knob, startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: 17.2 * u, height: 17.2 * u)
