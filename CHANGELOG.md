@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The hourglass on Deck A's record has two halves now: the sand running from one to the other shows how far the wait is, and the readout under the record counts down, in orange.
+- The hourglass on Deck A's record has two halves now, between dark walls: the sand running from one to the other shows how far the wait is, and the readout under the record counts down, in orange.
 - Three dots beside the pin open the menu bar icon's menu, right on the deck.
 - The key that halves the loop reads **/2**, as ÷2 looked like a plus.
 - The A and B beside the crossfader follow it: the letter of the deck it leaves dims.

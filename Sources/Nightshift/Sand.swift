@@ -230,7 +230,8 @@ struct WaitingRecord: View {
 
     static let sweepSeconds = 1.4
 
-    private struct Lamp { let i: Int, j: Int, k: Int, along: Double, glass: Bool }
+    private struct Lamp { let i: Int, j: Int, k: Int, along: Double, part: Part }
+    private enum Part { case inside, wall, outside }
     private static let lamps: [Lamp] = {
         var all: [Lamp] = []
         for j in -12...12 {
@@ -238,11 +239,20 @@ struct WaitingRecord: View {
                 // Uneven, so the light's edge is not a ruler's
                 let x = sin(Double(i) * 127.1 + Double(j) * 311.7 + 17.3) * 43758.5453
                 all.append(Lamp(i: i, j: j, k: Sand.index(i, j), along: Double(i + j) * 0.7071 + (x - x.rounded(.down)) * 2.4,
-                                glass: Sand.isInside(i, j)))
+                                part: part(i, j)))
             }
         }
         return all
     }()
+
+    /// The glass's wall: the lamps along its slanted sides, out to the record's edge, stay dark. It has no top or bottom
+    private static func part(_ i: Int, _ j: Int) -> Part {
+        switch abs(i) - abs(j) {
+        case ...0: return .inside
+        case 1, 2: return .wall
+        default: return .outside
+        }
+    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion && building != nil ? 0.5 : 1.0 / 30)) { t in
@@ -267,7 +277,7 @@ struct WaitingRecord: View {
         let back = front - 9
         let steps = 16
         var dark = Path()
-        var glass = Path()
+        var inside = Path(), outside = Path()
         var lit = [Path](repeating: Path(), count: steps + 1)
         for lamp in Self.lamps {
             let x = middle.x + (CGFloat(lamp.i) - 0.5) * pitch, y = middle.y + (CGFloat(lamp.j) - 0.5) * pitch
@@ -281,14 +291,19 @@ struct WaitingRecord: View {
             else if lamp.along < front + 1.6 { v = max(v, 0.5) }
             let step = Int((v * Double(steps)).rounded())
             if step == 0 && passed { continue }
-            if step == 0 && lamp.glass {
-                glass.addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18))
+            if step == 0 {
+                switch lamp.part {
+                case .inside: inside.addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18))
+                case .outside: outside.addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18))
+                case .wall: break
+                }
                 continue
             }
             lit[step].addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18))
         }
         ctx.fill(dark, with: .color(Color(hex: 0x050607)))
-        ctx.fill(glass, with: .color(Color(hex: 0xf4fcfe).opacity(0.085)))   // Its empty part shows faintly
+        ctx.fill(inside, with: .color(Color(hex: 0xf4fcfe).opacity(0.05)))
+        ctx.fill(outside, with: .color(Color(hex: 0xf4fcfe).opacity(0.2)))   // Bright enough for the wall to show against it
         ctx.drawLayer { layer in
             layer.addFilter(.blur(radius: pitch * 0.36))
             for step in 3...steps {
@@ -296,8 +311,8 @@ struct WaitingRecord: View {
                 layer.fill(lit[step], with: .color(Color(hex: 0xd6eaf0).opacity(v * v * 0.8)))
             }
         }
-        for step in 0...steps where !lit[step].isEmpty {
-            ctx.fill(lit[step], with: .color(Color(hex: 0xf4fcfe).opacity(step == 0 ? 0.035 : Double(step) / Double(steps))))
+        for step in 1...steps where !lit[step].isEmpty {
+            ctx.fill(lit[step], with: .color(Color(hex: 0xf4fcfe).opacity(Double(step) / Double(steps))))
         }
     }
 }
