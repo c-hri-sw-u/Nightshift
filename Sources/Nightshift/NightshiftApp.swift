@@ -11,13 +11,15 @@ enum NightshiftMain {
         if args.contains("--self-test") {
             exit(SelfTest.run() ? 0 : 1)
         }
+        // The pictures show the default theme, or the one named: `--theme silver`
+        let theme = args.firstIndex(of: "--theme").flatMap { $0 + 1 < args.count ? Theme(rawValue: args[$0 + 1]) : nil } ?? .black
         if let i = args.firstIndex(of: "--snapshot"), i + 1 < args.count {
-            exit(Snapshot.write(to: args[i + 1]) ? 0 : 1)
+            exit(Snapshot.write(to: args[i + 1], theme: theme) ? 0 : 1)
         }
 
         // The open deck by itself, large, for the README: out.png, then the two songs' covers
         if let i = args.firstIndex(of: "--snapshot-deck"), i + 3 < args.count {
-            exit(Snapshot.writeDeck(to: args[i + 1], covers: [args[i + 2], args[i + 3]]) ? 0 : 1)
+            exit(Snapshot.writeDeck(to: args[i + 1], covers: [args[i + 2], args[i + 3]], theme: theme) ? 0 : 1)
         }
 
         let app = NSApplication.shared
@@ -125,6 +127,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         island.submenu = islandMenu
         menu.addItem(island)
 
+        let theme = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
+        let themeMenu = NSMenu()
+        for choice in Theme.allCases {
+            let item = ActionItem(choice.name) { [weak self] in self?.model.choose(choice) }
+            item.state = model.theme == choice ? .on : .off
+            themeMenu.addItem(item)
+        }
+        theme.submenu = themeMenu
+        menu.addItem(theme)
+
         let sensitivity = NSMenuItem(title: "Scratch Sensitivity", action: nil, keyEquivalent: "")
         let sensitivityMenu = NSMenu()
         for (name, value) in [("Fine", 1.5), ("Normal", 3.0), ("Fast", 5.0), ("Very Fast", 8.0)] {
@@ -213,7 +225,7 @@ enum Snapshot {
         return true
     }
 
-    static func write(to path: String) -> Bool {
+    static func write(to path: String, theme: Theme) -> Bool {
         _ = NSApplication.shared
         let notch = CGSize(width: 190, height: 34)
         let island = CGSize(width: NotchController.virtualWidth, height: 24)
@@ -223,6 +235,10 @@ enum Snapshot {
         let idle = DeckModel()
         let mix = DeckModel()
         mix.loadPreview(mix: true)
+        let drum = DeckModel()
+        drum.loadPreview()
+        drum.drumMode = true
+        for model in [live, idle, mix, drum] { model.theme = theme }
 
         func state(_ size: CGSize, virtual: Bool, expanded: Bool) -> PanelState {
             let s = PanelState()
@@ -246,6 +262,9 @@ enum Snapshot {
                 .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
             caption("MIX mode")
             fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(mix))
+                .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
+            caption("SCRATCH with the drum machine")
+            fakeNotch(notch, NotchRootView(state: state(notch, virtual: false, expanded: true)).environmentObject(drum))
                 .frame(width: rowWidth, height: Layout.height(header: notch.height) + 24)
             caption("Collapsed island: live · behind live · MIX waiting · player paused")
             HStack(spacing: 18) {
@@ -279,10 +298,11 @@ enum Snapshot {
     }
 
     /// `--snapshot-deck`: MIX with two songs, on nothing, at four times its size
-    static func writeDeck(to path: String, covers: [String]) -> Bool {
+    static func writeDeck(to path: String, covers: [String], theme: Theme) -> Bool {
         _ = NSApplication.shared
         let art = covers.map { NSImage(contentsOfFile: $0) }
         let model = DeckModel()
+        model.theme = theme
         model.loadPreview(mix: true, seconds: 240, songs: [
             DeckModel.Song(art: art[0], title: "Vending Machine Glow — Aisle Nine"),
             DeckModel.Song(art: art[1], title: "Rooftop Laundry — Slow Elevator"),

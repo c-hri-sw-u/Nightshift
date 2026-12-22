@@ -29,7 +29,7 @@ xcrun actool Resources/AppIcon.icon --compile "$ICONS" --app-icon AppIcon --plat
 cp "$ICONS/Assets.car" "$ICONS/AppIcon.icns" "$APP/Contents/Resources/"
 rm -rf "$ICONS"
 mkdir -p "$APP/Contents/Resources/Licenses"
-cp Resources/Sparkle-LICENSE.txt "$APP/Contents/Resources/Licenses/"
+cp Resources/Sparkle-LICENSE.txt Resources/FusionPixel-LICENSE.txt "$APP/Contents/Resources/Licenses/"
 # Inside out: each signature covers the ones within it
 for part in "$FW/Versions/B/Autoupdate" "$FW/Versions/B/Updater.app" "$FW" "$APP"; do codesign --force --sign - "$part" 2>/dev/null; done
 codesign --verify --strict --deep "$APP"

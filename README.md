@@ -108,4 +108,4 @@ It comes from the film *Club Kid* (Jordan Firstman, 2026), where a ten-year-old 
 
 ## License
 
-[GPL 3.0](LICENSE). Copyright © 2026 Chris Wu. Updates by [Sparkle](https://sparkle-project.org) (MIT). Nightshift is not affiliated with Apple, Spotify or YouTube.
+[GPL 3.0](LICENSE). Copyright © 2026 Chris Wu. Updates by [Sparkle](https://sparkle-project.org) (MIT). Song names in [Fusion Pixel](https://github.com/TakWolf/fusion-pixel-font) (SIL OFL 1.1). Nightshift is not affiliated with Apple, Spotify or YouTube.
