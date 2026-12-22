@@ -126,7 +126,7 @@ struct Plate: View {
     @Environment(\.metal) private var metal
 
     var body: some View {
-        let outer: CGFloat = 19, seam: CGFloat = 4
+        let outer = Layout.plateCorner, seam: CGFloat = 4
         let l = part == .left ? outer : seam, r = part == .right ? outer : seam
         let shape = UnevenRoundedRectangle(topLeadingRadius: l, bottomLeadingRadius: l,
                                            bottomTrailingRadius: r, topTrailingRadius: r, style: .circular)

@@ -295,9 +295,10 @@ struct NotchShape: Shape {
         p.move(to: CGPoint(x: rect.minX - t, y: rect.minY))
         p.addQuadCurve(to: CGPoint(x: rect.minX, y: rect.minY + t), control: CGPoint(x: rect.minX, y: rect.minY))
         p.addLine(to: CGPoint(x: rect.minX, y: rect.maxY - b))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + b, y: rect.maxY), control: CGPoint(x: rect.minX, y: rect.maxY))
+        // True arcs, like the sheet's corners inside them: a quad curve is squarer, and the black edge bulged at the corners
+        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX + b, y: rect.maxY), radius: b)
         p.addLine(to: CGPoint(x: rect.maxX - b, y: rect.maxY))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY - b), control: CGPoint(x: rect.maxX, y: rect.maxY))
+        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY - b), radius: b)
         p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + t))
         p.addQuadCurve(to: CGPoint(x: rect.maxX + t, y: rect.minY), control: CGPoint(x: rect.maxX, y: rect.minY))
         p.closeSubpath()
@@ -344,7 +345,7 @@ struct NotchRootView: View {
     }
 
     private func shape(expanded: Bool) -> NotchShape {
-        NotchShape(topRadius: expanded ? 10 : 6, bottomRadius: expanded ? 24 : 10)
+        NotchShape(topRadius: expanded ? 10 : 6, bottomRadius: expanded ? Layout.corner : 8.5)
     }
 }
 

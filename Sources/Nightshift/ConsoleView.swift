@@ -9,6 +9,8 @@ enum Layout {
     static let songStrip: CGFloat = 16
     static let gap: CGFloat = 1.5      // The seams between the three parts of the sheet
     static let margin: CGFloat = 5     // The black edge left, right and below
+    static let corner: CGFloat = 24    // The panel's bottom corners
+    static let plateCorner = corner - margin     // The sheet's: around the same centre, so the black edge stays as wide
     static let platter: CGFloat = 176
     static let minHeaderHeight: CGFloat = 32
 
@@ -735,8 +737,8 @@ struct ShortcutsCard: View {
     var body: some View {
         let groups = Shortcuts.groups
         ZStack {
-            RoundedRectangle(cornerRadius: 19).fill(Color(white: 0.085))
-                .overlay(RoundedRectangle(cornerRadius: 19).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            RoundedRectangle(cornerRadius: Layout.plateCorner, style: .circular).fill(Color(white: 0.085))
+                .overlay(RoundedRectangle(cornerRadius: Layout.plateCorner, style: .circular).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
             HStack(alignment: .top, spacing: 18) {
                 column([groups[0], groups[1], groups[7]])   // Record, decks, panel
                 column([groups[2], groups[3]])              // Crossfader, volume faders
