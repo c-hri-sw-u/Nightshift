@@ -41,24 +41,65 @@ class EQ {   // One band: the knob's filter, and a kill beside it that is blende
   }
 }
 
+// What a cartridge does when the record isn't at its normal speed: quieter and duller when it is slow, the middle forward
+// when it is fast. With D the RIAA playback curve, v · D(F) / D(F / v), in three first-order sections (Cartridge)
+class Section {
+  constructor(t) { this.c = 2 * sampleRate * t; this.reset(); }
+  reset() { this.b0 = 1; this.b1 = this.a1 = this.l = this.r = 0; }
+  set(n, d) { const a0 = 1 / (d + this.c); this.b0 = (n + this.c) * a0; this.b1 = (n - this.c) * a0; this.a1 = (d - this.c) * a0; }
+  left(x) { const y = this.b0 * x + this.l; this.l = this.b1 * x - this.a1 * y; return y; }
+  right(x) { const y = this.b0 * x + this.r; this.r = this.b1 * x - this.a1 * y; return y; }
+}
+class Cartridge {
+  constructor() { this.bass = new Section(3180e-6); this.middle = new Section(318e-6); this.treble = new Section(75e-6); this.k = 1 - Math.exp(-1 / (.005 * sampleRate)); this.v = 1; this.count = this.steady = 0; this.idle = true; }
+  // Follows the speed; false when there is nothing to do
+  follow(speed) {
+    if (speed === 1) {
+      if (this.idle) return false;
+      if (++this.steady > .1 * sampleRate) { this.bass.reset(); this.middle.reset(); this.treble.reset(); this.v = 1; this.idle = true; return false; }
+    } else { this.steady = 0; this.idle = false; }
+    this.v += (clamp(speed, .05, 3) - this.v) * this.k;
+    if (!this.count) { this.bass.set(this.v, 1); this.middle.set(1, this.v); this.treble.set(this.v, 1); this.count = 16; }
+    this.count--;
+    return true;
+  }
+  left(x) { return this.treble.left(this.middle.left(this.bass.left(x))); }
+  right(x) { return this.treble.right(this.middle.right(this.bass.right(x))); }
+}
+
 class Deck {
   constructor(tape) {
     this.tape = tape;
     Object.assign(this, { touching: false, accum: 0, motorOn: false, halted: false, gain: 1, filter: 0, eq: [0, 0, 0], kill: [0, 0, 0], slip: false, reverse: false, cut: false, pitch: 0, bend: 0,
       pos: 0, vel: 0, following: false, spinning: false, slipping: false, slipPos: 0, stopAt: Infinity, loopOn: false, loopStart: 0, loopLen: 0, wasLoop: false, handoff: false,
-      cues: [-1, -1, -1, -1], ends: 0, handoffs: 0, peak: 0, gate: 0, wasTouch: false, anchorPos: 0, anchorAcc: 0, smooth: 0, wasRev: false, xfOld: 0, xfLeft: 0, xfGate: 0, outL: 0, outR: 0 });
+      cues: [-1, -1, -1, -1], ends: 0, handoffs: 0, peak: 0, gate: 0, wasTouch: false, anchorPos: 0, anchorAcc: 0, smooth: 0, glide: 0, glideStep: 0, glideLeft: 0, glideEvery: .0125 * sampleRate, lastAcc: 0, sinceMove: 0, handSpeed: 1, wasRev: false, xfOld: 0, xfLeft: 0, xfGate: 0, outL: 0, outR: 0 });
     this.bq = new Filter();
+    this.cartridge = new Cartridge();
     this.bands = [new EQ(0), new EQ(1), new EQ(2)];
   }
   get running() { return this.motorOn && !this.halted; }
   fadeFrom(pos) { this.xfOld = pos; this.xfLeft = 384; this.xfGate = this.gate; }
   jump(to) { this.fadeFrom(this.pos); this.pos = to; this.following = this.halted = this.spinning = this.slipping = this.wasTouch = false; if (this.vel < 0) this.vel = 0; }
   beginSlip() { if (this.slip && !this.slipping && this.running) { this.slipping = true; this.slipPos = this.pos; } }
-  // Once a block, before its frames
-  prepare(paused) {
+  // Once a block of n frames, before them
+  prepare(paused, n) {
     const t = this.touching, rev = this.reverse;
     if (this.loopOn !== this.wasLoop) { this.wasLoop = this.loopOn; if (this.loopOn) this.beginSlip(); }
-    if (t && !this.wasTouch) { this.beginSlip(); this.following = false; this.anchorPos = this.smooth = this.pos; this.anchorAcc = this.accum; this.spinning = false; }
+    if (t && !this.wasTouch) { this.beginSlip(); 
+      // The hand slows the record down rather than stopping it dead: it comes to rest a few milliseconds on
+      this.following = this.spinning = false; this.smooth = this.pos + this.vel * .004 * sampleRate; this.anchorPos = this.glide = this.pos + 2 * this.vel * .004 * sampleRate;
+      this.anchorAcc = this.lastAcc = this.accum; this.glideLeft = this.sinceMove = 0; this.handSpeed = 1;
+    }
+    if (t && this.accum !== this.lastAcc) {
+      // The hand's position arrives in steps: the record gets there in the time the next one takes. A longer gap is the hand resting
+      const gap = this.sinceMove;
+      if (gap > 0 && gap < .03 * sampleRate) this.glideEvery += (gap - this.glideEvery) * .2;
+      this.glideEvery = clamp(this.glideEvery, .002 * sampleRate, .02 * sampleRate);
+      this.glideLeft = Math.max(1, Math.floor(this.glideEvery * 1.05));
+      this.glideStep = (this.anchorPos + this.accum - this.anchorAcc - this.glide) / this.glideLeft;
+      this.lastAcc = this.accum; this.sinceMove = 0;
+    }
+    if (t) this.sinceMove += n;
     this.wasTouch = t;
     if (rev && !this.wasRev) this.beginSlip();
     this.wasRev = rev;
@@ -76,8 +117,11 @@ class Deck {
       if (held || this.spinning || this.reverse || loop) { if (!this.paused) this.slipPos += 1 + this.pitch; } else { this.slipping = false; this.fadeFrom(this.pos); this.pos = this.slipPos; this.vel = 1; }
     }
     if (held) {
-      this.smooth += (this.anchorPos + this.accum - this.anchorAcc - this.smooth) * K.pos;
-      const np = this.pos + (this.smooth - this.pos) * K.pos;
+      if (this.glideLeft) { this.glide += this.glideStep; this.glideLeft--; }
+      this.handSpeed += (Math.min(1, Math.abs(this.vel)) - this.handSpeed) * K.hand;
+      const k = 1 / ((.012 - .008 * this.handSpeed) * sampleRate);   // 4 ms at speed, 12 when the record barely moves
+      this.smooth += (Math.max(0, this.glide) - this.smooth) * k;
+      const np = this.pos + (this.smooth - this.pos) * k;
       this.vel = np - this.pos; this.pos = np;
     } else if (this.spinning) {
       this.vel *= K.spin;
@@ -95,12 +139,15 @@ class Deck {
     const g = Math.min(1, Math.abs(this.vel) * 12);
     this.gate += (g - this.gate) * K.gain;
     let l = 0, r = 0;
-    if (this.gate > 1e-6) { this.tape.read(this.pos); l = this.tape.l * this.gate; r = this.tape.r * this.gate; } else if (!g) this.gate = 0;
+    if (this.gate > 1e-6) { this.tape.read(this.pos, this.vel); l = this.tape.l * this.gate; r = this.tape.r * this.gate; } else if (!g) this.gate = 0;
     if (this.xfLeft) {
       const a = this.xfLeft-- / 384;
       this.tape.read(this.xfOld++);
       l = l * (1 - a) + this.tape.l * a * this.xfGate; r = r * (1 - a) + this.tape.r * a * this.xfGate;
     }
+    // Playing normally, at any pitch, leaves the sound alone; a hand, a spin, a brake or a start shapes it
+    const steady = this.following || this.motor && !held && !this.spinning && !this.reverse && Math.abs(this.vel - this.speed) < .02;
+    if (this.cartridge.follow(steady ? 1 : Math.abs(this.vel))) { l = this.cartridge.left(l); r = this.cartridge.right(r); }
     if (!this.bq.flat) { l = this.bq.left(l); r = this.bq.right(r); }
     for (let i = 0; i < 3; i++) {
       const b = this.bands[i], k = this.kill[i], il = l, ir = r;
@@ -117,6 +164,9 @@ class Deck {
   }
 }
 
+// One side of a windowed sinc: eight zero crossings, 512 steps each
+const SINC = Float32Array.from({ length: 4098 }, (_, i) => { const x = i / 512 * .95, u = Math.min(1, i / 4096); return (i ? Math.sin(Math.PI * x) / (Math.PI * x) : 1) * (.42 + .5 * Math.cos(Math.PI * u) + .08 * Math.cos(2 * Math.PI * u)); });
+
 // The endless playlist
 class Tape {
   constructor() { this.songs = []; this.order = []; this.total = 0; this.l = this.r = 0; this.s = null; this.from = 0; this.to = -1; }
@@ -127,7 +177,21 @@ class Tape {
     for (const s of this.songs) { if (pos < at + s.len) { this.s = s; this.from = at; this.to = at + s.len; return; } at += s.len; }
     this.s = null;
   }
-  read(pos) {
+  // Faster than normal, what would pass the top of the audible range has to go, or it folds back down as harsh digital
+  // noise: a windowed sinc whose cutoff drops as the speed rises. Around normal speed it blends into the plain read
+  read(pos, vel = 1) {
+    this.plain(pos);
+    const fast = Math.min(Math.abs(vel), 20), s = this.s;
+    if (fast <= 1.02 || !s || !s.L) return;
+    const x = pos - this.from, half = 8 * fast, first = Math.max(0, Math.ceil(x - half)), last = Math.min(s.L.length - 1, Math.floor(x + half)), scale = 512 / fast, L = s.L, R = s.R;
+    if (last - first < 4) return;
+    let l = 0, r = 0, sum = 0;
+    for (let i = first; i <= last; i++) { const w = SINC[Math.abs(i - x) * scale | 0]; sum += w; l += L[i] * w; r += R[i] * w; }
+    if (Math.abs(sum) < 1e-3) return;
+    const blend = Math.min(1, (fast - 1.02) / .23);
+    this.l += (l / sum - this.l) * blend; this.r += (r / sum - this.r) * blend;
+  }
+  plain(pos) {
     if (pos < this.from || pos >= this.to) this.seek(pos);
     const s = this.s;
     if (!s || !s.L) { this.l = this.r = 0; return; }
@@ -218,7 +282,7 @@ class Engine extends AudioWorkletProcessor {
   constructor() {
     super();
     const k = t => 1 - Math.exp(-1 / (t * sampleRate));
-    this.K = { pos: k(.004), motor: k(.05), brake: 1 / (.7 * sampleRate), spin: Math.exp(-1 / (.116 * sampleRate)), rev: k(.007), gain: k(.003), cut: k(.001), kill: 1 / (.005 * sampleRate) };
+    this.K = { hand: k(.03), motor: k(.05), brake: 1 / (.7 * sampleRate), spin: Math.exp(-1 / (.116 * sampleRate)), rev: k(.007), gain: k(.003), cut: k(.001), kill: 1 / (.005 * sampleRate) };
     this.audio = {};
     this.decks = [new Deck(new Tape()), new Deck(new Tape())];
     this.mix = { cross: 0, hold: -1, curve: 0, echo: 0, fdbk: .45, time: .25 };
@@ -265,7 +329,7 @@ class Engine extends AudioWorkletProcessor {
       this.eL.fill(0); this.eR.fill(0);
       for (const m of this.later.splice(0)) this.on(m);
     }
-    A.prepare(this.paused); B.prepare(this.paused);
+    A.prepare(this.paused, n); B.prepare(this.paused, n);
     const x = clamp(m.hold >= 0 ? m.hold : m.cross, 0, 1), k = this.cutLeft > 0 ? K.cut : K.gain;
     this.cutLeft = Math.max(0, this.cutLeft - n);
     const tA = A.cut ? 0 : A.gain * (m.curve ? Math.min(1, (1 - x) / .1) : Math.cos(x * Math.PI / 2));
@@ -299,7 +363,7 @@ class Engine extends AudioWorkletProcessor {
     for (const d of this.decks) if (d.following) d.vel = 1;
     this.peaks = [Math.max(this.peaks?.[0] || 0, A.peak), Math.max(this.peaks?.[1] || 0, B.peak)];
     if (++this.tick % 5 === 0) {
-      this.port.postMessage({ seq: this.seq || 0, live: this.live, wait: this.wait?.waiting ? { left: this.wait.left, heard: this.wait.heard } : null, peak: this.peak, peaks: this.peaks, loading: !!this.next, decks: this.decks.map(d => ({ pos: d.pos, vel: d.vel, running: d.running, following: d.following, spinning: d.spinning, ends: d.ends, handoffs: d.handoffs, cues: d.cues.slice() })) });
+      this.port.postMessage({ seq: this.seq || 0, live: this.live, wait: this.wait?.waiting ? { left: this.wait.left, heard: this.wait.heard } : null, tail: !!this.wait && !this.wait.waiting, peak: this.peak, peaks: this.peaks, loading: !!this.next, decks: this.decks.map(d => ({ pos: d.pos, vel: d.vel, running: d.running, following: d.following, spinning: d.spinning, ends: d.ends, handoffs: d.handoffs, cues: d.cues.slice() })) });
       this.peak = 0; this.peaks = [0, 0];
     }
     return true;

@@ -12,7 +12,7 @@ const DESK_TOUR = [
     when: () => direct && !playing && playerShown(), done: () => playing, next: () => setPlaying(true), quick: true },
   { at: () => $('source'), say: () => `It’s playing, the way it always does. <b>Click Choose source and pick ♪&nbsp;${APPS[app].name}</b> to put it on the decks.`,
     when: () => direct, done: () => captured, next: () => { closeMenu(); capture(); }, quick: true, item: () => menu?.from.id === 'source' && menu.el.querySelector(`[data-item="${app}"]`) },
-  { at: () => ui[0].plat, sides: ['below', 'right'], say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> Play starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
+  { at: () => ui[0].u.querySelector('.read').parentNode, sides: ['below', 'right'], say: () => 'Deck A waits while a minute of music builds up. <b>Being a minute behind the player gives you time to mix.</b> Play starts it early. <em>Sped up here. On your Mac it takes the full minute.</em>',
     when: () => !!wait, done: () => !wait, next: () => endWait(), label: 'Skip waiting', roomy: true, quick: true },
   { at: () => ui[leader].plat, say: () => 'This record is the song you hear. <b>Swipe up and down on it with two fingers</b> to scratch, or drag it.', fingers: 2,
     begin: () => { moved = 0; }, done: () => moved > 160 && !decks.some(d => d.touching) },
@@ -198,7 +198,7 @@ const HINTS = [   // [what, name, text, key]
   ['#pin', () => ['Pin', pinned ? 'On: the decks stay open. Click, and they tuck into the notch when the pointer leaves.' : 'Keeps the decks open when the pointer leaves.']],
   ['#source', () => ['Source', 'The app whose music is on the decks.']],
   ['#mode', () => ['Mode', 'Mix or Scratch, and settings.']],
-  ['#tray', () => ['Nightshift', 'The app’s menu.']],
+  ['#tray,#dots', () => ['Nightshift', 'The app’s menu.']],
 ];
 const KEYS = {
   play: ['Play', 'Starts or stops this deck.', 'M'],

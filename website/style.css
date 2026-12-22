@@ -106,6 +106,7 @@ html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
 .status.wait{white-space:pre;overflow:visible}
 .delay{white-space:nowrap;font-variant-numeric:tabular-nums}
 .pin{width:18px;height:20px;margin-right:4px;display:grid;place-items:center;color:#7d8285}
+.pin+.pin{margin-left:-4px}#dots{margin-right:0}#dots[aria-expanded=true]{color:var(--lit);filter:drop-shadow(0 0 2.5px #dcebf0a0)}
 .pin.on{color:var(--lit);filter:drop-shadow(0 0 2.5px #dcebf0a0)}.pin.on path{fill:currentColor}
 /* One sheet cut by two seams: rolled edges, light from the top left, fine grain */
 .row3{position:relative;display:flex;gap:1.5px;height:237px;border-radius:19px}
@@ -117,9 +118,12 @@ html{scroll-behavior:smooth}html.snap{scroll-snap-type:y proximity}
 .turntable{position:relative;width:176px;height:176px}
 .platter{display:block;width:176px;height:176px;overflow:visible;cursor:grab}.platter:active{cursor:grabbing}
 .ringlight{opacity:.6;transition:opacity .4s}.waits .ringlight{opacity:1}.waits .ringlight .line{stroke-width:2.2}
-.sand{position:absolute;left:14px;top:14px;border-radius:50%;pointer-events:none}
+.sand,.effects{position:absolute;left:14px;top:14px;border-radius:50%;pointer-events:none}
 .armature{position:absolute;inset:0;overflow:visible;pointer-events:none}
 .arm{transform-origin:163.7px 14.1px;transition:transform .5s .4s ease-in-out}.parked .arm{transform:rotate(-38deg);transition-delay:0s}
+/* Deck B's hops onto the warm-up record in time with the sound of the needle */
+[data-unit="1"] .arm{transition-delay:0s}.warm:not(.ended) .arm{transition:transform .35s ease-in}.armup .arm{transform:rotate(-38deg)}.armup:not(.ended) .arm{transition:transform .15s ease-out}
+.warm .spindle{display:none}
 .read{display:flex;justify-content:space-between;align-items:center;width:176px;height:17px;margin-top:5px;font-size:8.5px;color:var(--psoft)}
 .out{display:flex;gap:5px;align-items:center;white-space:nowrap}.out em{font-style:normal}
 .out canvas,.wave{display:block;border-radius:3px;background:#0b0c0d;box-shadow:inset 0 1px 1.5px #000a,0 .7px 0 #434648}
@@ -325,6 +329,8 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:5px;background:va
 /* As the large ones above: the picture in the middle of its own space, the words under it from the left, each at the same height */
 .wall li{display:flex;flex-direction:column;padding:14px 14px 22px}.wall :is(h3,p){padding:0 10px}
 .wall .two{grid-column:span 2}
+.wall .all{grid-column:1/-1}.wall .all .art{height:auto;padding:22px 10px 14px}.wall svg.tall{height:84px}
+.onrecord{display:flex;gap:4%;width:100%;justify-content:center}.onrecord canvas{min-width:0;flex:0 1 150px;width:150px;aspect-ratio:1;border-radius:50%}
 .wall .art{display:grid;place-items:center;height:112px}.wall svg{height:52px;width:auto;max-width:calc(100% - 20px)}
 .wall h3{margin:8px 0 5px;font-size:17px;font-weight:600;line-height:1.3;letter-spacing:0}
 .wall p{font-size:14.5px;line-height:1.45;text-wrap:pretty}
@@ -376,7 +382,7 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
   .start{left:auto;right:calc(138px*var(--s) - 100px);top:calc(50% - 25px);transform:none}
   .tip{left:auto;right:calc(138px*var(--s));top:50%;transform:translate(50%,-50%)}
 }
-@media(max-width:560px){.more summary{flex-wrap:wrap;position:relative;padding-right:34px}.more summary span{flex-basis:100%}.more summary i{position:absolute;right:10px;top:19px}.wall li{padding:10px 8px 18px}.wall .art{height:92px}.wall svg{height:auto;max-height:44px}.brew{padding-left:14px}.brew code{font-size:13px}}
+@media(max-width:560px){.more summary{flex-wrap:wrap;position:relative;padding-right:34px}.more summary span{flex-basis:100%}.more summary i{position:absolute;right:10px;top:19px}.wall li{padding:10px 8px 18px}.wall .art{height:92px}.wall svg{height:auto;max-height:44px}.wall svg.tall{max-height:none}.wall .all .art{height:auto}.brew{padding-left:14px}.brew code{font-size:13px}}
 @media(max-width:560px){#moves{grid-template-columns:1fr!important}}
 /* A phone: the records smaller and closer, the Mac right under them */
 @media(max-width:819px),(pointer:coarse) and (max-height:500px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:min(27vw,40vh);gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}

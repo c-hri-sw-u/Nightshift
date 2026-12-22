@@ -26,6 +26,7 @@ const SONGS = [
     cover: '<image href="img/covers/2.jpg" width="100" height="100"/>' },
 ];
 SONGS.forEach((s, i) => Object.assign(s, { id: i, beat: 60 / s.bpm * SR, factor: 1, len: Math.round(s.bars * 4 * 60 / s.bpm * SR) }));
+const artOf = s => `img/covers/${s.id}.jpg`;
 const thumb = s => `<svg viewBox="0 0 100 100" aria-hidden="true">${s.cover}</svg>`;
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
@@ -41,11 +42,11 @@ function songAt(pos) {   // { song, start, end }
 // ── State ──
 const deck = k => ({ k, pos: 0, vel: 0, running: false, following: false, spinning: false, ends: 0, handoffs: 0, cues: [-1, -1, -1, -1],
   has: true, at: null, parked: null, pitch: 0, bend: 0, lock: false, shown: 0, touching: false, slip: false, rev: false, loop: 4, loopOn: false, loopStart: 0, loopLen: 0,
-  vol: 1, volKeys: [], volHold: null, volPress: null, filter: .5, eq: [.5, .5, .5], kill: [false, false, false], level: 0 });
+  vol: 1, volKeys: [], volHold: null, volPress: null, filter: .5, eq: [.5, .5, .5], kill: [false, false, false], level: 0, peak: 0 });
 const decks = [deck(0), deck(1)];
 const mix = { cross: .5, keys: [], hold: null, press: null, cut: true, echo: 0, time: 315 / 940, fdbk: .5, level: 0 };
 let live = 0, leader = 0, hover = 0, seenEnds = [0, 0], seenHandoffs = [0, 0], app = 0;
-let ctx, node, started = false, playing = false, captured = false, direct = false, wait = null, seq = 0, moved = 0;   // moved: points of scratching, for the tour
+let ctx, node, started = false, playing = false, captured = false, direct = false, wait = null, tailing = false, seq = 0, moved = 0;   // moved: points of scratching, for the tour
 
 const send = (...m) => node?.port.postMessage(m);
 // For what moves a deck: states the engine sent before it got this are old news
@@ -157,12 +158,12 @@ function stopCapture() {
 // ── News from the engine, about 75 times a second ──
 let lastRefresh = 0;
 function heard(m) {
-  for (const k of [0, 1]) decks[k].level = Math.max(decks[k].level, m.peaks[k]);
+  for (const k of [0, 1]) { decks[k].level = Math.max(decks[k].level, m.peaks[k]); decks[k].peak = Math.max(decks[k].peak, m.peaks[k]); }
   mix.level = Math.max(mix.level, m.peak);
   if (m.seq < seq || m.loading) return;
   live = m.live;
   if (wait && !m.wait) say(LATE());
-  wait = m.wait;
+  wait = m.wait; tailing = m.tail;
   m.decks.forEach((d, k) => Object.assign(decks[k], d));
   const now = performance.now();
   if (now - lastRefresh > 45) { lastRefresh = now; refresh(); }
@@ -451,7 +452,7 @@ $('card').innerHTML = `<button aria-label="Close" id="cardclose">×</button>` + 
   ['Decks: the one under the pointer', [['1 2 3 4', 'Deck A hot cues: set, or jump'], ['5 6 7 8', 'Deck B hot cues'], ['⇧ + number', 'Clear that cue'], ['M', 'Start / stop'], ['B', 'Backspin'], ['Hold R', 'Play backward (censor with Slip)'], ['E', 'Slip on / off'], ['L · Return', 'Deck A to live']]],
   ['Crossfader', [['Hold ← or A', 'A step left; twice: left end'], ['Hold → or D', 'A step right; twice: right end'], ['Hold both', 'The middle: both decks open'], ['⇧ + ← →', 'Move the slider itself'], ['Hold Space', 'Cut the deck under the pointer']]],
   ['Volume: W S for A, ↑ ↓ for B', [['Hold W or ↑', 'A step up; twice: the top'], ['Hold S or ↓', 'A step down; twice: silent'], ['⇧ + key', 'Move the fader itself']]],
-  ['Mix', [['Y', 'Sync to the other deck'], ['N', 'The waiting deck to the next song'], ['O', 'Loop on / off'], ['[ ]', 'Loop length ÷2 / ×2']]],
+  ['Mix', [['Y', 'Sync to the other deck'], ['N', 'The waiting deck to the next song'], ['O', 'Loop on / off'], ['[ ]', 'Loop length /2 or ×2']]],
   ['Knobs and faders', [['Drag, scroll', 'Turn or slide (⇧ for fine steps)'], ['Double-click', 'Back to the default']]],
   ['Panel', [['?', 'This card'], ['Esc', 'Close the card, or the panel']]],
 ].map(([h, rows]) => `<section><h3>${h}</h3>${rows.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</section>`).join('');
@@ -475,7 +476,7 @@ function openMenu(from, items, byKey) {
   const r = from.getBoundingClientRect(), box = $('screen').getBoundingClientRect();
   $('screen').append(el);
   const edge = $('screen').clientLeft;   // the screen's border: 9, or 6 on a phone
-  el.style.left = clamp(r.left - box.left - edge, 6, box.width - el.offsetWidth - 24) + 'px';
+  el.style.left = clamp((from.id === 'dots' ? r.right - el.offsetWidth : r.left) - box.left - edge, 6, box.width - el.offsetWidth - 24) + 'px';
   el.style.top = r.bottom - box.top - edge + 5 + 'px';
   from.setAttribute('aria-expanded', 'true');
   menu = { el, from };
@@ -531,32 +532,57 @@ box.addEventListener('pointerenter', () => { clearTimeout(dwell); dwell = setTim
 $('notchbox').addEventListener('pointerleave', () => { clearTimeout(dwell); if (!pinned) dwell = setTimeout(() => { if (!decks.some(d => d.touching) && !dragging && !menu) open(false); }, 450); });
 
 // ── Drawing, once a frame ──
-const ui = [0, 1].map(k => { const u = document.querySelector(`[data-unit="${k}"]`); return { u, plat: u.querySelector('.platter'), left: u.querySelector('[data-left]'), bpm: u.querySelector('[data-bpm]'), strip: u.querySelector('[data-strip]'), sand: u.querySelector('.sand'), table: u.querySelector('.turntable'), arcs: $$('.posarc', u), pads: $$('.pad', u), keys: Object.fromEntries($$('[data-key]', u).map(b => [b.dataset.key, b])), vol: document.querySelector(`[data-fader="${k}"]`) }; });
+const ui = [0, 1].map(k => { const u = document.querySelector(`[data-unit="${k}"]`); return { u, plat: u.querySelector('.platter'), left: u.querySelector('[data-left]'), bpm: u.querySelector('[data-bpm]'), strip: u.querySelector('[data-strip]'), sand: u.querySelector('.sand'), fx: u.querySelector('.effects'), effects: new CoverEffects(), spindle: u.querySelector('.spindle'), table: u.querySelector('.turntable'), arcs: $$('.posarc', u), pads: $$('.pad', u), keys: Object.fromEntries($$('[data-key]', u).map(b => [b.dataset.key, b])), vol: document.querySelector(`[data-fader="${k}"]`) }; });
 const knobs = $$('[data-knob]'), ears = $$('i', $('islandmeter')), cross = document.querySelector('[data-cross]');
 const text = (el, t) => { if (el.textContent !== t) el.textContent = t; };
 const minute = () => { const s = Math.ceil(wait.left * 60); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };   // The wait, as the app counts it
 ui.forEach((w, k) => drawLetter(w.u.querySelector('[data-letter]'), k));
 function drawPlatter(w, d, song) {
+  if (d.k && warm) song = 'warm';
   const face = w.plat.querySelector('.face');
-  if (w.face !== song || !face.firstChild) { w.face = song; face.innerHTML = recordFace(song?.cover, d.k); }
-  face.setAttribute('transform', `rotate(${(d.pos % TURN) / TURN * 360} 88 88)`);
-  const far = wait ? d.k ? 0 : 1 - wait.left : hour && !d.k ? 1 : d.at ? clamp((d.pos - d.at.start) / (d.at.end - d.at.start), 0, 1) : 0;   // Waiting: the ring fills up, and the deck starts
+  if (w.face !== song || !face.firstChild) { w.face = song; face.innerHTML = song === 'warm' ? warmUpFace() : recordFace(song?.cover, d.k); w.table.classList.toggle('warm', song === 'warm'); }
+  if (song === 'warm') { face.removeAttribute('transform'); face.querySelector('.label').setAttribute('transform', `rotate(${warm.turns % 1 * 360})`); }
+  else face.setAttribute('transform', `rotate(${(d.pos % TURN) / TURN * 360} 88 88)`);
+  const far = song === 'warm' ? 0 : wait ? d.k ? 0 : 1 - wait.left : hour && !d.k ? 1 : d.at ? clamp((d.pos - d.at.start) / (d.at.end - d.at.start), 0, 1) : 0;   // Waiting: the ring fills up, and the deck starts
   const path = arc(88, RING, 0, far);
   if (w.arc !== path) { w.arc = path; for (const p of w.arcs) p.setAttribute('d', path); }
   w.table.classList.toggle('held', d.touching);
 }
-// Deck A's wait on its record, as in the app: sand under the time to go, then the light that uncovers the cover
+// Deck A's wait on its record, as in the app: an hourglass on its cover, then the light that uncovers the cover
 let hour = null;   // { sand, ended }
 function drawHour(now) {
   if (wait && (!hour || hour.ended)) hour = { sand: new Sand((LISTEN + WARMUP) * 60 / order[0].bpm) };
   if (!wait && hour && !captured) hour = null;
   if (hour) {
-    if (wait) hour.sand.advance(1 - wait.left, minute()); else hour.ended ??= now;
+    if (wait) hour.sand.advance(1 - wait.left); else hour.ended ??= now;
     const since = hour.ended && (now - hour.ended) / 1000;
-    if (since > Sand.SWEEP) hour = null; else hour.sand.draw(ui[0].sand, since);
+    if (since > Sand.SWEEP) hour = null; else hour.sand.draw(ui[0].sand, mosaicOf(artOf(order[0])).glass, since);
   }
   ui[0].sand.hidden = !hour;
   ui[0].table.classList.toggle('waits', !!hour); ui[0].table.classList.toggle('parked', !!wait);
+}
+// The record on Deck B that the crackle and drums of the wait come from; it goes at once when the deck is wanted for its song
+let warm = null, warmTaken = false, warmAt = 0;
+function drawWarmUp(now) {
+  const b = decks[1], dt = playing ? Math.min(.1, (now - warmAt) / 1000) : 0;
+  warmAt = now;
+  if (!wait && !warm) warmTaken = false;
+  if (b.running || b.has && (b.touching || b.spinning)) warmTaken = true;
+  if (!captured || warmTaken) warm = null;
+  else { if (wait && (!warm || warm.ended)) warm = new WarmUp(); if (warm && !warm.advance(dt, wait || tailing)) warm = null; }
+  ui[1].table.classList.toggle('armup', !!warm?.up); ui[1].table.classList.toggle('ended', !!warm?.ended);
+}
+// What is being done to a deck's sound, on its cover
+function drawEffects(w, d, song, now) {
+  const fx = w.effects, off = !captured || !!(d.k ? warm : wait);
+  if (now - (w.fxAt || 0) < 30) return;   // 30 pictures a second, as in the app
+  w.fxAt = now;
+  const s = { turned: d.pos / TURN, speed: d.vel, touching: d.touching, spinning: d.spinning, peak: playing ? d.peak : 0, filter: d.filter * 2 - 1, beat: song ? (d.pos - d.at.start) / period(d) % 1 : 1, echoMix: mix.echo, echoFeedback: mix.fdbk * .9, echoTime: mix.sentTime || .25 };
+  d.peak = 0;
+  if (off || !CoverEffects.doing(s) && (fx.last === null || fx.over)) { fx.last = null; w.fx.hidden = true; return; }
+  fx.advance(now / 1000, s);
+  w.fx.hidden = fx.dark;
+  if (!fx.dark) fx.draw(w.fx, mosaicOf(song && artOf(song)).copy, s.turned);
 }
 const peakOf = at => (t0, t1) => {
   const p = at.song.peaks, a = (t0 * SR - at.start) / 240, b = (t1 * SR - at.start) / 240;
@@ -608,13 +634,12 @@ function readout(el, value, unit, tone) {
 }
 function draw(now) {
   requestAnimationFrame(draw);
-  drawHour(now);
+  drawHour(now); drawWarmUp(now);
   for (const d of decks) {
     const w = ui[d.k], song = d.at?.song, left = d.at ? (d.at.end - d.pos) / SR : 0, ready = isReady(d);
-    drawPlatter(w, d, song);
+    drawPlatter(w, d, song); drawEffects(w, d, song, now);
     const waits = wait && !d.k;
-    w.left.hidden = !!waits;   // The time to go is on the record
-    const [value, unit = '', tone = 'dim'] = !captured ? ['No source'] : !d.at || wait ? ['Waiting'] : ready ? ['Next ready', '', ''] : d.following ? ['Live', '', ''] : [clock(Math.max(0, left)), 'left', left < 30 ? 'warn' : ''];
+    const [value, unit = '', tone = 'dim'] = !captured ? ['No source'] : waits ? [minute(), 'to start', 'warn'] : !d.at || wait ? ['Waiting'] : ready ? ['Next ready', '', ''] : d.following ? ['Live', '', ''] : [clock(Math.max(0, left)), 'left', left < 30 ? 'warn' : ''];
     readout(w.left, value, unit, tone);
     const p = d.pitch + d.bend * 100;
     const known = d.at && !(waits && !wait.heard);
@@ -636,6 +661,7 @@ function draw(now) {
   const x = mix.hold ?? mix.cross;
   cross.querySelector('.cap').setAttribute('transform', `translate(${x * 122} 0)`);
   cross.setAttribute('aria-valuenow', Math.round(x * 100));
+  cross.previousElementSibling.style.opacity = 1 - .75 * Math.max(0, x * 2 - 1); cross.nextElementSibling.style.opacity = 1 - .75 * Math.max(0, 1 - x * 2);   // The deck the fader leaves dims
   $('curve').children[0].classList.toggle('on', !mix.cut); $('curve').children[1].classList.toggle('on', mix.cut);
   drawMeter($('meter'), [decks[0].level, mix.level, decks[1].level].map(lit), captured, 60 / (tempo(lead) || 122), now);
   drawIsland();
@@ -755,7 +781,7 @@ $('screen').addEventListener('click', e => {
   else if (el.id === 'pin') { setPinned(!pinned); }
   else if (el.id === 'curve') { mix.cut = !mix.cut; pushMix(); }
   else if (el.id === 'source') openMenu(el, sourceMenu(), !e.detail);
-  else if (el.id === 'tray') openMenu(el, trayMenu(), !e.detail);
+  else if (el.id === 'tray' || el.id === 'dots') openMenu(el, trayMenu(), !e.detail);
   else if (el.id === 'mode') openMenu(el, modeMenu(), !e.detail);
   else if (el.id === 'cardclose') card(false);
   else if (!e.detail) {
@@ -911,6 +937,8 @@ const tile = (w, inner) => `<svg viewBox="0 0 ${w} 84" aria-hidden="true">${inne
 const peaks = (y, color, amp) => Array.from({ length: 141 }, (_, i) => { const h = amp * Math.exp(-(i % 17) / 6) * (.75 + .25 * Math.cos(i * 1.9)) + 1; return `<rect x="${(i * 3).toFixed(1)}" y="${(y - h).toFixed(1)}" width="1.4" height="${(h * 2).toFixed(1)}" fill="${color}" opacity="${i < 71 ? .4 : 1}"/>`; }).join('');
 const digits = cols => tile(cols.length * 12 + 4, cells(cols, 2, 12, 12, 5));
 const sheet = (x, a, b, light) => `<rect x="${x}" width="118" height="84" rx="12" fill="${a}"/><rect x="${x + .7}" y=".7" width="116.6" height="82.6" rx="11.3" fill="none" stroke="url(#lip)" stroke-opacity=".6"/><rect x="${x + 42}" y="1" width="34" height="82" fill="${b}"/><path d="M${x + 42} 0v84M${x + 76} 0v84" stroke="#050606" stroke-width="1.5"/>${[21, 97].map(c => `<circle cx="${x + c}" cy="38" r="15" fill="#0c0d0e"/><circle cx="${x + c}" cy="38" r="12.5" fill="none" stroke="#f8fdff" stroke-width="1.2" stroke-dasharray="46 99" transform="rotate(-90 ${x + c} 38)"/>`).join('')}`;
+// The hourglass, small: the sand bright, the lamps beside it faint
+const hourglass = (sand, x) => { const lamp = l => `M${(x + 42 + (l.i - .43) * 3.36).toFixed(1)} ${(42 + (l.j - .43) * 3.36).toFixed(1)}h2.9v2.9h-2.9z`, on = l => sand.cells[l.k] >= 0; return `<path d="${LAMPS.filter(on).map(lamp).join('')}" fill="#f8fdff" opacity=".85"/><path d="${LAMPS.filter(l => l.around && !on(l)).map(lamp).join('')}" fill="#f8fdff" opacity=".14"/>`; };
 $('wall').innerHTML = [
   ['See it coming', 'Both songs as waveforms, three seconds either side of now. A drop shows before you hear it.', tile(425, peaks(20, '#f8fdff', 17) + peaks(62, '#a9b1b5', 17) + '<path d="M212 0v84" stroke="#fff" stroke-width="2"/>'), 'two'],
   ['EQ', 'High, mid and low on each deck, with a key to kill each one.', tile(226, dial(38, .3) + dial(113, .5) + dial(188, .72))],
@@ -926,9 +954,26 @@ $('wall').innerHTML = [
   ['Hands off', 'Leave it alone, and the next song comes in by itself when this one ends.', tile(425, '<path d="M4 14H190C230 14 226 70 270 70" fill="none" stroke="#f8fdff" stroke-width="6" stroke-linecap="round"/><path d="M170 70C214 70 210 14 250 14H421" fill="none" stroke="#8b9397" stroke-width="6" stroke-linecap="round"/>')],
   ['Grab a sound', 'In Scratch mode, deck B takes the last few seconds you heard, to scratch over the song.', tile(425, peaks(42, '#f8fdff', 30) + '<rect x="214" y="2" width="120" height="80" rx="4" fill="#f8fdff" fill-opacity=".14" stroke="#f8fdff" stroke-width="2"/>')],
   ['Drum machine', 'Kick, snare, hat and clap on four pads. Play a bar, and it loops on the song’s beat.', tile(340, ['x...x...x...x...', '....x.......x..x', 'x.x.x.x.x.x.x.x.', '............x...'].map((row, r) => [...row].map((c, i) => `<rect x="${i * 21.4}" y="${r * 22}" width="17" height="17" fill="#f8fdff" opacity="${c === 'x' ? 1 : .08}"/>`).join('')).join(''))],
-  ['The first minute', 'Nightshift listens for a minute before it plays. Sand counts it down on the record, and then the song drops.', tile(425, Array.from({ length: 6 * 30 }, (_, n) => { const x = n % 30, y = n / 30 | 0, on = y >= 5 - Math.round(3.2 * Math.exp(-(((x - 13) / 7) ** 2))) || [[12, 0], [15, 1], [18, 0], [10, 1]].some(([a, b]) => a === x && b === y); return `<rect x="${x * 14.200}" y="${y * 14.200}" width="11.500" height="11.500" fill="#f8fdff" opacity="${on ? (.55 + (n * 7 % 9) / 20).toFixed(2) : .07}"/>`; }).join('')), 'two'],
+  ['The first minute', 'Nightshift listens for a minute before it plays. An hourglass on the record counts it down, and then the song drops.', tile(508, [.04, .27, .5, .73, .97].map((done, n) => { const sand = new Sand(10); sand.advance(done); return hourglass(sand, n * 106); }).join('')).replace('<svg', '<svg class="tall"'), 'two'],
   ['Black or silver', 'Choose the metal: black, silver, or black with a silver mixer.', tile(394, sheet(1, '#202123', '#202123') + sheet(138, '#b4b8b9', '#b4b8b9') + sheet(275, '#202123', '#b4b8b9')), 'two'],
+  ['Light on the record', 'What you do shows on the cover, in its own colors: a scratch, a backspin, each repeat of the echo, the filter from either side.', '<span class="onrecord"></span>', 'two all'],
 ].map(([h, p, pic, cls = '']) => `<li class="${cls}"><div class="art">${pic}</div><h3>${h}</h3><p>${p}</p></li>`).join('');
+
+// Drawn by the decks' own code, from a second or so of each
+[[0, .36, t => ({ turned: .5 - 1.3 * t, speed: -2.3, touching: true, peak: .5 })], [1, .5, t => ({ turned: -2 * t, speed: -3.6, spinning: true, peak: .5 })], [2, 1.7, t => ({ turned: .3, speed: 1, peak: t % .5 < .05 ? .5 : 0, echoMix: .6, echoFeedback: .6, echoTime: .5 })], [0, .3, () => ({ turned: .62, speed: 1, peak: .5, filter: -.62, beat: 0 })], [1, .3, () => ({ turned: .1, speed: 1, peak: .5, filter: .5, beat: 0 })]].forEach(([song, seconds, scene]) => {
+  const canvas = document.createElement('canvas'), cover = mosaicOf(artOf(SONGS[song]));
+  document.querySelector('.onrecord').append(canvas);
+  cover.ready.then(() => {
+    const fx = new CoverEffects(), full = t => ({ still: false, touching: false, spinning: false, filter: 0, beat: 1, echoMix: 0, echoFeedback: 0, echoTime: .5, ...scene(t) }), c = canvas.getContext('2d'), over = document.createElement('canvas');
+    let t = 0;
+    for (; t < seconds; t += 1 / 30) fx.advance(100 + t, full(t));
+    fx.draw(over, cover.copy, full(t).turned);
+    canvas.width = canvas.height = 444;
+    c.arc(222, 222, 222, 0, 7); c.clip();
+    c.translate(222, 222); c.rotate(full(t).turned * TAU); c.drawImage(cover.image, -222, -222, 444, 444);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(over, 0, 0);
+  }).catch(() => {});
+});
 
 $('copy').onclick = async () => {
   const b = $('copy'), code = $('brew');

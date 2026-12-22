@@ -61,8 +61,8 @@ function platter(k) {
     <g class="face"></g>
     <g fill="none" stroke="#fff" stroke-opacity=".05" stroke-width=".5">${grooves}</g>
     <circle cx="88" cy="88" r="74" fill="url(#sheen)"/><circle cx="88" cy="88" r="74" fill="none" stroke="url(#lip)"/>
-    <circle cx="88" cy="88" r="2.5" fill="#e6e9ea"/>
-  </svg><canvas class="sand" hidden></canvas><svg class="armature" viewBox="0 0 176 176" aria-hidden="true">
+    <circle class="spindle" cx="88" cy="88" r="2.5" fill="#e6e9ea"/>
+  </svg><canvas class="effects" hidden></canvas><canvas class="sand" hidden></canvas><svg class="armature" viewBox="0 0 176 176" aria-hidden="true">
     <g class="arm"><path d="M164.7 16.5L133 72.8" stroke="#000" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/><path d="M163.7 14.1L132 70.4" stroke="#c9cdce" stroke-width="2.2" stroke-linecap="round"/><rect x="127.7" y="62.9" width="8.6" height="15" rx="1.2" fill="url(#cap)" transform="rotate(30 132 70.4)"/></g>
     <circle cx="163.7" cy="15.6" r="9" fill="#000" fill-opacity=".47"/><circle cx="163.7" cy="14.1" r="8.6" fill="url(#dial)"/><circle cx="163.7" cy="14.1" r="2" fill="#4a4e50"/>
   </svg></div>`;
@@ -110,7 +110,7 @@ function deckUnit(k) {
       <div class="r2">${key('play', k, 'Play')}${k ? key('next', k, 'Next') : key('live', k, 'Live')}</div>
       <div class="r2">${key('spin', k, 'Spin')}${key('sync', k, 'Sync')}</div>
       <div class="r2">${key('slip', k, 'Slip')}${key('rev', k, 'Rev')}</div>
-      <div class="r2">${key('half', k, '÷2', 'sm')}${key('loop', k, loopIcon + '<span>4</span><i class="run"></i>')}${key('double', k, '×2', 'sm')}</div>
+      <div class="r2">${key('half', k, '/2', 'sm')}${key('loop', k, loopIcon + '<span>4</span><i class="run"></i>')}${key('double', k, '×2', 'sm')}</div>
       <div class="r2 turn">${key('slower', k, '−', 'sm')}${knob('pitch' + 'AB'[k], 'Pitch')}${key('faster', k, '+', 'sm')}</div>
     </div>
     <div class="strip"><canvas data-strip="${k}" role="img"></canvas><canvas data-letter="${k}" role="img" aria-label="Deck ${'AB'[k]}"></canvas></div></div>`;
@@ -128,6 +128,7 @@ function mixer() {
 }
 
 const chevron = '<svg width="7" height="5" viewBox="0 0 8 5" fill="none" stroke="#8f9497" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1l3 3 3-3"/></svg>';
+const dots = '<svg width="11" height="13" viewBox="0 0 11 13" fill="currentColor" aria-hidden="true"><circle cx="1.4" cy="6.5" r="1.15"/><circle cx="5.5" cy="6.5" r="1.15"/><circle cx="9.6" cy="6.5" r="1.15"/></svg>';
 const pin = '<svg width="11" height="13" viewBox="0 0 11 13" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 .8h5M3.7.800v4L1.5 7.5h8L7.3 4.8v-4M5.5 7.5v4.5"/></svg>';
 
 // The app's own size: 275 + 201 + 275 points of metal, seams of 1.5 and a black edge of 5
@@ -135,7 +136,7 @@ const PANEL_W = 764, PANEL_H = 276;
 function consolePanel() {
   return `<div class="panel">${notchShape(PANEL_W, PANEL_H, 10, 24)}
     <div class="head"><div><button class="pill src" id="source" aria-haspopup="menu"><i></i><span></span>${chevron}</button><span class="status" id="status"></span></div>
-      <div><button class="pill" id="mode" aria-haspopup="menu">Mix ${chevron}</button><span class="delay" id="delay"></span><button class="pill" id="stop">Stop</button><button id="pin" class="pin" aria-label="Keep the decks open">${pin}</button></div></div>
+      <div><button class="pill" id="mode" aria-haspopup="menu">Mix ${chevron}</button><span class="delay" id="delay"></span><button class="pill" id="stop">Stop</button><button id="dots" class="pin" aria-haspopup="menu" aria-label="Menu">${dots}</button><button id="pin" class="pin" aria-label="Keep the decks open">${pin}</button></div></div>
     <div class="row3">${deckUnit(0)}${mixer()}${deckUnit(1)}<div class="card" id="card" hidden></div></div></div>`;
 }
 
