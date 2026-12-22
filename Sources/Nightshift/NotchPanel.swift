@@ -18,7 +18,10 @@ final class PanelState: ObservableObject {
 
 /// Borderless panel that can take the keyboard without activating the app
 final class NotchPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    /// Only while the deck is open: when another window of ours closes, AppKit hands the keyboard to the next one that
+    /// can have it, and a closed deck would swallow what is typed for the app in use
+    var takesKeys = false
+    override var canBecomeKey: Bool { takesKeys }
     override var canBecomeMain: Bool { false }
     // Borderless windows are not constrained to the visible frame, but be explicit: this one covers the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
@@ -212,6 +215,7 @@ final class NotchController {
         state.showConsole = true
         state.islandVisible = true
         panel.ignoresMouseEvents = false
+        panel.takesKeys = true
         panel.orderFrontRegardless()
         model.refreshSources()
         withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) { state.expanded = true }
@@ -226,6 +230,7 @@ final class NotchController {
         model.cut(.b, false)
         withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { state.expanded = false }
         panel.ignoresMouseEvents = true
+        panel.takesKeys = false
         // A non-activating panel that is key keeps the keyboard until it leaves the screen, so take it off
         // and put it straight back.
         if panel.isKeyWindow {
