@@ -11,14 +11,12 @@
         {
           "image-name": "3-arm.svg",
           "name": "3-arm",
-          "glass": true,
-          "opacity": 0.95
+          "glass": true
         },
         {
           "image-name": "2-label.svg",
           "name": "2-label",
-          "glass": true,
-          "opacity": 0.95
+          "glass": true
         },
         {
           "image-name": "4-rim.svg",
@@ -26,8 +24,8 @@
           "glass": true
         },
         {
-          "image-name": "5-beam.svg",
-          "name": "5-beam",
+          "image-name": "5-light.svg",
+          "name": "5-light",
           "glass": true
         }
       ],
@@ -97,8 +95,8 @@
           "glass": false
         },
         {
-          "image-name": "5-beam.svg",
-          "name": "5-beam-glow",
+          "image-name": "5-light.svg",
+          "name": "5-light-glow",
           "glass": false
         }
       ],
