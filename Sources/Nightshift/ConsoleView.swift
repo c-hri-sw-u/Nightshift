@@ -191,6 +191,7 @@ struct DeckUnit: View {
                 }
                 if model.mixMode { mixColumn(st) } else { scratchColumn(st) }
             }
+            .frame(height: Layout.platter + 5 + 17, alignment: .top)   // The keys end where the readouts do
             songStrip
         }
         .padding(.horizontal, 11)

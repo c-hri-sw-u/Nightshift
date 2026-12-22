@@ -312,15 +312,16 @@ enum PixelFont {
         return grid
     }
 
-    /// The text, cut short with "…" when it is wider than `limit` cells
+    /// The text, cut short with "..." when it is wider than `limit` cells. Three full stops: the font's own "…"
+    /// floats at half height, as in Chinese
     static func grid(_ text: String, limit: Int) -> PixelGrid {
         let whole = grid(text)
         if whole.width <= limit { return whole }
         var short = text
         while !short.isEmpty {
             short.removeLast()
-            let width = CTLineGetTypographicBounds(line(short + "…"), nil, nil, nil)
-            if Int(width.rounded(.up)) <= limit { return grid(short.trimmingCharacters(in: .whitespaces) + "…") }
+            let width = CTLineGetTypographicBounds(line(short + "..."), nil, nil, nil)
+            if Int(width.rounded(.up)) <= limit { return grid(short.trimmingCharacters(in: .whitespaces) + "...") }
         }
         return PixelGrid()
     }
