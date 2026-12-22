@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Scratching sounds more like a record. The record turns evenly under your fingers instead of lurching with every update from the trackpad, and slows down under your hand rather than stopping dead.
+- The sound follows the speed the way a cartridge does: quieter when the record is slow, with more middle when it is fast. Fast scratches and backspins no longer pick up harsh digital noise.
+
 ## 0.4.0
 
 - The first launch opens the deck and shows you around in four short tips, on the deck itself. Close them at any point; **Show Tips** on the settings' About page brings them back.
