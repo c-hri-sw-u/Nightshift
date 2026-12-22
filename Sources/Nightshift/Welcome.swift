@@ -145,7 +145,7 @@ final class Welcome: ObservableObject {
 
     /// The list Nightshift is on is the second one of that page, System Audio Recording Only
     static func openRecordingSettings() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
             NSWorkspace.shared.open(url)
         }
     }
@@ -205,7 +205,7 @@ final class Welcome: ObservableObject {
     private func listen() {
         if let since = asking {
             if !model.isRunning { asking = nil; return show(.silent) }
-            guard Date().timeIntervalSince(since) > 8 else { return }   // Time to answer macOS
+            guard Date().timeIntervalSince(since) > 15 else { return }   // Time to answer macOS
             asking = nil
             if !sourcePlays { return show(.play) }
             return giveUp()

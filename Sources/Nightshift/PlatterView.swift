@@ -204,7 +204,7 @@ struct Tonearm: View {
                         .shadow(color: .black.opacity(0.4), radius: 0.8, x: 0.8, y: 1.4)
                         .position(head)
                 }
-                .rotationEffect(.degrees(parked ? -40.5 : 0), anchor: UnitPoint(x: 163.7 / 176, y: 14.1 / 176))
+                .rotationEffect(.degrees(parked ? -38 : 0), anchor: UnitPoint(x: 163.7 / 176, y: 14.1 / 176))
                 // Down as the light that ends the wait passes under it
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).delay(parked ? 0 : 0.4), value: parked)
                 // Pivot
