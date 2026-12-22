@@ -22,7 +22,7 @@ START = (-30.0, -24.0)      # The first cell, partly outside: the icon's edge cu
 CENTER = (2, 11)            # The cell with the record's hole
 RADIUS = 8.6
 LABEL = 2.6
-BEAMS = (58, 3.6, 1.0), (0, 2.9, 0.7)   # Direction in degrees, half its width at the rim in cells, strength
+BEAMS = (62, 3.6, 1.0), (-4, 5.0, 0.5)  # Direction in degrees, half its width at the rim in cells, strength
 STEPS = 0.0, 0.16, 0.36, 0.62, 0.9      # The brightness a beam steps through, cell by cell, to its middle line
 WEAVE = 0.7                 # Every second cell of a beam is this much as bright: some life, but no checkerboard
 DARK = 0.06                 # Grooves outside the beams
@@ -43,14 +43,13 @@ def cell(x, y):
     if r < LABEL:
         return "2-label", 0.96
     lit = light(x - CENTER[0], CENTER[1] - y)
-    beside_arm = any(max(abs(x - i), abs(y - j)) <= 1 for i, j in ARM)
-    if r > RADIUS - 1 and not beside_arm:
+    to_arm = min(math.hypot(x - i, y - j) for i, j in ARM)      # In cells
+    if r > RADIUS - 1 and to_arm >= 1.5:
         return "4-rim", 0.32 + 0.6 * lit
     lit *= 0.8 * (0.62 + 0.38 * (r - LABEL) / (RADIUS - 1 - LABEL))     # Stronger towards the rim
     if (x + y) % 2 == 0:
         lit *= WEAVE
-    if beside_arm:
-        lit *= 0.3          # The arm stands free
+    lit *= min(1, max(0.2, 0.2 + 0.8 * (to_arm - 1) / 1.6))     # Fades beside the arm, which stands free
     lit += DARK
     return ("5-light" if lit >= 0.2 else "1-grooves"), lit
 
