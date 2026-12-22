@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+- Scratching sounds more like a record. It turns evenly under your fingers, slows down under your hand rather than stopping dead, and gets quieter when it is slow. Fast scratches and backspins no longer pick up harsh digital noise.
+- What you do shows on the covers, as a moving mosaic in their own colors: a trail of light where your hand took the record, two arms on a Spin, a ring for each repeat of the echo. The filter covers the cover from the top or from the bottom, for as long as it is on.
+- The minute before Deck A starts is an hourglass with two halves, on the song's cover. The time left is in the readout under the record, in orange.
+- The crackle and drums during that minute come from a record now: a white-label **Warm-up** on Deck B, which makes room for the next song when they have died away.
+- Three dots beside the pin open the menu bar icon's menu, right on the deck.
+- The key that halves the loop reads **/2**, as ÷2 looked like a plus.
+- The A and B beside the crossfader follow it: the letter of the deck it leaves dims.
+
 ## 0.4.0
 
 - The first launch opens the deck and shows you around in four short tips, on the deck itself. Close them at any point; **Show Tips** on the settings' About page brings them back.

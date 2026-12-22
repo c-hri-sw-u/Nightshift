@@ -107,6 +107,16 @@ final class Deck {
     private var anchorPlay: Double = 0
     private var anchorAccum: Double = 0
     private var smoothTarget: Double = 0
+    // The hand's position arrives in steps (60 to 120 a second), so the record glides from one to the next
+    private var glideTarget: Double = 0
+    private var glideStep: Double = 0
+    private var glideLeft = 0
+    private var glideInterval: Double   // Measured frames between two updates
+    private var lastAccum: Double = 0
+    private var sinceMove = 0           // Frames since the hand's position last changed
+    private var touchSpeed: Double = 1  // Smoothed speed under the hand, 0…1
+    private var cartridge: Cartridge
+    private let sinc = SincTable.values   // Held here so the audio thread never has to build it
     private var seenLive = 0, seenMotor = 0, seenSpin = 0
     fileprivate let seenTrigger: UnsafeMutablePointer<Int>
     fileprivate let seenClear: UnsafeMutablePointer<Int>
@@ -128,7 +138,9 @@ final class Deck {
     private var slipLive = false        // The shadow is the live position
 
     // Smoothing coefficients
-    private let kPos: Double     // Gesture position smoothing (two stages, ~4 ms each)
+    private let touchFast: Double   // Smoothing of the hand's position, in frames (two stages): 4 ms at speed…
+    private let touchSlow: Double   // …and 12 ms when the record barely moves, where the steps are coarsest
+    private let kTouchSpeed: Double
     private let kMotor: Double   // After release the motor pulls speed back to 1.0 (~50 ms)
     private let kBrake: Double   // Linear brake once the motor is off (stops in ~0.7 s)
     private let kSpin: Double    // Backspin decay per frame (-20x down to a stop in ~0.8 s)
@@ -159,7 +171,11 @@ final class Deck {
         cueTrigger = ints(); cueClear = ints(); seenTrigger = ints(); seenClear = ints()
         cuePosition = .allocate(capacity: Deck.cueCount)
         cuePosition.initialize(repeating: -1, count: Deck.cueCount)
-        kPos = 1 - exp(-1 / (0.004 * sampleRate))
+        touchFast = 0.004 * sampleRate
+        touchSlow = 0.012 * sampleRate
+        kTouchSpeed = 1 - exp(-1 / (0.03 * sampleRate))
+        glideInterval = 0.0125 * sampleRate
+        cartridge = Cartridge(sampleRate: sampleRate)
         kMotor = 1 - exp(-1 / (0.05 * sampleRate))
         kBrake = 1 / (0.7 * sampleRate)
         kSpin = exp(-1 / (0.116 * sampleRate))
@@ -217,6 +233,45 @@ final class Deck {
         let l = hermite(a < 0 ? 0 : bufL[a], b < 0 ? 0 : bufL[b], c < 0 ? 0 : bufL[c], d < 0 ? 0 : bufL[d], t)
         let r = hermite(a < 0 ? 0 : bufR[a], b < 0 ? 0 : bufR[b], c < 0 ? 0 : bufR[c], d < 0 ? 0 : bufR[d], t)
         return (l, r)
+    }
+
+    /// Faster than normal, everything in the groove moves up in pitch, and what would pass the top of the audible
+    /// range has to go, or it folds back down as harsh digital noise. A windowed sinc whose cutoff drops as the
+    /// speed rises does that; around normal speed it blends into the plain read above.
+    @inline(__always)
+    private func read(_ pos: Double, speed: Double) -> (Float, Float) {
+        let fast = min(abs(speed), 20)
+        if fast <= 1.02 { return read(pos) }
+        let half = Double(SincTable.crossings) * fast
+        // Frames that aren't in the ring yet (or not any more) would be minutes old: leave them out
+        var first = Int64((pos - half).rounded(.up)), last = Int64((pos + half).rounded(.down))
+        if readsRing {
+            first = max(first, writeIndex - Int64(ringSpan))
+            last = min(last, writeIndex - 1)
+        }
+        if last - first < 4 { return read(pos) }
+        let scale = Double(SincTable.resolution) / fast
+        let table = sinc
+        var l: Float = 0, r: Float = 0, sum: Float = 0
+        var i = index(first)
+        let wrap = readsRing ? ringSpan : length
+        for k in first...last {
+            let w = table[Int(abs(Double(k) - pos) * scale)]
+            sum += w
+            if readsRing || loop {
+                l += bufL[i] * w; r += bufR[i] * w
+                i += 1
+                if i == wrap { i = 0 }
+            } else if k >= 0 && k < Int64(length) {
+                l += bufL[Int(k)] * w; r += bufR[Int(k)] * w
+            }
+        }
+        if abs(sum) < 1e-3 { return read(pos) }
+        l /= sum; r /= sum
+        if fast >= 1.25 { return (l, r) }
+        let blend = Float((fast - 1.02) / 0.23)
+        let (pl, pr) = read(pos)
+        return (pl + (l - pl) * blend, pr + (r - pr) * blend)
     }
 
     private func beginCrossfade(from position: Double) {
@@ -406,11 +461,29 @@ final class Deck {
         if touch && !wasTouching {
             beginSlip(blockStart)
             if following { following = false; playhead = blockStart }
-            anchorPlay = playhead
+            // The hand slows the record down rather than stopping it dead: it comes to rest a few milliseconds on
+            smoothTarget = playhead + velocity * touchFast
+            glideTarget = playhead + 2 * velocity * touchFast
+            glideLeft = 0
+            anchorPlay = glideTarget
             anchorAccum = accum
-            smoothTarget = playhead
+            lastAccum = accum
+            sinceMove = 0
+            touchSpeed = 1
             spinning = false
         }
+        if touch && accum != lastAccum {
+            // A new position from the hand. Get there in the time the next one takes to arrive, which is the
+            // screen's refresh rate or the trackpad's; a longer gap is the hand resting, not a slower device.
+            let gap = Double(sinceMove)
+            if gap > 0 && gap < 0.03 * sampleRate { glideInterval += (gap - glideInterval) * 0.2 }
+            glideInterval = min(max(glideInterval, 0.002 * sampleRate), 0.02 * sampleRate)
+            glideLeft = max(1, Int(glideInterval * 1.05))
+            glideStep = (anchorPlay + (accum - anchorAccum) - glideTarget) / Double(glideLeft)
+            lastAccum = accum
+            sinceMove = 0
+        }
+        if touch { sinceMove += n }
         wasTouching = touch
         let rev = reverse && !empty
         if rev && !wasReversing { beginSlip(blockStart) }
@@ -484,11 +557,12 @@ final class Deck {
                 let hi = isLive ? livePos - 2 : (looping ? 1e15 : len - 1)
                 let lo = isLive ? minPos : (looping ? -1e15 : 0)
                 if touch {
-                    var target = anchorPlay + (accum - anchorAccum)
-                    if target > hi { target = hi }
-                    if target < lo { target = lo }
-                    smoothTarget += (target - smoothTarget) * kPos
-                    let np = playhead + (smoothTarget - playhead) * kPos
+                    if glideLeft > 0 { glideTarget += glideStep; glideLeft -= 1 }
+                    let target = min(max(glideTarget, lo), hi)
+                    touchSpeed += (min(1, abs(velocity)) - touchSpeed) * kTouchSpeed
+                    let k = 1 / (touchSlow + (touchFast - touchSlow) * touchSpeed)
+                    smoothTarget += (target - smoothTarget) * k
+                    let np = playhead + (smoothTarget - playhead) * k
                     velocity = np - playhead
                     playhead = np
                 } else if spinning {
@@ -549,7 +623,7 @@ final class Deck {
                     playhead = lo
                     if !touch && velocity < 0 { velocity = 0 }
                 }
-                (l, r) = read(playhead)
+                (l, r) = read(playhead, speed: velocity)
                 // Like a real cartridge, a record that isn't moving makes no sound
                 let g = Float(min(1, abs(velocity) * 12))
                 gate += (g - gate) * kGain
@@ -565,6 +639,10 @@ final class Deck {
                 xfOld += 1
                 xfLeft -= 1
             }
+
+            // Playing normally (at any pitch) leaves the sound alone; a hand, a spin, a brake or a start shapes it
+            let steady = following || empty || (motor && !touch && !spinning && !rev && abs(velocity - speed) < 0.02)
+            (l, r) = cartridge.process(l, r, speed: steady ? 1 : abs(velocity))
 
             if pendingSlot >= 0 {
                 swapGain = max(0, swapGain - swapStep)
@@ -1487,6 +1565,103 @@ final class ScratchEngine {
             pk = max(pk, max(abs(l), abs(r)))
         }
         peak = pk
+    }
+}
+
+/// A windowed sinc, one side of it, for reading a record faster than normal
+enum SincTable {
+    static let crossings = 8
+    static let resolution = 512   // Steps per zero crossing
+    static let values: UnsafeMutablePointer<Float> = {
+        let n = crossings * resolution
+        let t = UnsafeMutablePointer<Float>.allocate(capacity: n + 2)
+        for i in 0..<(n + 2) {
+            let x = Double(i) / Double(resolution) * 0.95, u = min(1, Double(i) / Double(n))
+            let sinc = i == 0 ? 1 : sin(.pi * x) / (.pi * x)
+            t[i] = Float(sinc * (0.42 + 0.5 * cos(.pi * u) + 0.08 * cos(2 * .pi * u)))
+        }
+        return t
+    }()
+}
+
+/// What a record player's cartridge does to the sound when the record isn't at its normal speed.
+///
+/// A cartridge puts out more the faster the groove moves, and the phono stage then undoes the RIAA curve the
+/// record was cut with, at the frequencies it hears rather than the ones that were cut. At normal speed the two
+/// cancel exactly. Slower, the sound is quieter and duller in the middle; faster, the middle comes forward.
+///
+/// With D the RIAA playback curve, the response at output frequency F and speed v is v · D(F) / D(F / v),
+/// which comes apart into three first-order sections, one per RIAA time constant.
+struct Cartridge {
+    private struct Section {
+        var b0: Float = 1, b1: Float = 0, a1: Float = 0
+        var zL: Float = 0, zR: Float = 0
+
+        /// (n + s·t) / (d + s·t), by the bilinear transform; `c` is 2 · sample rate · t
+        mutating func set(n: Double, d: Double, c: Double) {
+            let a0 = 1 / (d + c)
+            b0 = Float((n + c) * a0); b1 = Float((n - c) * a0); a1 = Float((d - c) * a0)
+        }
+
+        /// Don't leave denormals behind when the input goes silent
+        mutating func flush() {
+            if abs(zL) < 1e-15 { zL = 0 }
+            if abs(zR) < 1e-15 { zR = 0 }
+        }
+
+        @inline(__always)
+        mutating func process(_ l: Float, _ r: Float) -> (Float, Float) {
+            let yl = b0 * l + zL, yr = b0 * r + zR
+            zL = b1 * l - a1 * yl
+            zR = b1 * r - a1 * yr
+            return (yl, yr)
+        }
+    }
+
+    private var bass = Section(), middle = Section(), treble = Section()
+    private let cBass: Double, cMiddle: Double, cTreble: Double
+    private let k: Double          // Speed smoothing, 5 ms
+    private var v = 1.0
+    private var count = 0
+    private var idle = true
+    private let settle: Int
+    private var steadyFor = 0
+
+    init(sampleRate: Double) {
+        cBass = 2 * sampleRate * 3180e-6
+        cMiddle = 2 * sampleRate * 318e-6
+        cTreble = 2 * sampleRate * 75e-6
+        k = 1 - exp(-1 / (0.005 * sampleRate))
+        settle = Int(0.1 * sampleRate)
+    }
+
+    @inline(__always)
+    mutating func process(_ l: Float, _ r: Float, speed: Double) -> (Float, Float) {
+        if speed == 1 {
+            if idle { return (l, r) }
+            steadyFor += 1
+            if steadyFor > settle {
+                // Back at normal speed, where the sections cancel out: nothing left to do
+                bass = Section(); middle = Section(); treble = Section()
+                v = 1; idle = true
+                return (l, r)
+            }
+        } else {
+            steadyFor = 0
+            idle = false
+        }
+        v += (min(max(speed, 0.05), 3) - v) * k
+        if count == 0 {
+            bass.set(n: v, d: 1, c: cBass)
+            middle.set(n: 1, d: v, c: cMiddle)
+            treble.set(n: v, d: 1, c: cTreble)
+            count = 16
+            bass.flush(); middle.flush(); treble.flush()
+        }
+        count -= 1
+        var (x, y) = bass.process(l, r)
+        (x, y) = middle.process(x, y)
+        return treble.process(x, y)
     }
 }
 

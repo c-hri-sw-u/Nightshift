@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Offline checks of the audio engine: `Nightshift --self-test`.
 /// Feeds a sine wave through the engine in 512-frame blocks, with no audio hardware or permissions involved.
@@ -818,6 +818,71 @@ enum SelfTest {
             m.stop()
         }
 
+        // The warm-up record on Deck B: what it does as the wait begins, ends on time, or is cut short
+        do {
+            typealias Scene = WarmUpRecord.Scene
+            let t0 = Date(timeIntervalSinceReferenceDate: 0)
+            /// Looks at the scene 20 times a second, as the app does
+            func play(_ r: WarmUpRecord?, from: Double, to: Double, _ scene: Scene) -> WarmUpRecord? {
+                var r = r
+                for i in Int((from * 20).rounded())..<Int((to * 20).rounded()) { r = WarmUpRecord.next(r, scene, at: t0 + Double(i) / 20) }
+                return r
+            }
+            func endedAt(_ r: WarmUpRecord?) -> Double { r?.ended.map { $0.timeIntervalSince(t0) } ?? -1 }
+            let wait = Scene(waiting: true)
+            let start = play(nil, from: 0, to: 0.1, wait), turning = play(start, from: 0.1, to: 10, wait)
+            check("warm-up record: the arm hops onto it as the wait begins", start?.armUp == true && turning?.armUp == false && turning?.ended == nil)
+            let speed = ((turning?.turns(at: t0 + 9) ?? 0) - (turning?.turns(at: t0 + 7.2) ?? 0))
+            check("warm-up record: it turns at 33⅓ rpm", abs(speed - 1) < 0.001, String(format: "%.3f turns in 1.8 s", speed))
+            let tail = play(turning, from: 10, to: 14, Scene(onTime: true, tailing: true))
+            let over = play(tail, from: 14, to: 14.2, Scene(onTime: true))
+            check("warm-up record: it turns on until the drums have died away", tail?.ended == nil && abs(endedAt(over) - 14) < 0.01 && over?.armUp == true)
+            let still = (over?.turns(at: t0 + 20) ?? 0) - (over?.turns(at: t0 + 15.31) ?? 1)
+            check("warm-up record: it runs down, then Deck B's own record shows", still == 0 && play(over, from: 14.2, to: 15.25, Scene(onTime: true)) != nil
+                  && play(over, from: 14.2, to: 15.4, Scene(onTime: true)) == nil)
+            let quiet = play(turning, from: 10, to: 12, Scene(onTime: true))
+            check("warm-up record: without drums it stops a second after Deck A comes in", abs(endedAt(quiet) - 11) < 0.06, String(format: "%.2f", endedAt(quiet)))
+            check("warm-up record: PLAY or LIVE on Deck A ends it at once", abs(endedAt(play(turning, from: 10, to: 10.2, Scene())) - 10) < 0.01)
+            check("warm-up record: Deck B wanted for its song takes it off", play(turning, from: 10, to: 10.05, Scene(waiting: true, taken: true)) == nil)
+        }
+        MainActor.assumeIsolated {
+            let m = DeckModel()
+            let saved = m.warmUpBeat
+            m.warmUpBeat = true
+            m.loadWaitingPreview(heard: 5)
+            check("warm-up record: on Deck B while Deck A waits", m.mix.building != nil && m.warmUp != nil && m.warmUp?.ended == nil && !m.b.motorRunning)
+            m.setTouch(.b, true); m.setTouch(.b, false)
+            m.renderPreview(blocks: 4)
+            check("warm-up record: a touch leaves it on while Deck B has no song", m.warmUp != nil)
+            m.renderPreview(blocks: 150, silent: true)
+            m.renderPreview(blocks: 400)
+            m.renderPreview(blocks: 4)   // Deck B is parked at the song now
+            check("warm-up record: it stays on when the next song arrives", m.mix.nextReady[1] && m.warmUp != nil && m.warmUp?.ended == nil,
+                  "next ready \(m.mix.nextReady[1]), on \(m.warmUp != nil)")
+            m.setTouch(.b, true); m.setTouch(.b, false)
+            m.renderPreview(blocks: 4)
+            check("warm-up record: then a touch takes it off, for the rest of the wait", m.warmUp == nil && m.mix.building != nil)
+            m.stop()
+            m.loadWaitingPreview(heard: 5)
+            m.warmUpBeat = false
+            m.renderPreview(blocks: 4)
+            check("warm-up record: over when the warm-up beat is switched off", m.warmUp?.ended != nil)
+            m.warmUpBeat = true
+            m.renderPreview(blocks: 4)
+            let again = m.warmUp != nil && m.warmUp?.ended == nil
+            m.mixMode = false
+            m.renderPreview(blocks: 4)
+            check("warm-up record: back when it is switched on, gone in SCRATCH", again && m.warmUp == nil)
+            m.mixMode = true
+            m.stop()
+            check("warm-up record: gone when capturing stops", m.warmUp == nil)
+            m.warmUpBeat = false
+            m.loadWaitingPreview(heard: 5)
+            check("warm-up record: none with the warm-up beat off", m.warmUp == nil && m.mix.building != nil)
+            m.stop()
+            m.warmUpBeat = saved
+        }
+
         // The mixer's waveform has the audio around the playhead, with a long buffer as in the app
         MainActor.assumeIsolated {
             // A player turned right down (its volume comes before the tap) still draws a full-height waveform
@@ -1062,6 +1127,8 @@ enum SelfTest {
         }
 
         sandChecks(check)
+        effectChecks(check)
+        scratchChecks(check)
         tempoChecks(check)
 
         print(failures == 0 ? "All engine checks passed." : "\(failures) engine check(s) failed.")
@@ -1113,12 +1180,212 @@ enum SelfTest {
         let t0 = Date()
         whole.advance(to: 60, of: 60)
         let took = Date().timeIntervalSince(t0) * 1000
-        check("the hourglass's sand heaps up on the record", fault == nil && bit.count >= 112, fault ?? "\(bit.count) grains")
-        check("a deck opened late has the same heap", whole.lampsAtEnd() == bit.lampsAtEnd(), String(format: "%.0f ms for the whole minute", took))
+        check("the hourglass's sand all runs through", fault == nil && bit.above == 0 && bit.count > 50,
+              fault ?? "\(bit.above) of \(bit.count) grains still above")
+        check("a deck opened late has the same sand", whole.lampsAtEnd() == bit.lampsAtEnd(), String(format: "%.0f ms for the whole minute", took))
         whole.advance(to: 5, of: 60)
-        check("the hourglass starts again with the next wait", whole.count <= 10 && whole.time <= 5, "\(whole.count) grains")
-        let widths = Sand.glyphs.allSatisfy { _, rows in rows.count == 7 && rows.allSatisfy { $0.count == rows[0].count } }
-        check("the hourglass's digits are whole", widths && Sand.glyphs.count == 11, "\(Sand.glyphs.count) glyphs")
+        let five = whole.above
+        whole.advance(to: 30, of: 60)
+        let half = Double(whole.above) / Double(whole.count)
+        check("the hourglass starts again with the next wait", five >= whole.count * 85 / 100, "\(five) of \(whole.count) grains above after 5 s")
+        check("halfway through, half the sand is below", abs(half - 0.5) < 0.05, String(format: "%.0f%% above", half * 100))
+        whole.advance(to: 58.5, of: 60)
+        check("the last grain is through before the end", whole.above == 0, "\(whole.above) above 1.5 s before it")
+
+        // The hourglass shows on any cover: its glass a step darker than what is around it, and never black
+        func cover(_ level: CGFloat, _ blob: CGFloat) -> NSImage {
+            NSImage(size: NSSize(width: 60, height: 60), flipped: false) { r in
+                NSColor(srgbRed: level, green: level, blue: level, alpha: 1).setFill(); r.fill()
+                NSColor(srgbRed: blob, green: level, blue: level, alpha: 1).setFill()
+                NSRect(x: 0, y: 0, width: 30, height: 60).fill()
+                return true
+            }
+        }
+        for (name, art) in [("very dark", cover(0.02, 0.12)), ("very bright", cover(0.97, 0.8)), ("missing", nil)] as [(String, NSImage?)] {
+            let colors = Mosaic.colors(of: art)
+            func light(_ around: Bool) -> [Double] {
+                WaitingRecord.lamps.filter { $0.around == around }.map { (lamp: WaitingRecord.Lamp) -> Double in
+                    let c = colors[lamp.k]
+                    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+                }
+            }
+            let out = light(true), glass = light(false)
+            let a = out.reduce(0, +) / Double(out.count), b = glass.reduce(0, +) / Double(glass.count)
+            check("the hourglass shows on a \(name) cover", b > 6 && a > b * 1.6 && (out.max() ?? 255) < 140, String(format: "around %.0f, glass %.0f of 255", a, b))
+        }
+        let red = Mosaic.colors(of: cover(0.1, 0.9))
+        let left = red[Sand.index(-8, 0)], right = red[Sand.index(8, 0)]
+        check("the lamps have the cover's colors, the right way round", left[0] > left[1] * 1.5 && abs(right[0] - right[1]) < 2, "")
+    }
+
+    /// The moving mosaics on the covers, drawn 30 times a second
+    static func effectChecks(_ check: (String, Bool, String) -> Void) {
+        typealias Scene = CoverEffects.Scene
+        let lamps = WaitingRecord.lamps
+        var t = 0.0
+        func run(_ fx: CoverEffects, _ seconds: Double, _ s: inout Scene, each: (Double) -> Void = { _ in }) {
+            for _ in 0..<Int((seconds * 30).rounded()) {
+                t += 1.0 / 30
+                s.turned += s.speed / 30 / 1.8
+                fx.advance(to: t, s)
+                each(t)
+            }
+        }
+        func angle(_ l: WaitingRecord.Lamp) -> Double {   // Clockwise from the needle, -π…π
+            let x = atan2(Double(l.j), Double(l.i)) - CoverEffects.needle
+            return atan2(sin(x), cos(x))
+        }
+
+        // Filter: left covers from the top, right from the bottom, and the more it is turned the more
+        var shares: [Double] = [], form = true, mirrored = true
+        for w in [0.1, 0.3, 0.6, 1.0] {
+            let left = CoverEffects(), right = CoverEffects()
+            var a = Scene(filter: -w), b = Scene(filter: w)
+            run(left, 0.2, &a); run(right, 0.2, &b)
+            shares.append(Double(lamps.filter { left.covered[$0.k] }.count) / Double(lamps.count))
+            let clear = lamps.filter { !left.covered[$0.k] }.map(\.j).min() ?? 12, under = lamps.filter { left.covered[$0.k] }.map(\.j).max() ?? -12
+            form = form && under < clear
+            mirrored = mirrored && lamps.allSatisfy { left.covered[$0.k] == right.covered[Sand.index($0.i, -$0.j)] }
+        }
+        check("filter: to the left the mosaic comes from the top, to the right from the bottom", form && mirrored, "")
+        check("filter: the more it is turned, the more is covered", zip(shares, shares.dropFirst()).allSatisfy { $0 < $1 } && shares[0] > 0 && shares[3] < 0.85,
+              shares.map { String(format: "%.0f%%", $0 * 100) }.joined(separator: " "))
+        let knob = CoverEffects()
+        var s = Scene(speed: 1, peak: 0.5, filter: 0.015)
+        run(knob, 0.3, &s)
+        check("filter: nothing at the middle of the knob", knob.isDark, "")
+        s.filter = -0.5
+        var shapes = Set<[Bool]>()
+        run(knob, 1, &s) { _ in shapes.insert(knob.covered) }
+        let lively = shapes.count
+        s.peak = 0; s.speed = 0; shapes = []
+        run(knob, 1, &s) { _ in shapes.insert(knob.covered) }
+        check("filter: its edge moves with the sound and rests without it", lively >= 8 && shapes.count == 1, "\(lively) shapes in a second, \(shapes.count) at rest")
+        s.filter = 0
+        run(knob, 0.3, &s)
+        check("filter: back at the middle, the cover is whole", knob.isDark, "")
+
+        // Echo: a stab, then its repeats
+        let echo = CoverEffects()
+        s = Scene(speed: 1, peak: 0.5, echoMix: 0.6, echoFeedback: 0.6, echoTime: 0.4)
+        let began = t
+        run(echo, 0.1, &s)
+        s.peak = 0
+        var births: [Double: Double] = [:]
+        run(echo, CoverEffects.tail(time: 0.4, feedback: 0.6) + 1.5, &s) { _ in
+            for (at, how) in zip(echo.ringTimes, echo.ringStrengths) { births[at] = how }
+        }
+        let times = births.keys.sorted()
+        let onTime = times.enumerated().allSatisfy { abs($1 - times[0] - Double($0) * 0.4) < 0.002 && abs(times[0] - began - 0.4) < 0.1 }
+        let weaker = zip(times, times.dropFirst()).allSatisfy { abs(births[$1]! / births[$0]! - 0.6) < 0.01 }
+        check("echo: a ring for each repeat, in time and as much weaker", times.count == 7 && onTime && weaker, "\(times.count) rings")
+        check("echo: dark once it has died away", echo.isDark, "")
+        s.peak = 0.5
+        run(echo, 1.5, &s)
+        let on = !echo.isDark
+        s.echoMix = 0
+        run(echo, 1.2, &s)
+        check("echo: gone with the knob", on && echo.isDark, "")
+
+        // Scratching: the light lies where the hand has taken the record
+        var ahead: [Double] = []
+        for speed in [1.5, -1.5] {
+            let hand = CoverEffects()
+            s = Scene(speed: speed, touching: true, peak: 0.5)
+            run(hand, 0.3, &s)
+            func sum(_ side: (Double) -> Bool) -> Double { lamps.filter { hypot(Double($0.i), Double($0.j)) > 3 && side(angle($0)) }.reduce(0) { $0 + hand.light[$1.k] } }
+            let after = sum { $0 > 0.2 && $0 < 1 }, before = sum { $0 < -0.2 && $0 > -1 }
+            ahead.append((after - before) / max(after + before, 0.001))
+            s.speed = 0   // The hand rests on the record
+            run(hand, 1.5, &s)
+            check("scratching \(speed > 0 ? "forward" : "back"): a still hand leaves the cover clear", hand.isDark, "")
+        }
+        check("scratching: the light goes the way of the hand", ahead[0] > 0.9 && ahead[1] < -0.9, String(format: "%.2f forward, %.2f back", ahead[0], ahead[1]))
+
+        // A trackpad moves the record in steps: every other picture finds it standing still and silent
+        let steps = CoverEffects()
+        s = Scene(touching: true)
+        var dimmest = 1.0
+        for k in 0..<20 {
+            s.peak = k % 2 == 0 ? 0.5 : 0
+            if k % 2 == 0 { s.turned += 3.0 / 30 / 1.8 }
+            run(steps, 1.0 / 30, &s) { _ in if k > 6 { dimmest = min(dimmest, steps.light.max() ?? 0) } }
+        }
+        check("scratching: the light holds between a trackpad's steps", dimmest > 0.8, String(format: "%.2f at the dimmest", dimmest))
+
+        // Spin: two arms, as far round as each other, and dark when the record stops
+        let spin = CoverEffects()
+        s = Scene(speed: -20, spinning: true, peak: 0.5)
+        var arms = false, peak = 0.0
+        for _ in 0..<40 {
+            let speed = s.speed
+            run(spin, 1.0 / 30, &s) { _ in
+                peak = max(peak, spin.fade)
+                if speed > -3 && speed < -2 {
+                    arms = lamps.contains { spin.light[$0.k] > 0.3 } && lamps.allSatisfy { abs(spin.light[$0.k] - spin.light[Sand.index(-$0.i, -$0.j)]) < 0.05 }
+                }
+            }
+            s.speed *= exp(-1 / 30 / 0.116)
+            if s.speed > -0.02 { s.speed = 0; s.spinning = false }
+        }
+        check("Spin: two arms, and nothing left when the record stops", arms && peak > 0.8 && spin.isDark, String(format: "mosaic at %.0f%%", peak * 100))
+
+        let calm = CoverEffects()
+        s = Scene(speed: -20, touching: true, spinning: true, peak: 0.5, echoMix: 0.6, reduceMotion: true)
+        run(calm, 1, &s)
+        check("Reduce Motion: no light from the hand, Spin or the echo", calm.isDark, "")
+    }
+
+    /// The record under a hand: the hand's position arrives in steps, and the record should still turn evenly
+    static func scratchChecks(_ check: (String, Bool, String) -> Void) {
+        let sr = 48_000.0, n = 128
+
+        /// Plays a tone, then drags the record backward at a steady `speed`, with `rate` updates a second.
+        /// Returns the slowest and fastest the record turned (as a share of the hand's speed) and the loudest output.
+        func drag(speed: Double, rate: Double, tone: Double) -> (slow: Double, fast: Double, peak: Float) {
+            let e = ScratchEngine(sampleRate: sr, seconds: 12)
+            var input = [Float](repeating: 0, count: n), outL = input, outR = input
+            var phase = 0.0, frame = 0, nextUpdate = 0.0
+            var slow = Double.infinity, fast = 0.0, peak: Float = 0
+            let touchAt = Int(6 * sr), measureFrom = Int(6.4 * sr), end = Int(7.4 * sr)
+            while frame < end {
+                for i in 0..<n { input[i] = Float(sin(phase) * 0.5); phase += 2 * .pi * tone / sr }
+                if frame >= touchAt {
+                    if !e.a.touching { e.a.touching = true; nextUpdate = Double(frame) }
+                    while nextUpdate <= Double(frame) {
+                        e.a.gestureAccum -= speed * sr / rate
+                        nextUpdate += sr / rate
+                    }
+                }
+                e.renderOffline(input: &input, frames: n, outputL: &outL, outputR: &outR)
+                frame += n
+                if frame > measureFrom {
+                    slow = min(slow, -e.a.velocity / speed); fast = max(fast, -e.a.velocity / speed)
+                    for i in 0..<n { peak = max(peak, abs(outL[i])) }
+                }
+            }
+            return (slow, fast, peak)
+        }
+        for rate in [60.0, 120] {
+            let d = drag(speed: 1, rate: rate, tone: 440)
+            check("a steady hand turns the record evenly, at \(Int(rate)) updates a second", d.slow > 0.75 && d.fast < 1.25,
+                  String(format: "%.2f to %.2f of the hand's speed", d.slow, d.fast))
+        }
+        let high = drag(speed: 3, rate: 120, tone: 12_000).peak
+        check("a fast scratch leaves out what would fold back as noise", high < 0.02, String(format: "peak %.4f", high))
+        let slowPeak = drag(speed: 0.3, rate: 120, tone: 1_000).peak, fastPeak = drag(speed: 2, rate: 120, tone: 1_000).peak
+        check("a slow scratch is quieter than a fast one", slowPeak < 0.4 && fastPeak > 0.55,
+              String(format: "%.2f at 0.3x, %.2f at 2x", slowPeak, fastPeak))
+
+        // At normal speed the cartridge changes nothing, right after a scratch included
+        var c = Cartridge(sampleRate: sr)
+        var worst: Float = 0
+        for i in 0..<Int(sr) {
+            let x = Float(sin(Double(i) * 0.05)) * 0.5
+            let y = c.process(x, x, speed: i < 9_600 ? 2 : 1).0
+            if i > 9_600 + 4_800 { worst = max(worst, abs(y - x)) }
+        }
+        check("the cartridge is flat at normal speed", worst < 1e-3, String(format: "off by %.6f", worst))
     }
 
     static func tempoChecks(_ check: (String, Bool, String) -> Void) {

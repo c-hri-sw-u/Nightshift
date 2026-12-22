@@ -57,7 +57,7 @@ Once the release is published on GitHub with its zip, DMG and `appcast.xml`, `sc
 | File | Purpose |
 |---|---|
 | `CoreAudioUtils.swift` | Core Audio property access; lists apps that are producing audio (groups Chrome helpers and Safari's WebKit processes under their main app) |
-| `Sand.swift` | The hourglass on Deck A's record while it waits for the delay: the falling sand, the digits, and the light at the end |
+| `Sand.swift` | The hourglass on Deck A's record while it waits for the delay: the sand running from the upper half to the lower one, and the light at the end |
 | `Welcome.swift` | The first launch's tips, and the way through the audio permission (kept in the preferences: `welcomeDone`, `askedToRecord`, `heardSource`) |
 | `TapSession.swift` | Creates the process tap (`mutedWhenTapped`) and a private aggregate device (default output + tap), and registers the IOProc |
 | `ScratchEngine.swift` | Real-time engine. `Deck` is one platter (playhead physics, hot cues, backspin, reverse, slip, filter, EQ with kills) over either the live ring buffer or a sample; `ScratchEngine` owns both decks, Grab, the drums, the crossfader, echo and the soft clipper |
