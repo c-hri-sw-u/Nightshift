@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A settings window, with a page for the basics, one for every keyboard shortcut in a size you can read, and one about the app. The menu bar icon's menu is down to the deck, the sources, Settings and Quit.
+- A deck opened from the menu is no longer pinned: it closes when the pointer leaves it.
+- Scratch sensitivity and direction are remembered.
+
 ## 0.3.1
 
 - Lit keys look right again: their light fills the key, with round corners, instead of sticking out at the bottom right.

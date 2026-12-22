@@ -66,6 +66,7 @@ Once the release is published on GitHub with its zip, DMG and `appcast.xml`, `sc
 | `Artwork.swift` | Asks Spotify or Apple Music for the current track's artwork over AppleScript, on a background queue |
 | `NotchPanel.swift` | The island panel: measuring the notch or drawing one, placement, hover to open, collapse, keyboard |
 | `NightshiftApp.swift` | Entry point, menu bar item, `--snapshot`, `--debug-capture` |
+| `Settings.swift` | The settings window: general, shortcuts, about. `--snapshot-settings out.png` draws its pages |
 | `LoginItem.swift` | Launch at Login, through `SMAppService` |
 | `SelfTest.swift` | `--self-test` |
 

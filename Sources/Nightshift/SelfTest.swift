@@ -1035,7 +1035,7 @@ enum SelfTest {
             m.stop()
         }
 
-        // Every key the panel answers to is on the shortcuts card
+        // Every key the panel answers to is on the shortcuts page
         MainActor.assumeIsolated {
             let m = DeckModel()
             m.loadPreview(mix: true)
@@ -1048,7 +1048,7 @@ enum SelfTest {
                     _ = m.handleKey(code: code, down: false, shift: shift, isRepeat: false)
                 }
             }
-            check("every handled key is on the shortcuts card", missing.isEmpty, "missing key codes \(Set(missing).sorted())")
+            check("every handled key is on the shortcuts page", missing.isEmpty, "missing key codes \(Set(missing).sorted())")
             m.stop()
         }
 

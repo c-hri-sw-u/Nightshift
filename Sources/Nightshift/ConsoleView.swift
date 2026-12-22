@@ -35,7 +35,6 @@ struct ConsoleView: View {
             }
             .frame(height: Layout.bodyHeight)
             .environment(\.metal, model.theme.deck)
-            .overlay { if model.showShortcuts { ShortcutsCard() } }
         }
         .padding(.horizontal, Layout.margin)
         .padding(.bottom, Layout.margin)
@@ -106,7 +105,7 @@ struct ConsoleView: View {
                 Spacer(minLength: 0)
                 ModeMenu(options: ["Mix", "Scratch"], selection: Binding(get: { model.mixMode ? 0 : 1 }, set: { model.mixMode = $0 == 0 }),
                          toggles: [("Auto hand-off", $model.autoHandoff, [0]), ("Warm-up beat", $model.warmUpBeat, [0])],
-                         actions: [("Keyboard Shortcuts   ?", { model.showShortcuts = true })])
+                         actions: [("Keyboard Shortcuts   ?", { model.openSettings(.shortcuts) }), ("Settings…", { model.openSettings(.general) })])
                     .help("MIX: both decks play songs from the buffer, a little behind the player, taking turns, so you can mix from one song into the next. SCRATCH: Deck A plays live, Deck B is a sample deck. Auto hand-off: when a song ends without a mix, the other deck starts the next one by itself.")
                 if model.isRunning {
                     Text(model.mixMode ? (model.mix.building.map { String(format: "Starts in %d:%02d", Int($0.rounded(.up)) / 60, Int($0.rounded(.up)) % 60) } ?? String(format: "Delay %.0fs", model.mix.delay))
@@ -727,51 +726,6 @@ struct WaveformView: View {
             }
             ctx.fill(ticks, with: .color(tint.opacity(0.5)))
         }
-    }
-}
-
-/// Every keyboard shortcut on one card over the console: ? or a menu opens it, ?, Esc or a click closes it
-struct ShortcutsCard: View {
-    @EnvironmentObject var model: DeckModel
-
-    var body: some View {
-        let groups = Shortcuts.groups
-        ZStack {
-            RoundedRectangle(cornerRadius: Layout.plateCorner, style: .circular).fill(Color(white: 0.085))
-                .overlay(RoundedRectangle(cornerRadius: Layout.plateCorner, style: .circular).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
-            HStack(alignment: .top, spacing: 18) {
-                column([groups[0], groups[1], groups[7]])   // Record, decks, panel
-                column([groups[2], groups[3]])              // Crossfader, volume faders
-                column([groups[4], groups[5], groups[6]])   // MIX, SCRATCH, knobs and faders
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture { model.showShortcuts = false }
-        .help("Click, ? or Esc to close")
-    }
-
-    private func column(_ part: [Shortcuts.Group]) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ForEach(Array(part.enumerated()), id: \.offset) { _, group in
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(group.title).font(Skin.caption(7)).tracking(0.6).foregroundStyle(Skin.label)
-                    ForEach(Array(group.rows.enumerated()), id: \.offset) { _, row in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(row.keys).font(.system(size: 8, weight: .semibold))
-                                .foregroundStyle(Skin.offWhite)
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                                .frame(width: 76, alignment: .leading)
-                            Text(row.effect).font(.system(size: 8.5)).foregroundStyle(Color(white: 0.62))
-                                .lineLimit(1).minimumScaleFactor(0.75)
-                        }
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

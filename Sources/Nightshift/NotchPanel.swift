@@ -47,6 +47,8 @@ final class NotchController {
     private var keyMonitor: Any?
     private var hoverTicks = 0
     private var outsideSince: Date?
+    /// Opened from the menu: the pointer still has to get here, so the deck waits for it this long
+    private var waitForPointer: Date?
     private var islandRect = NSRect.zero     // In screen coordinates
     private var observers: [NSObjectProtocol] = []
     private var cancellables: Set<AnyCancellable> = []
@@ -178,19 +180,24 @@ final class NotchController {
         return NSRect(x: islandRect.minX - ear, y: islandRect.minY, width: islandRect.width + ear * 2, height: islandRect.height + 2)
     }
 
+    /// From the menu. Not pinned: once the pointer has been on the deck, it closes when the pointer leaves, as always
     func toggle() {
         if state.expanded {
             model.pinned = false
             collapse()
         } else {
-            model.pinned = true
             expand()
+            waitForPointer = Date().addingTimeInterval(8)
         }
     }
+
+    /// Where the deck is on screen while open; nothing while closed
+    var openFrame: NSRect { state.expanded ? consoleRect : NSRect(x: islandRect.midX, y: islandRect.maxY, width: 0, height: 0) }
 
     func expand() {
         guard !state.expanded else { return }
         outsideSince = nil
+        waitForPointer = nil
         state.showConsole = true
         state.islandVisible = true
         panel.ignoresMouseEvents = false
@@ -236,6 +243,9 @@ final class NotchController {
         let inside = consoleRect.insetBy(dx: -10, dy: -10).contains(mouse)
         if inside || model.pinned || model.isTouching || NSEvent.pressedMouseButtons != 0 {
             outsideSince = nil
+            if inside { waitForPointer = nil }
+        } else if let until = waitForPointer, Date() < until {
+            outsideSince = nil
         } else if let since = outsideSince {
             if Date().timeIntervalSince(since) > 0.45 { collapse() }
         } else {
@@ -247,10 +257,6 @@ final class NotchController {
     private func handleKey(code: UInt16, down: Bool, flags: NSEvent.ModifierFlags, isRepeat: Bool, windowNumber: Int) -> Bool {
         guard state.expanded, windowNumber == panel.windowNumber else { return false }
         if !flags.intersection([.command, .control]).isEmpty { return false }
-        if down && code == 53 && model.showShortcuts {   // Esc closes the shortcuts card first
-            model.showShortcuts = false
-            return true
-        }
         if down && code == 53 {   // Esc
             model.pinned = false
             collapse()

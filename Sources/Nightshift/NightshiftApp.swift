@@ -17,6 +17,11 @@ enum NightshiftMain {
             exit(Snapshot.write(to: args[i + 1], theme: theme) ? 0 : 1)
         }
 
+        // The settings window's pages, side by side
+        if let i = args.firstIndex(of: "--snapshot-settings"), i + 1 < args.count {
+            exit(Snapshot.writeSettings(to: args[i + 1], theme: theme) ? 0 : 1)
+        }
+
         // The open deck by itself, large, for the README: out.png, then the two songs' covers
         if let i = args.firstIndex(of: "--snapshot-deck"), i + 3 < args.count {
             exit(Snapshot.writeDeck(to: args[i + 1], covers: [args[i + 2], args[i + 3]], theme: theme) ? 0 : 1)
@@ -44,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var controller: NotchController?
     private var statusItem: NSStatusItem?
     private var updates: Updates?
+    private var settings: SettingsWindow?
     var debugCapturePath: String?
     var debugUpdates: Double?
 
@@ -74,6 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             updates = Updates(busy: model.$isRunning.eraseToAnyPublisher())
         }
+        let settings = SettingsWindow(model: model, controller: controller, updates: updates)
+        self.settings = settings
+        model.openSettings = { [weak settings] in settings?.show($0) }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -115,59 +124,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(.separator())
 
-        let always = controller?.alwaysShow ?? true
-        let island = NSMenuItem(title: "Island", action: nil, keyEquivalent: "")
-        let islandMenu = NSMenu()
-        let showAlways = ActionItem("Always Show") { [weak self] in self?.controller?.alwaysShow = true }
-        showAlways.state = always ? .on : .off
-        let showActive = ActionItem("Only When a Source Is Active") { [weak self] in self?.controller?.alwaysShow = false }
-        showActive.state = always ? .off : .on
-        islandMenu.addItem(showAlways)
-        islandMenu.addItem(showActive)
-        island.submenu = islandMenu
-        menu.addItem(island)
-
-        let theme = NSMenuItem(title: "Theme", action: nil, keyEquivalent: "")
-        let themeMenu = NSMenu()
-        for choice in Theme.allCases {
-            let item = ActionItem(choice.name) { [weak self] in self?.model.choose(choice) }
-            item.state = model.theme == choice ? .on : .off
-            themeMenu.addItem(item)
+        if let updates, let version = updates.waiting {
+            menu.addItem(ActionItem("Update to Nightshift \(version)…") { updates.check() })
         }
-        theme.submenu = themeMenu
-        menu.addItem(theme)
-
-        let sensitivity = NSMenuItem(title: "Scratch Sensitivity", action: nil, keyEquivalent: "")
-        let sensitivityMenu = NSMenu()
-        for (name, value) in [("Fine", 1.5), ("Normal", 3.0), ("Fast", 5.0), ("Very Fast", 8.0)] {
-            let item = ActionItem(name) { [weak self] in self?.model.sensitivity = value }
-            item.state = model.sensitivity == value ? .on : .off
-            sensitivityMenu.addItem(item)
-        }
-        sensitivity.submenu = sensitivityMenu
-        menu.addItem(sensitivity)
-
-        let reverse = ActionItem("Reverse Scratch Direction") { [weak self] in self?.model.reverseDirection.toggle() }
-        reverse.state = model.reverseDirection ? .on : .off
-        menu.addItem(reverse)
-
-        let login = ActionItem("Launch at Login") { LoginItem.toggle() }
-        login.state = LoginItem.isOn ? .on : .off
-        menu.addItem(login)
-        menu.addItem(.separator())
-        menu.addItem(ActionItem("Keyboard Shortcuts…") { [weak self] in
-            guard let self else { return }
-            if !(self.controller?.isExpanded ?? false) { self.controller?.toggle() }
-            self.model.showShortcuts = true
-        })
-        if let updates, updates.available {
-            menu.addItem(.separator())
-            menu.addItem(ActionItem(updates.waiting.map { "Update to Nightshift \($0)…" } ?? "Check for Updates…") { updates.check() })
-            let automatic = ActionItem("Check Automatically") { updates.automatic.toggle() }
-            automatic.state = updates.automatic ? .on : .off
-            menu.addItem(automatic)
-        }
-        menu.addItem(.separator())
+        let settings = ActionItem("Settings…") { [weak self] in self?.settings?.show() }
+        settings.keyEquivalent = ","
+        menu.addItem(settings)
         menu.addItem(ActionItem("Quit Nightshift") { NSApp.terminate(nil) })
     }
 
@@ -317,6 +279,22 @@ enum Snapshot {
             .environment(\.isSnapshot, true)
             .environment(\.colorScheme, .dark)
         return save(deck, scale: 4, to: path)
+    }
+
+    /// `--snapshot-settings`: every page of the settings window
+    static func writeSettings(to path: String, theme: Theme) -> Bool {
+        _ = NSApplication.shared
+        let model = DeckModel()
+        model.theme = theme
+        let pages = HStack(alignment: .top, spacing: 20) {
+            ForEach(SettingsPage.allCases, id: \.self) { page in
+                SettingsView().environmentObject(model).environmentObject(AppSettings(page: page))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+            }
+        }
+        .padding(20)
+        .background(Color(red: 0.42, green: 0.46, blue: 0.55))
+        return save(pages, scale: 2, to: path)
     }
 
     private static func save<V: View>(_ content: V, scale: CGFloat, to path: String) -> Bool {

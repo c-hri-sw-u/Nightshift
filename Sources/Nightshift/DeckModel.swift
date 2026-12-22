@@ -128,7 +128,7 @@ final class DeckModel: ObservableObject {
     @Published var autoHandoff = UserDefaults.standard.object(forKey: "autoHandoff") as? Bool ?? true {
         didSet { UserDefaults.standard.set(autoHandoff, forKey: "autoHandoff") }
     }
-    /// The console's metal, chosen in the menu bar icon's menu
+    /// The console's metal, chosen in the settings
     @Published var theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .black
     func choose(_ theme: Theme) {
         self.theme = theme
@@ -142,8 +142,8 @@ final class DeckModel: ObservableObject {
     private var grooveArmed = false
     /// The opening the warm-up beat was last matched to: where it starts, and how much of it had been heard
     private var grooveMatched: (start: Double, frames: Double)?
-    /// The keyboard shortcuts card over the console (? or the mode menu)
-    @Published var showShortcuts = false
+    /// Opens the settings window at a page (? opens the shortcuts). The app sets it
+    var openSettings: (SettingsPage) -> Void = { _ in }
     /// Pitch in percent, -8 … +8 (applies in MIX)
     @Published var pitchA: Double = 0 { didSet { pushMix(); flashPitch(0); if !syncing { syncLock[0] = false } } }
     @Published var pitchB: Double = 0 { didSet { pushMix(); flashPitch(1); if !syncing { syncLock[1] = false } } }
@@ -226,8 +226,12 @@ final class DeckModel: ObservableObject {
 
     // Gesture feel
     /// Milliseconds of audio per point of finger travel on the trackpad
-    @Published var sensitivity: Double = 3.0
-    @Published var reverseDirection = false
+    @Published var sensitivity = UserDefaults.standard.object(forKey: "sensitivity") as? Double ?? 3.0 {
+        didSet { UserDefaults.standard.set(sensitivity, forKey: "sensitivity") }
+    }
+    @Published var reverseDirection = UserDefaults.standard.bool(forKey: "reverseDirection") {
+        didSet { UserDefaults.standard.set(reverseDirection, forKey: "reverseDirection") }
+    }
 
     // State (refreshed at 20 Hz)
     @Published private(set) var a = DeckStatus()
@@ -1317,7 +1321,7 @@ final class DeckModel: ObservableObject {
         }
         guard down else { return false }
         if code == 44 && shift {   // ?
-            if !isRepeat { showShortcuts.toggle() }
+            if !isRepeat { openSettings(.shortcuts) }
             return true
         }
         if let i = cueKeys.firstIndex(of: code) {

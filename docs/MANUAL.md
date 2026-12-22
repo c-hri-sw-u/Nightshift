@@ -67,10 +67,13 @@ On a MacBook with a notch, the island is the notch. On any other screen Nightshi
 - While open, the console covers the middle of the menu bar.
 - A drawn island stays out of other apps' full-screen spaces.
 
-The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Scratch Sensitivity** (how far the record moves per point of finger travel), **Reverse Scratch Direction**, **Launch at Login** (off until you turn it on), **Quit Nightshift**, and **Island**:
+The disc icon in the menu bar has **Show Deck / Hide Deck**, the source list, **Settings…** and **Quit Nightshift**. A deck opened from there waits a few seconds for the pointer, then closes like any other when the pointer leaves.
 
-- **Always Show** (default): the island is always there to hover.
-- **Only When a Source Is Active**: it disappears while nothing is captured; open the deck with **Show Deck** instead.
+**Settings** (also in the mode menu) has three pages:
+
+- **General**: the theme; the **Island** (**Always**, or only **While capturing**: then it disappears while nothing is captured, and **Show Deck** opens the deck instead); scratch **Sensitivity** (how far the record moves per point of finger travel) and **Reverse direction**; **Auto hand-off** and **Warm-up beat**; **Launch at login** (off until you turn it on) and automatic update checks.
+- **Shortcuts**: every key. **?** opens it too.
+- **About**: the version, **Check for Updates…** and links.
 
 ## Controls
 
@@ -83,7 +86,7 @@ With the pointer over a record:
 | Lift your fingers | Release; the motor pulls the record back to normal speed |
 | Click and drag with the mouse | Same as above (for use without a trackpad) |
 
-Keyboard shortcuts work once the panel has the keyboard, which happens when you click it or touch a record. **?** shows them all on a card over the console (also **Keyboard Shortcuts** in the mode menu and the menu-bar menu); ?, Esc or a click closes it.
+Keyboard shortcuts work once the panel has the keyboard, which happens when you click it or touch a record. **?** shows them all in the settings window (also **Keyboard Shortcuts** in the mode menu); ? or Esc closes it.
 
 | Key | Effect |
 |---|---|
@@ -104,7 +107,7 @@ Keyboard shortcuts work once the panel has the keyboard, which happens when you 
 | L or Return | Deck A back to live |
 | G | Grab into Deck B's next empty pad |
 | K | DRUM on / off |
-| ? | Show or hide all the shortcuts |
+| ? | Show all the shortcuts |
 | N | MIX: put the deck that isn't playing at the start of the next song |
 | O | MIX: loop on / off for the deck under the pointer |
 | Y | MIX: SYNC the deck under the pointer to the other one |
