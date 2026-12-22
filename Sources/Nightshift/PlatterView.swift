@@ -10,6 +10,7 @@ struct PlatterView: View {
     @Environment(\.metal) private var metal
     let id: DeckID
     @State private var sand = Sand()
+    @State private var mosaic = Mosaic()
     /// The hourglass is on the record: from the start of the wait until the light that ends it has passed
     @State private var hourglass = false
     @State private var ended: Date?
@@ -129,7 +130,7 @@ struct PlatterView: View {
                     .opacity(warmUp == nil ? 1 : 0)
                     .animation(nil, value: warmUp == nil)
 
-                if waits { WaitingRecord(sand: sand, building: waiting, ended: ended).padding(inset + 0.4 * u) }
+                if waits { WaitingRecord(sand: sand, mosaic: mosaic.image(of: artwork), building: waiting, ended: ended).padding(inset + 0.4 * u) }
 
                 Tonearm(parked: waiting != nil || warmUp?.armUp == true, move: armMove).allowsHitTesting(false)
 

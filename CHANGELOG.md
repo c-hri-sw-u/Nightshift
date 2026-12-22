@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The hourglass on Deck A's record has two halves now, between dark walls: the sand running from one to the other shows how far the wait is, and the readout under the record counts down, in orange.
+- The hourglass on Deck A's record has two halves now, over the song's cover as a mosaic: the sand running from one to the other shows how far the wait is, and the readout under the record counts down, in orange.
 - The crackle and drums while Deck A waits come from a record now: a white-label **Warm-up** turns on Deck B until they have died away, then makes room for the next song.
 - Three dots beside the pin open the menu bar icon's menu, right on the deck.
 - The key that halves the loop reads **/2**, as ÷2 looked like a plus.

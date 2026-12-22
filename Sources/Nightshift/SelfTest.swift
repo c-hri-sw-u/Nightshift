@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Offline checks of the audio engine: `Nightshift --self-test`.
 /// Feeds a sine wave through the engine in 512-frame blocks, with no audio hardware or permissions involved.
@@ -1178,7 +1178,7 @@ enum SelfTest {
         let t0 = Date()
         whole.advance(to: 60, of: 60)
         let took = Date().timeIntervalSince(t0) * 1000
-        check("the hourglass's sand all runs through", fault == nil && bit.above == 0 && bit.count > 60,
+        check("the hourglass's sand all runs through", fault == nil && bit.above == 0 && bit.count > 50,
               fault ?? "\(bit.above) of \(bit.count) grains still above")
         check("a deck opened late has the same sand", whole.lampsAtEnd() == bit.lampsAtEnd(), String(format: "%.0f ms for the whole minute", took))
         whole.advance(to: 5, of: 60)
@@ -1187,6 +1187,33 @@ enum SelfTest {
         let half = Double(whole.above) / Double(whole.count)
         check("the hourglass starts again with the next wait", five >= whole.count * 85 / 100, "\(five) of \(whole.count) grains above after 5 s")
         check("halfway through, half the sand is below", abs(half - 0.5) < 0.05, String(format: "%.0f%% above", half * 100))
+        whole.advance(to: 58.5, of: 60)
+        check("the last grain is through before the end", whole.above == 0, "\(whole.above) above 1.5 s before it")
+
+        // The hourglass shows on any cover: its glass a step darker than what is around it, and never black
+        func cover(_ level: CGFloat, _ blob: CGFloat) -> NSImage {
+            NSImage(size: NSSize(width: 60, height: 60), flipped: false) { r in
+                NSColor(srgbRed: level, green: level, blue: level, alpha: 1).setFill(); r.fill()
+                NSColor(srgbRed: blob, green: level, blue: level, alpha: 1).setFill()
+                NSRect(x: 0, y: 0, width: 30, height: 60).fill()
+                return true
+            }
+        }
+        for (name, art) in [("very dark", cover(0.02, 0.12)), ("very bright", cover(0.97, 0.8)), ("missing", nil)] as [(String, NSImage?)] {
+            let colors = Mosaic.colors(of: art)
+            func light(_ around: Bool) -> [Double] {
+                WaitingRecord.lamps.filter { $0.around == around }.map { (lamp: WaitingRecord.Lamp) -> Double in
+                    let c = colors[lamp.k]
+                    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+                }
+            }
+            let out = light(true), glass = light(false)
+            let a = out.reduce(0, +) / Double(out.count), b = glass.reduce(0, +) / Double(glass.count)
+            check("the hourglass shows on a \(name) cover", b > 6 && a > b * 1.6 && (out.max() ?? 255) < 140, String(format: "around %.0f, glass %.0f of 255", a, b))
+        }
+        let red = Mosaic.colors(of: cover(0.1, 0.9))
+        let left = red[Sand.index(-8, 0)], right = red[Sand.index(8, 0)]
+        check("the lamps have the cover's colors, the right way round", left[0] > left[1] * 1.5 && abs(right[0] - right[1]) < 2, "")
     }
 
     static func tempoChecks(_ check: (String, Bool, String) -> Void) {

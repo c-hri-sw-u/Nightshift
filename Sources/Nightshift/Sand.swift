@@ -7,7 +7,8 @@ import SwiftUI
 final class Sand {
     /// Cells from the middle to the record's edge
     static let radius = 11.22
-    /// How much of the upper half is full at the start, and how long before the end its last grain leaves
+    /// How much of the upper half is full at the start (with more, the heap would reach up into the neck), and how long
+    /// before the end its last grain leaves
     private static let fill = 0.8, tail = 1.5
     private static let half = 12, side = 25
     private static let dt = 1.0 / 60
@@ -97,8 +98,11 @@ final class Sand {
         return Double(seed >> 11) / Double(1 << 53)
     }
 
-    /// The glass: the record's circle, pinched to a single cell in the middle
-    static func isInside(_ i: Int, _ j: Int) -> Bool { i * i + j * j <= 117 && abs(i) <= abs(j) }
+    /// How far the glass goes to either side of the middle: a neck three rows long and a single cell wide, then ever wider
+    static func reach(_ j: Int) -> Int { max(0, abs(j) - 1) }
+
+    /// The glass: the record's circle, pinched in the middle
+    static func isInside(_ i: Int, _ j: Int) -> Bool { i * i + j * j <= 117 && abs(i) <= reach(j) }
 
     private func isFree(_ i: Int, _ j: Int) -> Bool { Self.isInside(i, j) && cells[Self.index(i, j)] < 0 }
 
@@ -217,10 +221,77 @@ final class Sand {
     }
 }
 
+/// The cover as the lamps show it while Deck A waits: one color for each, the cover's average there. The hourglass is in it
+/// as a shade: its glass and its wall are a step darker than the lamps around them
+final class Mosaic {
+    static let around = 0.5, glass = 0.26
+    private var cover: NSImage?
+    private var made: Image?
+
+    /// 25 × 25 pixels, a lamp each. Made once per cover
+    func image(of cover: NSImage?) -> Image {
+        if let made, cover === self.cover { return made }
+        var pixels = [UInt8](repeating: 255, count: Self.side * Self.side * 4)
+        for (k, c) in Self.colors(of: cover).enumerated() {
+            for n in 0..<3 { pixels[k * 4 + n] = UInt8(c[n].rounded()) }
+        }
+        let bitmap = pixels.withUnsafeMutableBytes { Self.context($0.baseAddress, Self.side)?.makeImage() }
+        let image = bitmap.map { Image(decorative: $0, scale: 1).interpolation(.none) } ?? Image(nsImage: NSImage())
+        self.cover = cover
+        made = image
+        return image
+    }
+
+    private static let side = 25, fine = 8   // `fine`: pixels looked at along a lamp's side
+
+    private static func context(_ data: UnsafeMutableRawPointer?, _ side: Int) -> CGContext? {
+        CGContext(data: data, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+
+    /// Red, green and blue of each lamp, 0…255, by `Sand.index`. Covers are evened out first, so the hourglass reads as
+    /// well on a black one as on a white one. Without a cover, gray
+    static func colors(of cover: NSImage?) -> [[Double]] {
+        var colors = [[Double]](repeating: [115, 115, 115], count: side * side)
+        let big = side * fine
+        var pixels = [UInt8](repeating: 0, count: big * big * 4)
+        if let cover, let cg = cover.cgImage(forProposedRect: nil, context: nil, hints: nil), cg.width > 0, cg.height > 0 {
+            pixels.withUnsafeMutableBytes { bytes in
+                guard let ctx = context(bytes.baseAddress, big) else { return }
+                // As large as on the record, which it fills
+                let across = 2 * Sand.radius * 74 / 73.6 * Double(fine)
+                let scale = across / Double(min(cg.width, cg.height))
+                let w = Double(cg.width) * scale, h = Double(cg.height) * scale
+                ctx.interpolationQuality = .medium
+                ctx.setFillColor(gray: 0, alpha: 1)
+                ctx.fill(CGRect(x: 0, y: 0, width: big, height: big))
+                ctx.draw(cg, in: CGRect(x: (Double(big) - w) / 2, y: (Double(big) - h) / 2, width: w, height: h))
+            }
+            for j in 0..<side {
+                for i in 0..<side {
+                    var sum = [0, 0, 0]
+                    for y in 0..<fine { for x in 0..<fine {
+                        let p = ((j * fine + y) * big + i * fine + x) * 4
+                        for n in 0..<3 { sum[n] += Int(pixels[p + n]) }
+                    } }
+                    colors[j * side + i] = sum.map { Double($0) / Double(fine * fine) }
+                }
+            }
+        }
+        let lamps = WaitingRecord.lamps
+        let mean = lamps.reduce(0) { $0 + 0.2126 * colors[$1.k][0] + 0.7152 * colors[$1.k][1] + 0.0722 * colors[$1.k][2] } / Double(lamps.count)
+        let gain = min(3, max(0.75, 115 / (mean + 8)))
+        var shown = [[Double]](repeating: [0, 0, 0], count: side * side)
+        for lamp in lamps { shown[lamp.k] = colors[lamp.k].map { min(255, $0 * gain + 26) * (lamp.around ? around : glass) } }
+        return shown
+    }
+}
+
 /// The record while Deck A waits: the hourglass, and at the end one slanted row of light that rolls from the top left
 /// to the bottom right and leaves the cover behind it
 struct WaitingRecord: View {
     let sand: Sand
+    let mosaic: Image
     /// Seconds to go; nil once the wait is over
     let building: Double?
     /// When the light set off
@@ -230,29 +301,20 @@ struct WaitingRecord: View {
 
     static let sweepSeconds = 1.4
 
-    private struct Lamp { let i: Int, j: Int, k: Int, along: Double, part: Part }
-    private enum Part { case inside, wall, outside }
-    private static let lamps: [Lamp] = {
+    /// `around`: beside the hourglass, past its wall, which is one lamp thick and has no top or bottom
+    struct Lamp { let i: Int, j: Int, k: Int, along: Double, around: Bool }
+    static let lamps: [Lamp] = {
         var all: [Lamp] = []
         for j in -12...12 {
             for i in -12...12 where (Double(i * i + j * j)).squareRoot() < Sand.radius + 0.6 {
                 // Uneven, so the light's edge is not a ruler's
                 let x = sin(Double(i) * 127.1 + Double(j) * 311.7 + 17.3) * 43758.5453
                 all.append(Lamp(i: i, j: j, k: Sand.index(i, j), along: Double(i + j) * 0.7071 + (x - x.rounded(.down)) * 2.4,
-                                part: part(i, j)))
+                                around: abs(i) > Sand.reach(j) + 1))
             }
         }
         return all
     }()
-
-    /// The glass's wall: the lamps along its slanted sides, out to the record's edge, stay dark. It has no top or bottom
-    private static func part(_ i: Int, _ j: Int) -> Part {
-        switch abs(i) - abs(j) {
-        case ...0: return .inside
-        case 1, 2: return .wall
-        default: return .outside
-        }
-    }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: reduceMotion && building != nil ? 0.5 : 1.0 / 30)) { t in
@@ -277,7 +339,7 @@ struct WaitingRecord: View {
         let back = front - 9
         let steps = 16
         var dark = Path()
-        var inside = Path(), outside = Path()
+        var plain = Path()
         var lit = [Path](repeating: Path(), count: steps + 1)
         for lamp in Self.lamps {
             let x = middle.x + (CGFloat(lamp.i) - 0.5) * pitch, y = middle.y + (CGFloat(lamp.j) - 0.5) * pitch
@@ -290,20 +352,16 @@ struct WaitingRecord: View {
             else if lamp.along < front { v = 1 }
             else if lamp.along < front + 1.6 { v = max(v, 0.5) }
             let step = Int((v * Double(steps)).rounded())
-            if step == 0 && passed { continue }
-            if step == 0 {
-                switch lamp.part {
-                case .inside: inside.addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18))
-                case .outside: outside.addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18))
-                case .wall: break
-                }
-                continue
-            }
+            if !passed && v < 1 { plain.addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18)) }
+            if step == 0 { continue }
             lit[step].addRoundedRect(in: cell, cornerSize: CGSize(width: pitch * 0.18, height: pitch * 0.18))
         }
         ctx.fill(dark, with: .color(Color(hex: 0x050607)))
-        ctx.fill(inside, with: .color(Color(hex: 0xf4fcfe).opacity(0.05)))
-        ctx.fill(outside, with: .color(Color(hex: 0xf4fcfe).opacity(0.2)))   // Bright enough for the wall to show against it
+        // The cover's colors in the lamps, with the sand's light over them
+        ctx.drawLayer { layer in
+            layer.clip(to: plain)
+            layer.draw(mosaic, in: CGRect(x: middle.x - 12.5 * pitch, y: middle.y - 12.5 * pitch, width: 25 * pitch, height: 25 * pitch))
+        }
         ctx.drawLayer { layer in
             layer.addFilter(.blur(radius: pitch * 0.36))
             for step in 3...steps {
