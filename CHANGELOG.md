@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - The first launch opens the deck and shows you around in four short tips, on the deck itself. Close them at any point; **Show Tips** on the settings' About page brings them back.
 - Before macOS asks about recording audio, Nightshift says why. If no sound comes in, it says what to turn on and takes you there.
@@ -9,9 +9,6 @@
 - Show Deck and Pin Deck are two things in the menu now. A deck that is only shown closes when the pointer leaves it.
 - Scratch sensitivity and direction are remembered.
 - The deck's two menus open right under their buttons, with every item in view.
-
-## 0.3.1
-
 - Lit keys look right again: their light fills the key, with round corners, instead of sticking out at the bottom right.
 - The black edge around the console is as wide at the corners as along the sides.
 - The record has as much room above it as beside it, and the song names no longer float above an empty strip.
