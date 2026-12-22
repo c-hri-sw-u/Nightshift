@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - A new look: one sheet of blasted metal instead of three cards. Keys light up from behind when they are on, the level meter and the song names shine through the metal, and the record stands out from the panel, with its progress as a ring of light in the rim.
 - Choose the metal under **Theme** in the menu bar icon's menu: black, silver, or black with a silver mixer. Black is the default.
