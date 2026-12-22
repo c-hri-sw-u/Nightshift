@@ -56,7 +56,7 @@ struct ConsoleView: View {
         guard model.isRunning, model.mixMode, model.mix.building != nil, !model.a.motorRunning else { return nil }
         guard let bpm = model.mix.bpm[0], model.mix.bpmSure[0] else {
             return ("Listening for the beat",
-                    model.warmUpBeat ? "The warm-up beat starts once it's found" : "Deck A starts by itself", true)
+                    model.warmUpBeat ? "Drums start once it's found" : "Deck A starts by itself", true)
         }
         return (model.warmUpBeat ? String(format: "Warm-up beat · %.0f BPM", bpm) : String(format: "%.0f BPM", bpm),
                 "Deck A comes in on the beat", false)
