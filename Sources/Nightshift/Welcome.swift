@@ -53,6 +53,8 @@ final class Welcome: ObservableObject {
     @Published private(set) var touring = false
     @Published private(set) var sourceName = ""
 
+    var isRunning: Bool { model.isRunning }
+
     private let model: DeckModel
     private let controller: NotchController
     private var panel: NSPanel?
@@ -65,6 +67,8 @@ final class Welcome: ObservableObject {
     /// For how long the source has been playing with nothing to hear, in ticks
     private var silentTicks = 0
     private var touched = false
+    /// The hourglass has run while its tip was up
+    private var counted = false
 
     private static let doneKey = "welcomeDone", askedKey = "askedToRecord", heardKey = "heardSource"
     private static let tick = 0.5
@@ -106,7 +110,18 @@ final class Welcome: ObservableObject {
         if model.isRunning && model.hearsSource { afterSound() } else { show(.source) }
     }
 
-    /// Skip, and the end
+    /// On to the next tip, whether or not this one has been tried. Nothing chosen yet: macOS's question comes with the
+    /// first source, whenever that is
+    func next() {
+        switch card {
+        case .source, .play: touring ? show(.wait) : show(nil)
+        case .wait: show(.record)
+        case .record: show(.notch)
+        default: finish()
+        }
+    }
+
+    /// Closed, or done
     func finish() {
         if touring { UserDefaults.standard.set(true, forKey: Self.doneKey) }
         touring = false
@@ -161,7 +176,10 @@ final class Welcome: ObservableObject {
     }
 
     private func afterSound() {
-        guard touring else { return show(nil) }
+        guard touring else {
+            controller.expand()   // It made room for macOS's question
+            return show(nil)
+        }
         show(model.mixMode && model.mix.building != nil ? .wait : .record)
     }
 
@@ -189,15 +207,13 @@ final class Welcome: ObservableObject {
         }
         switch card {
         case .wait:
-            if !model.isRunning { show(.source) } else if !model.mixMode || model.mix.building == nil { show(.record) }
+            if model.isRunning && model.mixMode && model.mix.building != nil { counted = true } else if counted { return show(.record) }
         case .record:
-            if !model.isRunning { return show(.source) }
             if model.touchingA { touched = true } else if touched { show(.notch) }
-        case nil, .play, .source:
-            if !heard { listen() }
         default:
             break
         }
+        if !heard && card != .silent && card != .permission { listen() }
     }
 
     /// Nothing has ever been heard. macOS doesn't say when it was told not to allow it: the sound is just silence. So a
@@ -231,9 +247,10 @@ final class Welcome: ObservableObject {
     private func show(_ card: Card?) {
         self.card = card
         touched = false
+        counted = false
         switch card {
         case .source, .permission, .silent, .play: model.hint = .source
-        case .wait: model.hint = .countdown
+        case .wait: model.hint = model.isRunning ? .countdown : .record
         case .record: model.hint = .record
         case .notch: model.hint = .notch
         case nil: model.hint = nil
@@ -298,11 +315,12 @@ struct WelcomeCard: View {
     var body: some View {
         Group {
             if let card = welcome.card {
-                WelcomeText(card: card, touring: welcome.touring, source: welcome.sourceName) { action in
+                WelcomeText(card: card, touring: welcome.touring, source: welcome.sourceName, running: welcome.isRunning) { action in
                     switch action {
-                    case .skip, .done: welcome.finish()
+                    case .close, .done: welcome.finish()
+                    case .next: welcome.next()
                     case .notNow: welcome.notNow()
-                    case .next: welcome.ask()
+                    case .ask: welcome.ask()
                     case .settings: welcome.openSystemSettings()
                     case .shortcuts: welcome.openShortcuts()
                     }
@@ -316,10 +334,11 @@ struct WelcomeCard: View {
 }
 
 struct WelcomeText: View {
-    enum Action { case skip, notNow, next, settings, shortcuts, done }
+    enum Action { case close, next, notNow, ask, settings, shortcuts, done }
     let card: Welcome.Card
     let touring: Bool
     let source: String
+    var running = true
     let act: (Action) -> Void
 
     var body: some View {
@@ -330,14 +349,14 @@ struct WelcomeText: View {
             HStack(spacing: 8) {
                 if touring, let step {
                     HStack(spacing: 4.5) {
-                        ForEach(1...5, id: \.self) { n in
+                        ForEach(1...4, id: \.self) { n in
                             RoundedRectangle(cornerRadius: 1.2).fill(n <= step ? Skin.light : Color.white.opacity(0.14))
                                 .shadow(color: n <= step ? Color(hex: 0xdcebf0).opacity(0.8) : .clear, radius: 2.5)
                                 .frame(width: 6.5, height: 6.5)
                         }
                     }
                     .accessibilityElement()
-                    .accessibilityLabel("Step \(step) of 5")
+                    .accessibilityLabel("Step \(step) of 4")
                 }
                 Spacer(minLength: 0)
                 keys
@@ -350,6 +369,18 @@ struct WelcomeText: View {
         .padding(.top, 14)
         .padding(.bottom, 12)
         .frame(width: 400)
+        .overlay(alignment: .topTrailing) {
+            if touring && card != .notch {
+                Button { act(.close) } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(Skin.label)
+                        .frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(8)
+                .help("Close the tips. Show Tips on the settings' About page brings them back.")
+                .accessibilityLabel("Close the tips")
+            }
+        }
         .background {
             RoundedRectangle(cornerRadius: 16)
                 .fill(LinearGradient(colors: [Color(hex: 0x26272a), Color(hex: 0x18191b)], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -360,18 +391,20 @@ struct WelcomeText: View {
 
     @ViewBuilder private var keys: some View {
         switch card {
-        case .source, .record, .play:
-            quiet("Skip", .skip)
+        case .source, .record:
+            key("Next", .next)
+        case .play:
+            key(touring ? "Next" : "OK", .next)
         case .permission:
             quiet("Not Now", .notNow)
-            key("Continue", .next, lit: true)
+            key("Continue", .ask, lit: true)
         case .silent:
-            quiet("Not Now", .skip)
-            key("Try Again", .next)
+            quiet("Not Now", .notNow)
+            key("Try Again", .ask)
             key("Open System Settings", .settings, lit: true)
         case .wait:
-            Text("Can’t wait? Press Live").font(.system(size: 11)).foregroundStyle(Skin.label)
-            quiet("Skip", .skip)
+            if running { Text("Can’t wait? Press Live").font(.system(size: 11)).foregroundStyle(Skin.label) }
+            key("Next", .next)
         case .notch:
             key("All Shortcuts", .shortcuts)
             key("Done", .done, lit: true)
@@ -391,11 +424,10 @@ struct WelcomeText: View {
     private var step: Int? {
         switch card {
         case .source: return 1
-        case .permission: return 2
-        case .wait: return 3
-        case .record: return 4
-        case .notch: return 5
-        case .silent, .play: return nil
+        case .wait: return 2
+        case .record: return 3
+        case .notch: return 4
+        case .permission, .silent, .play: return nil   // They only come up where they are needed
         }
     }
 
@@ -424,7 +456,8 @@ struct WelcomeText: View {
         case .play:
             return "Nothing is coming from \(name) yet. Start a song there and the record fills up."
         case .wait:
-            return "Nightshift is listening one minute ahead, so you have time to mix in the next song. When the time is up, the record starts by itself."
+            return running ? "Nightshift is listening one minute ahead, so you have time to mix in the next song. When the time is up, the record starts by itself."
+                : "Pick a song and Nightshift first listens one minute ahead, so you have time to mix in the next one. The record counts down, then starts by itself."
         case .record:
             return "Rest them to hold it, swipe to scratch, lift to let go. With a mouse, click and drag."
         case .notch:
