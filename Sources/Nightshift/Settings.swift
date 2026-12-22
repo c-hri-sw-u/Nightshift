@@ -13,12 +13,13 @@ enum SettingsPage: String, CaseIterable {
         case .about: return "opticaldisc"
         }
     }
-    /// Each page has the size it needs; the window follows
+    /// Each page has the size it needs; the window follows. No higher than fits between the open deck and the Dock on a
+    /// 14-inch MacBook, so ? never puts the tabs behind the deck
     var size: CGSize {
         switch self {
-        case .general: return CGSize(width: 460, height: 566)
-        case .shortcuts: return CGSize(width: 760, height: 590)
-        case .about: return CGSize(width: 460, height: 400)
+        case .general: return CGSize(width: 480, height: 568)
+        case .shortcuts: return CGSize(width: 824, height: 576)
+        case .about: return CGSize(width: 480, height: 400)
         }
     }
 }
@@ -208,8 +209,8 @@ struct SettingsView: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(.top, 14)
-        .padding(.bottom, 10)
+        .padding(.top, 12)
+        .padding(.bottom, 8)
         .frame(maxWidth: .infinity)
     }
 }
@@ -221,7 +222,7 @@ private struct GeneralPage: View {
     @EnvironmentObject var settings: AppSettings
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 17) {
             section("Look") {
                 HStack(spacing: 12) {
                     ForEach(Theme.allCases, id: \.self) { theme in
@@ -233,7 +234,7 @@ private struct GeneralPage: View {
                 }
             }
             section("Scratching") {
-                Row("Sensitivity", "How far the record moves under your fingers") {
+                Row("Sensitivity", "How far a swipe moves the record") {
                     Choice(options: [("Fine", 1.5), ("Normal", 3), ("Fast", 5), ("Very fast", 8)], selection: $model.sensitivity)
                 }
                 Row("Reverse direction", "Swipe the other way to push the record forward") { Switch("Reverse direction", $model.reverseDirection) }
@@ -250,11 +251,11 @@ private struct GeneralPage: View {
             }
         }
         .padding(.horizontal, 28)
-        .padding(.top, 20)
+        .padding(.top, 16)
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 11) {
+        VStack(alignment: .leading, spacing: 9) {
             Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Skin.label)
             content()
         }
@@ -397,7 +398,7 @@ private struct ThemeKey: View {
 private struct ShortcutsPage: View {
     var body: some View {
         let groups = Shortcuts.groups
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 32) {
                 column([groups[0], groups[1], groups[4], groups[7]])     // Record, decks, MIX, window
                 column([groups[2], groups[3], groups[5], groups[6]])     // Crossfader, volume, SCRATCH, knobs
@@ -406,13 +407,13 @@ private struct ShortcutsPage: View {
                 .font(.system(size: 11)).foregroundStyle(Skin.label)
         }
         .padding(.horizontal, 28)
-        .padding(.top, 20)
+        .padding(.top, 16)
     }
 
     private func column(_ part: [Shortcuts.Group]) -> some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 13) {
             ForEach(Array(part.enumerated()), id: \.offset) { _, group in
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4.5) {
                     Text(group.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Skin.label)
                         .padding(.bottom, 1)
                     ForEach(Array(group.rows.enumerated()), id: \.offset) { _, row in
