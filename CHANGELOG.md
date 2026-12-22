@@ -1,12 +1,10 @@
 # Changelog
 
-## Unreleased
-
-- The record has as much room above it as beside it, and the song names no longer float above an empty strip.
-
 ## 0.3.1
 
 - Lit keys look right again: their light fills the key, with round corners, instead of sticking out at the bottom right.
+- The record has as much room above it as beside it, and the song names no longer float above an empty strip.
+- A new app icon: a record and its tonearm in cells of light, on black metal.
 
 ## 0.3.0
 
