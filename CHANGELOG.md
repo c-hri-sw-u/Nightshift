@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1
+## 0.4.0
 
 - The first launch opens the deck and shows you around in four short tips, on the deck itself. Close them at any point; **Show Tips** on the settings' About page brings them back.
 - Before macOS asks about recording audio, Nightshift says why. If no sound comes in, it says what to turn on and takes you there.
