@@ -127,13 +127,9 @@ struct ConsoleView: View {
                         .buttonStyle(.plain)
                         .help("Stop capturing and give the app its own sound back")
                 }
+                DotsMenu(label: "Menu") { model.fillMenu($0) }
                 Button { model.pinned.toggle() } label: {
-                    Image(systemName: model.pinned ? "pin.fill" : "pin")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(model.pinned ? Skin.light : Color(hex: 0x7d8285))
-                        .shadow(color: model.pinned ? Color(hex: 0xdcebf0).opacity(0.63) : .clear, radius: 2.5)
-                        .frame(width: 18, height: 20)
-                        .contentShape(Rectangle())
+                    Image(systemName: model.pinned ? "pin.fill" : "pin").modifier(BarIcon(lit: model.pinned))
                 }
                 .buttonStyle(.plain)
                 .help("Keep the deck open when the pointer leaves")
@@ -331,7 +327,7 @@ struct DeckUnit: View {
         HStack(spacing: 6) {
             if id == .a, let building = model.mix.building, !st.motorRunning {
                 let wait = Int(building.rounded(.up))
-                Readout(value: String(format: "%d:%02d", wait / 60, wait % 60), unit: "to start")
+                Readout(value: String(format: "%d:%02d", wait / 60, wait % 60), unit: "to start", tone: .warning)
                     .help("Deck A starts by itself once the delay has built up. PLAY starts it now, with less delay; LIVE plays the player as it is.")
             } else if model.mix.empty[id.rawValue] {
                 Readout(value: "Waiting", tone: .dim)

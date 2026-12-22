@@ -611,35 +611,43 @@ struct Dropdown<Icon: View>: View {
         .accessibilityAction(.default, show)
     }
 
-    private func show() {
-        guard !open else { return }
-        open = true
-        // Once it has been drawn as open: the menu blocks until it is closed. Not on the main queue, which would
-        // hold back everything else waiting on it for as long as the menu is up
-        RunLoop.main.perform(inModes: [.common]) {
-            MainActor.assumeIsolated {
-                let menu = NSMenu()
-                menu.autoenablesItems = false
-                build(menu)
-                if let view = anchor.view {
-                    menu.popUp(positioning: nil, at: place(under: view), in: view)
-                } else {
-                    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-                }
-                open = false
-            }
-        }
+    private func show() { anchor.show($open, build: build) }
+}
+
+/// Three dots that open a menu, as plain as the pin beside them
+struct DotsMenu: View {
+    let label: String
+    /// Fills the menu each time it opens
+    let build: (NSMenu) -> Void
+
+    @Environment(\.isSnapshot) private var isSnapshot
+    @State private var anchor = MenuAnchor()
+    @State private var open = false
+
+    var body: some View {
+        Image(systemName: "ellipsis").modifier(BarIcon(lit: open))
+            .background { if !isSnapshot { MenuAnchorView(anchor: anchor) } }
+            .onTapGesture(perform: show)
+            .help(label)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, show)
     }
 
-    /// Where in the view to ask for the menu, so that its edge is 4 points under the pill, or at the menu bar's lower
-    /// edge where that is lower: no menu goes above it, and one that asks to opens with its first item scrolled away
-    private func place(under view: NSView) -> NSPoint {
-        guard let window = view.window, let screen = window.screen else { return .zero }
-        let pill = window.convertToScreen(view.convert(view.bounds, to: nil))
-        let highest = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
-        let padding: CGFloat = 5   // The place counts from inside the menu's own top padding
-        let place = NSPoint(x: pill.minX, y: min(pill.minY - 4, highest) - padding)
-        return view.convert(window.convertPoint(fromScreen: place), from: nil)
+    private func show() { anchor.show($open, trailing: true, build: build) }
+}
+
+/// A bare icon at the right end of the top bar, lit from behind while it is on
+struct BarIcon: ViewModifier {
+    let lit: Bool
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: 10, weight: .semibold))
+            .foregroundStyle(lit ? Skin.light : Color(hex: 0x7d8285))
+            .shadow(color: lit ? Color(hex: 0xdcebf0).opacity(0.63) : .clear, radius: 2.5)
+            .frame(width: 18, height: 20)
+            .contentShape(Rectangle())
     }
 }
 
@@ -653,8 +661,43 @@ private struct Chevron: Shape {
     }
 }
 
-/// Where the dropdown is, for its menu
-private final class MenuAnchor { weak var view: NSView? }
+/// Where a button is, for the menu it opens
+@MainActor
+private final class MenuAnchor {
+    weak var view: NSView?
+
+    /// `open` is on for as long as the menu is up. `trailing`: the menu ends where the button does, rather than starting there
+    func show(_ open: Binding<Bool>, trailing: Bool = false, build: @escaping (NSMenu) -> Void) {
+        guard !open.wrappedValue else { return }
+        open.wrappedValue = true
+        // Once it has been drawn as open: the menu blocks until it is closed. Not on the main queue, which would
+        // hold back everything else waiting on it for as long as the menu is up
+        RunLoop.main.perform(inModes: [.common]) {
+            MainActor.assumeIsolated {
+                let menu = NSMenu()
+                menu.autoenablesItems = false
+                build(menu)
+                if let view = self.view {
+                    menu.popUp(positioning: nil, at: self.place(menu, under: view, trailing: trailing), in: view)
+                } else {
+                    menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+                }
+                open.wrappedValue = false
+            }
+        }
+    }
+
+    /// Where in the view to ask for the menu, so that its edge is 4 points under the button, or at the menu bar's lower
+    /// edge where that is lower: no menu goes above it, and one that asks to opens with its first item scrolled away
+    private func place(_ menu: NSMenu, under view: NSView, trailing: Bool) -> NSPoint {
+        guard let window = view.window, let screen = window.screen else { return .zero }
+        let button = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let highest = min(screen.visibleFrame.maxY, screen.frame.maxY - screen.safeAreaInsets.top)
+        let padding: CGFloat = 5   // The place counts from inside the menu's own top padding
+        let place = NSPoint(x: trailing ? button.maxX - menu.size.width : button.minX, y: min(button.minY - 4, highest) - padding)
+        return view.convert(window.convertPoint(fromScreen: place), from: nil)
+    }
+}
 
 private struct MenuAnchorView: NSViewRepresentable {
     let anchor: MenuAnchor

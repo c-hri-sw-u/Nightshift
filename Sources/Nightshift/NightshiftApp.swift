@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let settings = SettingsWindow(model: model, controller: controller, updates: updates)
         self.settings = settings
         model.openSettings = { [weak settings] in settings?.show($0) }
+        model.fillMenu = { [weak self] in self?.fill($0) }
         if real {
             let welcome = Welcome(model: model, controller: controller)
             self.welcome = welcome
@@ -105,7 +106,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     // Rebuilt every time it opens, so the source list is current
-    func menuNeedsUpdate(_ menu: NSMenu) {
+    func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
+
+    /// The menu bar icon's menu, and the one under the dots on the deck
+    private func fill(_ menu: NSMenu) {
         menu.removeAllItems()
         model.refreshSources()
 

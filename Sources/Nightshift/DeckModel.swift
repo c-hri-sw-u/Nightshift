@@ -144,6 +144,8 @@ final class DeckModel: ObservableObject {
     private var grooveMatched: (start: Double, frames: Double)?
     /// Opens the settings window at a page (? opens the shortcuts). The app sets it
     var openSettings: (SettingsPage) -> Void = { _ in }
+    /// Fills a menu with what the menu bar icon's has, for the dots at the top right. The app sets it
+    var fillMenu: (NSMenu) -> Void = { _ in }
     /// The part of the deck a tip is about: it stays lit while the rest dims
     @Published var hint: Hint?
     /// A source was chosen by hand. The app puts a word about the audio permission before the very first one
