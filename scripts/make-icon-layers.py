@@ -1,69 +1,83 @@
 #!/usr/bin/env python3
-"""Writes Nightshift's app icon as separate SVG layers (docs/icon/), for Apple's Icon Composer.
+"""Draws the vector layers of Nightshift's app icon, for Icon Composer.
 
-The design is variant C: a record in the console's matte graphite, in a recessed well, with the platter's
-position arc along its rim, a dark label with the deck's orange light and the spindle. The layers are flat (no
-shadows or gloss): Icon Composer adds the depth, the glass and the mask itself. Canvas: 1024 x 1024, full bleed.
+A record in square cells of light on black metal, as the level meter is in the console: so big that it leaves the icon
+at the bottom left, with a lit label, two beams of light across its grooves, and a tonearm. This only writes the
+shapes and how brightly each cell is lit, into Resources/AppIcon.icon/Assets. The background, the glass and the glow are
+set in Icon Composer, which keeps them in icon.json: open Resources/AppIcon.icon there to change them. build.sh compiles
+the result with actool. (Icon Composer reads a cell's opacity, but ignores fill-opacity here.)
+
+The glow is Icon Composer's own: the lit cells are in the icon twice, and between the two lies 0-frost, a sheet of
+almost clear glass over the whole icon whose blur spreads the light of the lower ones. Its blur is how far the light
+reaches. (A shadow in the layer's color also glows, but only downwards.)
+Canvas: 1024 x 1024.
 """
 import math, pathlib
 
-OUT = pathlib.Path(__file__).resolve().parent.parent / "docs" / "icon"
-C = 512.0                      # Centre of the record
-R = 395.0                      # The record's radius
-WELL = 415.0                   # The recessed well around it
-LABEL = 158.0                  # The label
-ARC_R, ARC_W = 396.0, 20.0     # The position arc on the rim
-OFF_WHITE = "#E6E3DB"
-ORANGE = "#FF6B3D"
+ASSETS = pathlib.Path(__file__).resolve().parent.parent / "Resources" / "AppIcon.icon" / "Assets"
+S = 1024
+PITCH = 74.0
+CELL = PITCH * 0.88
+START = (-30.0, -24.0)      # The first cell, partly outside: the icon's edge cuts through cells, not between them
+CENTER = (2, 11)            # The cell with the record's hole
+RADIUS = 8.6
+LABEL = 2.6
+BEAMS = (0.7, 0.2, 1.0), (0.08, 0.16, 0.8)      # Direction from 0 (right) to 1 (straight up), spread, strength
+GROOVES = 1.0, 0.5, 0.85, 0.4                   # How much of the light each groove catches, in turn
+ARM = {(11, 2), (12, 2), (11, 3), (12, 3),          # Its base
+       (11, 4), (11, 5), (10, 6), (9, 7),
+       (7, 8), (8, 8), (7, 9), (8, 9)}              # Its head
 
-def svg(body, defs=""):
-    return ('<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">\n'
-            + (f"<defs>{defs}</defs>\n" if defs else "") + body + "\n</svg>\n")
 
-def circle(r, fill, cx=C, cy=C, extra=""):
-    return f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fill}"{extra}/>'
+def cell(x, y):
+    """The layer a cell belongs to and how brightly it is lit, or None where the metal is plain"""
+    if (x, y) in ARM:
+        return "3-arm", 1.0
+    r = math.hypot(x - CENTER[0], y - CENTER[1])
+    if r >= RADIUS:
+        return None
+    if r < 0.75:
+        return "1-grooves", 0.06    # The hole
+    if r < LABEL:
+        return "2-label", 1.0
+    angle = math.atan2(CENTER[1] - y, x - CENTER[0]) / (math.pi / 2)
+    light = max(strength * math.exp(-((angle - beam) / spread) ** 2) for beam, spread, strength in BEAMS)
+    beside_arm = any(max(abs(x - i), abs(y - j)) <= 1 for i, j in ARM)
+    if r > RADIUS - 1 and not beside_arm:
+        return "4-rim", 0.38 + 0.62 * light
+    lit = 0.08 + 0.72 * light * GROOVES[round(r) % 4]
+    if beside_arm:
+        lit *= 0.45         # The arm stands free
+    return ("5-light" if lit >= 0.2 else "1-grooves"), lit
 
-def arc_path():
-    # From the top, clockwise round the right side, to just past the bottom-left (about 200 degrees)
-    end = math.radians(-111.6)
-    x0, y0 = C, C - ARC_R
-    x1, y1 = C + ARC_R * math.cos(end), C - ARC_R * math.sin(end)
-    return (f'<path d="M {x0:.1f} {y0:.1f} A {ARC_R} {ARC_R} 0 1 1 {x1:.1f} {y1:.1f}" fill="none" '
-            f'stroke="{OFF_WHITE}" stroke-width="{ARC_W}" stroke-linecap="round"/>')
 
-def grooves():
-    rings, r = [], LABEL + 70
-    while r < R - 8:
-        rings.append(f'<circle cx="{C}" cy="{C}" r="{r:.1f}" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1.7"/>')
-        r += 6.8
-    return "\n".join(rings)
+def visible(start):
+    """How much of a cell is inside the canvas, along one side"""
+    return (min(start + CELL, S) - max(start, 0)) / CELL
 
-LAYERS = {
-    "1-background": svg('<rect width="1024" height="1024" fill="url(#body)"/>',
-                        '<linearGradient id="body" x1="0" y1="0" x2="0" y2="1">'
-                        '<stop offset="0" stop-color="#3C3C3C"/><stop offset="1" stop-color="#222222"/></linearGradient>'),
-    "2-well": svg(circle(WELL, "#0D0D0D")),
-    "3-record": svg(circle(R, "#131313") + "\n" + grooves()),
-    "4-label": svg(circle(LABEL, "url(#label)") + "\n"
-                   + circle(LABEL - 2, "none", extra=' stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="2.5"'),
-                   '<linearGradient id="label" x1="0" y1="0" x2="0" y2="1">'
-                   '<stop offset="0" stop-color="#333333"/><stop offset="1" stop-color="#212121"/></linearGradient>'),
-    "5-rim-arc": svg(arc_path()),
-    "6-light": svg(circle(13.7, ORANGE, cx=C - 82.2, cy=C + 47.4)),
-    "7-spindle": svg(circle(12.4, OFF_WHITE)),
-}
 
 def main():
-    OUT.mkdir(parents=True, exist_ok=True)
-    bodies = []
-    for name, text in LAYERS.items():
-        (OUT / f"{name}.svg").write_text(text)
-        bodies.append(text)
-    # Everything in one file, for a quick look (Icon Composer wants the separate layers)
-    defs = "".join(t.split("<defs>")[1].split("</defs>")[0] for t in bodies if "<defs>" in t)
-    inner = "\n".join(t.split("\n", 1)[1].rsplit("</svg>", 1)[0].split("</defs>\n")[-1] for t in bodies)
-    (OUT / "all-layers.svg").write_text(svg(inner, defs))
-    print(f"Wrote {len(LAYERS)} layers to {OUT}")
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    layers = {"1-grooves": [], "2-label": [], "3-arm": [], "4-rim": [], "5-light": []}
+    for y in range(math.ceil(S / PITCH) + 1):
+        for x in range(math.ceil(S / PITCH) + 1):
+            left, top = START[0] + x * PITCH, START[1] + y * PITCH
+            # Cells with only a sliver in the icon are left out
+            if min(visible(left), visible(top)) >= 0.4 and (found := cell(x, y)):
+                name, lit = found
+                layers[name].append(f'<rect x="{left:.2f}" y="{top:.2f}" width="{CELL:.2f}" height="{CELL:.2f}" '
+                                    f'rx="{CELL * 0.14:.2f}" opacity="{lit:.3f}"/>')
+    for name, cells in layers.items():
+        body = "\n".join(cells)
+        (ASSETS / f"{name}.svg").write_text(
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{S}" height="{S}" viewBox="0 0 {S} {S}" fill="#FFFFFF">\n'
+            f"{body}\n</svg>\n")
+    # Wider than the canvas, so that the glass has no edge in sight
+    (ASSETS / "0-frost.svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{S}" height="{S}" viewBox="0 0 {S} {S}" fill="#FFFFFF">\n'
+        f'<rect x="-64" y="-64" width="{S + 128}" height="{S + 128}"/>\n</svg>\n')
+    print(f"Wrote {len(layers) + 1} layers to {ASSETS}")
+
 
 if __name__ == "__main__":
     main()

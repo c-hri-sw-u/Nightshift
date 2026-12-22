@@ -24,7 +24,8 @@ for part in XPCServices Headers PrivateHeaders Modules; do rm -rf "$FW/$part" "$
 # The app icon: Icon Composer's .icon file, compiled by actool into Assets.car (with an .icns for older macOS)
 mkdir -p "$APP/Contents/Resources"
 ICONS="$(mktemp -d)"
-xcrun actool Resources/AppIcon.icon --compile "$ICONS" --app-icon AppIcon --platform macosx \
+# The whole path: actool's background process looks for a relative one in the folder it was first started from
+xcrun actool "$PWD/Resources/AppIcon.icon" --compile "$ICONS" --app-icon AppIcon --platform macosx \
   --minimum-deployment-target 14.2 --target-device mac --output-partial-info-plist "$ICONS/partial.plist" >/dev/null
 cp "$ICONS/Assets.car" "$ICONS/AppIcon.icns" "$APP/Contents/Resources/"
 rm -rf "$ICONS"
