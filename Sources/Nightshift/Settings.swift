@@ -506,9 +506,8 @@ private struct AboutPage: View {
             }
             .buttonStyle(.plain)
             .padding(.top, 16)
-            Text("© 2026 \(Text("[Chris Wu](https://gochris.work)").underline()). Free software under the GPL 3.0.\nUpdates by Sparkle (MIT). Song names in Fusion Pixel (SIL OFL 1.1).")
+            Text("© 2026 \(Text("[Chris Wu](https://gochris.work)").underline()). Free software under the GPL 3.0.")
                 .font(.system(size: 10.5)).foregroundStyle(Skin.label).tint(Skin.offWhite)
-                .multilineTextAlignment(.center).lineSpacing(3)
                 .padding(.top, 22)
         }
         .padding(.top, 20)
