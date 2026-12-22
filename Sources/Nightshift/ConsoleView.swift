@@ -4,7 +4,7 @@ import SwiftUI
 enum Layout {
     static let deckWidth: CGFloat = 275
     static let mixerWidth: CGFloat = 201
-    static let bodyHeight: CGFloat = 240
+    static let bodyHeight: CGFloat = 237
     /// The song name's row at the foot of each deck (part of `bodyHeight`)
     static let songStrip: CGFloat = 16
     static let gap: CGFloat = 1.5      // The seams between the three parts of the sheet
@@ -194,15 +194,14 @@ struct DeckUnit: View {
             .frame(height: Layout.platter + 5 + 17, alignment: .top)   // The keys end where the readouts do
             songStrip
         }
-        .padding(.horizontal, 11)
-        .padding(.top, 9)
+        .padding([.horizontal, .top], 11)
         .frame(width: Layout.deckWidth, height: Layout.bodyHeight, alignment: .top)
         .background(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 Plate(part: id == .a ? .left : .right)
-                Screw().offset(x: 9, y: 8)
-                Screw().offset(x: 9, y: 176)
-                Screw().offset(x: 180, y: 176)
+                Screw().offset(x: 9, y: 10)
+                Screw().offset(x: 9, y: 178)
+                Screw().offset(x: 180, y: 178)
             }
         }
         .onHover { inside in if inside { model.hoverDeck = id } }
