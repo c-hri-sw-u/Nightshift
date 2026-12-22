@@ -2,7 +2,7 @@
 """Draws the vector layers of Nightshift's app icon, for Icon Composer.
 
 A record in square cells of light on black metal, as the level meter is in the console: so big that it leaves the icon
-at the bottom left, with a lit label, light that runs along its grooves in arcs, and a tonearm. This only writes the
+at the bottom left, with a lit label, two beams of light across its grooves, and a tonearm. This only writes the
 shapes and how brightly each cell is lit, into Resources/AppIcon.icon/Assets. The background, the glass and the glow are
 set in Icon Composer, which keeps them in icon.json: open Resources/AppIcon.icon there to change them. build.sh compiles
 the result with actool. (Icon Composer reads a cell's opacity, but ignores fill-opacity here.)
@@ -22,11 +22,10 @@ START = (-30.0, -24.0)      # The first cell, partly outside: the icon's edge cu
 CENTER = (2, 11)            # The cell with the record's hole
 RADIUS = 8.6
 LABEL = 2.6
-LIGHT = 72                  # Where the light falls, in degrees: 0 to the right, 90 straight up
-SPREAD = 30                 # How far it runs along a groove to either side
-RIM = 0.30, 0.60            # How bright the rim is away from the light, and what the light adds
-GROOVES = {6.1: (0.07, 0.34), 4.1: (0.06, 0.20)}    # The same for the grooves that catch it, by radius
-DARK = 0.05                 # The other grooves
+BEAMS = (58, 3.6, 1.0), (0, 2.9, 0.7)   # Direction in degrees, half its width at the rim in cells, strength
+STEPS = 0.0, 0.16, 0.36, 0.62, 0.9      # The brightness a beam steps through, cell by cell, to its middle line
+WEAVE = 0.7                 # Every second cell of a beam is this much as bright: some life, but no checkerboard
+DARK = 0.06                 # Grooves outside the beams
 ARM = {(11, 2), (12, 2), (11, 3), (12, 3),          # Its base
        (11, 4), (11, 5), (10, 6), (9, 7),
        (7, 8), (8, 8), (7, 9), (8, 9)}              # Its head
@@ -41,20 +40,30 @@ def cell(x, y):
         return None
     if r < 0.75:
         return "1-grooves", DARK    # The hole
-    angle = math.degrees(math.atan2(CENTER[1] - y, x - CENTER[0]))
     if r < LABEL:
-        # A little darker on the side away from the light
-        away = 1 - max(0, math.cos(math.radians(angle - LIGHT)))
-        return "2-label", 0.96 - 0.35 * away * r / LABEL
-    light = math.exp(-((angle - LIGHT) / SPREAD) ** 2)
-    beside_arm = any(max(abs(x - i), abs(y - j)) <= 1 for i, j in ARM)     # Kept dark, so that the arm stands free
-    if r > RADIUS - 1:
-        return ("1-grooves", DARK) if beside_arm else ("4-rim", RIM[0] + RIM[1] * light)
-    for radius, (rest, added) in GROOVES.items():
-        if abs(r - radius) < 0.5:
-            lit = min(rest + added * light, 0.1 if beside_arm else 1)
-            return ("5-light" if lit >= 0.2 else "1-grooves"), lit
-    return "1-grooves", DARK
+        return "2-label", 0.96
+    lit = light(x - CENTER[0], CENTER[1] - y)
+    beside_arm = any(max(abs(x - i), abs(y - j)) <= 1 for i, j in ARM)
+    if r > RADIUS - 1 and not beside_arm:
+        return "4-rim", 0.32 + 0.6 * lit
+    lit *= 0.8 * (0.62 + 0.38 * (r - LABEL) / (RADIUS - 1 - LABEL))     # Stronger towards the rim
+    if (x + y) % 2 == 0:
+        lit *= WEAVE
+    if beside_arm:
+        lit *= 0.3          # The arm stands free
+    lit += DARK
+    return ("5-light" if lit >= 0.2 else "1-grooves"), lit
+
+
+def light(dx, dy):
+    """How much of the beams falls on a cell, from the record's middle"""
+    most = 0.0
+    for degrees, half, strength in BEAMS:
+        c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        along, off = dx * c + dy * s, abs(dy * c - dx * s)
+        if along > 0:
+            most = max(most, strength * (1 - off / (half * along / 8 + 0.9)))
+    return STEPS[min(len(STEPS) - 1, int(most * 4.6 + 0.35))]
 
 
 def visible(start):

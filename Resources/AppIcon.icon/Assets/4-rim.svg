@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="#FFFFFF">
-<rect x="-30.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.492"/>
-<rect x="44.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.598"/>
-<rect x="118.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.719"/>
-<rect x="192.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.826"/>
-<rect x="266.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.890"/>
-<rect x="340.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.896"/>
-<rect x="340.00" y="272.00" width="65.12" height="65.12" rx="9.12" opacity="0.882"/>
-<rect x="414.00" y="272.00" width="65.12" height="65.12" rx="9.12" opacity="0.815"/>
-<rect x="488.00" y="346.00" width="65.12" height="65.12" rx="9.12" opacity="0.654"/>
-<rect x="562.00" y="346.00" width="65.12" height="65.12" rx="9.12" opacity="0.567"/>
-<rect x="710.00" y="642.00" width="65.12" height="65.12" rx="9.12" opacity="0.314"/>
-<rect x="710.00" y="716.00" width="65.12" height="65.12" rx="9.12" opacity="0.306"/>
-<rect x="710.00" y="790.00" width="65.12" height="65.12" rx="9.12" opacity="0.302"/>
-<rect x="710.00" y="864.00" width="65.12" height="65.12" rx="9.12" opacity="0.301"/>
-<rect x="710.00" y="938.00" width="65.12" height="65.12" rx="9.12" opacity="0.300"/>
+<rect x="-30.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.320"/>
+<rect x="44.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.320"/>
+<rect x="118.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.320"/>
+<rect x="192.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.416"/>
+<rect x="266.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.536"/>
+<rect x="340.00" y="198.00" width="65.12" height="65.12" rx="9.12" opacity="0.692"/>
+<rect x="340.00" y="272.00" width="65.12" height="65.12" rx="9.12" opacity="0.692"/>
+<rect x="414.00" y="272.00" width="65.12" height="65.12" rx="9.12" opacity="0.860"/>
+<rect x="488.00" y="346.00" width="65.12" height="65.12" rx="9.12" opacity="0.692"/>
+<rect x="562.00" y="346.00" width="65.12" height="65.12" rx="9.12" opacity="0.692"/>
+<rect x="710.00" y="642.00" width="65.12" height="65.12" rx="9.12" opacity="0.416"/>
+<rect x="710.00" y="716.00" width="65.12" height="65.12" rx="9.12" opacity="0.536"/>
+<rect x="710.00" y="790.00" width="65.12" height="65.12" rx="9.12" opacity="0.692"/>
+<rect x="710.00" y="864.00" width="65.12" height="65.12" rx="9.12" opacity="0.536"/>
+<rect x="710.00" y="938.00" width="65.12" height="65.12" rx="9.12" opacity="0.416"/>
 </svg>
