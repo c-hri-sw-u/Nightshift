@@ -1,14 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="#FFFFFF">
-<rect x="774.39" y="88.39" width="75.46" height="75.46" rx="10.56"/>
-<rect x="860.14" y="88.39" width="75.46" height="75.46" rx="10.56"/>
-<rect x="774.39" y="174.14" width="75.46" height="75.46" rx="10.56"/>
-<rect x="860.14" y="174.14" width="75.46" height="75.46" rx="10.56"/>
-<rect x="774.39" y="259.89" width="75.46" height="75.46" rx="10.56"/>
-<rect x="688.64" y="345.64" width="75.46" height="75.46" rx="10.56"/>
-<rect x="774.39" y="345.64" width="75.46" height="75.46" rx="10.56"/>
-<rect x="517.14" y="431.39" width="75.46" height="75.46" rx="10.56"/>
-<rect x="602.89" y="431.39" width="75.46" height="75.46" rx="10.56"/>
-<rect x="688.64" y="431.39" width="75.46" height="75.46" rx="10.56"/>
-<rect x="517.14" y="517.14" width="75.46" height="75.46" rx="10.56"/>
-<rect x="602.89" y="517.14" width="75.46" height="75.46" rx="10.56"/>
+<rect x="784.00" y="124.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="858.00" y="124.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="784.00" y="198.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="858.00" y="198.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="784.00" y="272.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="784.00" y="346.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="710.00" y="420.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="636.00" y="494.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="488.00" y="568.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="562.00" y="568.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="488.00" y="642.00" width="65.12" height="65.12" rx="9.12"/>
+<rect x="562.00" y="642.00" width="65.12" height="65.12" rx="9.12"/>
 </svg>

@@ -15,14 +15,15 @@ import math, pathlib
 
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / "Resources" / "AppIcon.icon" / "Assets"
 S = 1024
-N = 12                      # Cells across the icon
-PITCH = 85.75
+PITCH = 74.0
 CELL = PITCH * 0.88
-START = (S - (N * PITCH - (PITCH - CELL))) / 2
-CENTER = (2, 9)             # The cell with the record's hole
-ARM = {(9, 1), (10, 1), (9, 2), (10, 2),            # Its base
-       (9, 3), (9, 4), (8, 4), (8, 5),
-       (6, 5), (7, 5), (6, 6), (7, 6)}              # Its head
+START = (-30.0, -24.0)      # The first cell, partly outside: the icon's edge cuts through cells, not between them
+CENTER = (2, 11)            # The cell with the record's hole
+RADIUS = 8.6
+LABEL = 2.6
+ARM = {(11, 2), (12, 2), (11, 3), (12, 3),          # Its base
+       (11, 4), (11, 5), (10, 6), (9, 7),
+       (7, 8), (8, 8), (7, 9), (8, 9)}              # Its head
 
 
 def layer(x, y):
@@ -30,22 +31,29 @@ def layer(x, y):
     if (x, y) in ARM:
         return "3-arm"
     r = math.hypot(x - CENTER[0], y - CENTER[1])
-    if r >= 7.5:
+    if r >= RADIUS:
         return None
-    if 0.75 <= r < 2.3:
+    if 0.75 <= r < LABEL:
         return "2-label"
     beside_arm = any(max(abs(x - i), abs(y - j)) <= 1 for i, j in ARM)
-    return "4-rim" if r > 6.5 and not beside_arm else "1-unlit"
+    return "4-rim" if r > RADIUS - 1 and not beside_arm else "1-unlit"
+
+
+def visible(start):
+    """How much of a cell is inside the canvas, along one side"""
+    return (min(start + CELL, S) - max(start, 0)) / CELL
 
 
 def main():
     ASSETS.mkdir(parents=True, exist_ok=True)
     layers = {"1-unlit": [], "2-label": [], "3-arm": [], "4-rim": []}
-    for y in range(N):
-        for x in range(N):
-            if name := layer(x, y):
-                layers[name].append(f'<rect x="{START + x * PITCH:.2f}" y="{START + y * PITCH:.2f}" width="{CELL:.2f}" '
-                                    f'height="{CELL:.2f}" rx="{CELL * 0.14:.2f}"/>')
+    for y in range(math.ceil(S / PITCH) + 1):
+        for x in range(math.ceil(S / PITCH) + 1):
+            left, top = START[0] + x * PITCH, START[1] + y * PITCH
+            # Cells with only a sliver in the icon are left out
+            if min(visible(left), visible(top)) >= 0.4 and (name := layer(x, y)):
+                layers[name].append(f'<rect x="{left:.2f}" y="{top:.2f}" width="{CELL:.2f}" height="{CELL:.2f}" '
+                                    f'rx="{CELL * 0.14:.2f}"/>')
     for name, cells in layers.items():
         body = "\n".join(cells)
         (ASSETS / f"{name}.svg").write_text(
