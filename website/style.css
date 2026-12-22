@@ -296,10 +296,9 @@ button{font:inherit;letter-spacing:inherit;color:inherit;border:0;padding:0;marg
 
 /* ── Below the screen ── */
 .band{padding:clamp(48px,7vw,104px) max(5vw,20px);max-width:1380px;margin:0 auto}
-.moves ul{list-style:none;padding:0;margin-top:clamp(28px,3.4vw,48px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
-/* Sheets of the same metal, edge to edge: soft corners outside, the seams between them tight */
-#moves li,.wall li{border-radius:5px;background:var(--grain),var(--metal);background-size:160px,auto;box-shadow:var(--rolled)}
-#moves li:first-child{border-radius:22px 5px 5px 22px}#moves li:last-child{border-radius:5px 22px 22px 5px}
+.moves ul{list-style:none;padding:0;margin-top:clamp(28px,3.4vw,48px);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+/* Sheets of the same metal, close together, every corner of every one the same */
+#moves li,.wall li{border-radius:14px;background:var(--grain),var(--metal);background-size:160px,auto;box-shadow:var(--rolled)}
 .band h2{font:800 clamp(28px,3.6vw,54px)/.98 var(--wide);font-stretch:125%;text-transform:uppercase;color:var(--off);max-width:15em;text-wrap:balance}
 #moves li{padding:14px 14px 24px}#moves h3,#moves p{padding:0 10px}
 .band.moves>h2{font-size:clamp(30px,4.3vw,64px);line-height:.95}
@@ -322,7 +321,7 @@ kbd{font:500 .86em/1 var(--mono);padding:3px 7px;border-radius:5px;background:va
 .more>summary i{position:relative;flex:none;width:20px;height:20px;margin-left:auto}
 .more>summary i::before,.more>summary i::after{content:"";position:absolute;left:0;top:9px;width:20px;height:2px;background:currentColor;transition:transform .25s}
 .more>summary i::after{transform:rotate(90deg)}.more[open]>summary i::after{transform:none}
-.moves .wall{margin-top:10px;gap:2px;border-radius:22px;overflow:hidden}
+.moves .wall{margin-top:10px;gap:6px}
 /* As the large ones above: the picture in the middle of its own space, the words under it from the left, each at the same height */
 .wall li{display:flex;flex-direction:column;padding:14px 14px 22px}.wall :is(h3,p){padding:0 10px}
 .wall .two{grid-column:span 2}
@@ -378,7 +377,6 @@ footer.band{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwe
   .tip{left:auto;right:calc(138px*var(--s));top:50%;transform:translate(50%,-50%)}
 }
 @media(max-width:560px){.more summary{flex-wrap:wrap;position:relative;padding-right:34px}.more summary span{flex-basis:100%}.more summary i{position:absolute;right:10px;top:19px}.wall li{padding:10px 8px 18px}.wall .art{height:92px}.wall svg{height:auto;max-height:44px}.brew{padding-left:14px}.brew code{font-size:13px}}
-@media(max-width:1000px){#moves li:nth-child(n){border-radius:5px}#moves{border-radius:22px;overflow:hidden}}
 @media(max-width:560px){#moves{grid-template-columns:1fr!important}}
 /* A phone: the records smaller and closer, the Mac right under them */
 @media(max-width:819px),(pointer:coarse) and (max-height:500px){.stage h1{font-size:min(10.2vw,9vh)}.rack{--w:min(27vw,40vh);gap:calc(var(--w)*.2);padding-right:calc(var(--w)*.2)}.seven .disc{transform:translateX(24%) rotate(30deg)}}
