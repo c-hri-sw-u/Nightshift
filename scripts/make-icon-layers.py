@@ -5,6 +5,10 @@ A record in square cells of light on black metal, as the level meter is in the c
 the song's progress as a ring round the rim. This only writes the shapes, into Resources/AppIcon.icon/Assets. The
 background, the glass and the glow are set in Icon Composer, which keeps them in icon.json: open
 Resources/AppIcon.icon there to change them. build.sh compiles the result with actool.
+
+The glow is Icon Composer's own: the lit cells are in the icon twice, and between the two lies 0-frost, a sheet of
+almost clear glass over the whole icon whose blur spreads the light of the lower ones. Its blur is how far the light
+reaches. (A shadow in the layer's color also glows, but only downwards.)
 Canvas: 1024 x 1024.
 """
 import math, pathlib
@@ -12,7 +16,7 @@ import math, pathlib
 ASSETS = pathlib.Path(__file__).resolve().parent.parent / "Resources" / "AppIcon.icon" / "Assets"
 S = 1024
 N = 13                      # Cells across the disc
-PITCH = 54.0
+PITCH = 58.0
 CELL = PITCH * 0.88
 START = (S - (N * PITCH - (PITCH - CELL))) / 2
 MIDDLE = (N - 1) / 2
@@ -43,7 +47,11 @@ def main():
         (ASSETS / f"{name}.svg").write_text(
             f'<svg xmlns="http://www.w3.org/2000/svg" width="{S}" height="{S}" viewBox="0 0 {S} {S}" fill="#FFFFFF">\n'
             f"{body}\n</svg>\n")
-    print(f"Wrote {len(layers)} layers to {ASSETS}")
+    # Wider than the canvas, so that the glass has no edge in sight
+    (ASSETS / "0-frost.svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{S}" height="{S}" viewBox="0 0 {S} {S}" fill="#FFFFFF">\n'
+        f'<rect x="-64" y="-64" width="{S + 128}" height="{S + 128}"/>\n</svg>\n')
+    print(f"Wrote {len(layers) + 1} layers to {ASSETS}")
 
 
 if __name__ == "__main__":
