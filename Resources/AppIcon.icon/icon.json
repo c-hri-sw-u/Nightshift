@@ -23,8 +23,12 @@
         {
           "image-name": "4-rim.svg",
           "name": "4-rim",
-          "glass": true,
-          "opacity": 0.4
+          "glass": true
+        },
+        {
+          "image-name": "5-beam.svg",
+          "name": "5-beam",
+          "glass": true
         }
       ],
       "shadow": {
@@ -40,10 +44,9 @@
     {
       "layers": [
         {
-          "image-name": "1-unlit.svg",
-          "name": "1-unlit",
-          "glass": true,
-          "opacity": 0.07
+          "image-name": "1-grooves.svg",
+          "name": "1-grooves",
+          "glass": true
         }
       ],
       "shadow": {
@@ -91,8 +94,12 @@
         {
           "image-name": "4-rim.svg",
           "name": "4-rim-glow",
-          "glass": false,
-          "opacity": 0.4
+          "glass": false
+        },
+        {
+          "image-name": "5-beam.svg",
+          "name": "5-beam-glow",
+          "glass": false
         }
       ],
       "shadow": {
