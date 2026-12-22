@@ -207,6 +207,7 @@ final class Welcome: ObservableObject {
         }
         switch card {
         case .wait:
+            if model.isRunning && model.hint == .record { show(.wait) }   // A source, with the tip already up: now it can count
             if model.isRunning && model.mixMode && model.mix.building != nil { counted = true } else if counted { return show(.record) }
         case .record:
             if model.touchingA { touched = true } else if touched { show(.notch) }
