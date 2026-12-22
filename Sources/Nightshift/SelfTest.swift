@@ -838,8 +838,8 @@ enum SelfTest {
             let over = play(tail, from: 14, to: 14.2, Scene(onTime: true))
             check("warm-up record: it turns on until the drums have died away", tail?.ended == nil && abs(endedAt(over) - 14) < 0.01 && over?.armUp == true)
             let still = (over?.turns(at: t0 + 20) ?? 0) - (over?.turns(at: t0 + 15.31) ?? 1)
-            check("warm-up record: it runs down, then Deck B's own record shows", still == 0 && over?.gone(at: t0 + 15.2) == 0 && over?.gone(at: t0 + 15.8) == 1
-                  && play(over, from: 14.2, to: 16, Scene(onTime: true)) == nil)
+            check("warm-up record: it runs down, then Deck B's own record shows", still == 0 && play(over, from: 14.2, to: 15.25, Scene(onTime: true)) != nil
+                  && play(over, from: 14.2, to: 15.4, Scene(onTime: true)) == nil)
             let quiet = play(turning, from: 10, to: 12, Scene(onTime: true))
             check("warm-up record: without drums it stops a second after Deck A comes in", abs(endedAt(quiet) - 11) < 0.06, String(format: "%.2f", endedAt(quiet)))
             check("warm-up record: PLAY or LIVE on Deck A ends it at once", abs(endedAt(play(turning, from: 10, to: 10.2, Scene())) - 10) < 0.01)

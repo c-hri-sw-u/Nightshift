@@ -91,14 +91,18 @@ struct PlatterView: View {
                 // The part that turns
                 TimelineView(.animation(minimumInterval: reduceMotion ? 0.25 : nil, paused: !model.isRunning)) { time in
                     let turns = model.rotationFrames(id) / (model.sampleRate * 1.8)   // 33⅓ rpm: one turn = 1.8 s
+                    // One record or the other, never one showing through the other
                     ZStack {
-                        if let warmUp { WarmUpFace(diameter: d - inset * 2, turns: warmUp.turns(at: time.date)) }
-                        RecordFace(id: id, artwork: artwork, diameter: d - inset * 2,
-                                   caption: id == .a ? "Live" : (model.mixMode ? "Mix" : "Sample"))
-                            .background { if warmUp != nil { Circle().fill(Color(hex: 0x0a0b0c)) } }
-                            .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
-                            .opacity(warmUp?.gone(at: time.date) ?? 1)
+                        if let warmUp {
+                            WarmUpFace(diameter: d - inset * 2, turns: warmUp.turns(at: time.date)).transition(.identity)
+                        } else {
+                            RecordFace(id: id, artwork: artwork, diameter: d - inset * 2,
+                                       caption: id == .a ? "Live" : (model.mixMode ? "Mix" : "Sample"))
+                                .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
+                                .transition(.identity)
+                        }
                     }
+                    .animation(nil, value: warmUp == nil)
                 }
                 .padding(inset)
 
@@ -123,6 +127,7 @@ struct PlatterView: View {
                 // Spindle
                 Circle().fill(Color(hex: 0xe6e9ea)).frame(width: 5, height: 5)
                     .opacity(warmUp == nil ? 1 : 0)
+                    .animation(nil, value: warmUp == nil)
 
                 if waits { WaitingRecord(sand: sand, building: waiting, ended: ended).padding(inset + 0.4 * u) }
 

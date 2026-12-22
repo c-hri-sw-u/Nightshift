@@ -11,7 +11,7 @@ struct WarmUpRecord: Equatable {
     /// When Deck A came in on time
     private var dropped: Date?
 
-    static let hop = 0.2, spinUp = 0.7, spinDown = 1.3, fade = 0.45
+    static let hop = 0.2, spinUp = 0.7, spinDown = 1.3
     /// How long it stays on after Deck A comes in with no drums to die away
     static let quietTail = 1.0
 
@@ -28,7 +28,7 @@ struct WarmUpRecord: Equatable {
         guard var r = now else { return s.waiting ? WarmUpRecord(began: t) : nil }
         if let ended = r.ended {
             if s.waiting { return WarmUpRecord(began: t) }
-            return t.timeIntervalSince(ended) < spinDown + fade ? r : nil
+            return t.timeIntervalSince(ended) < spinDown ? r : nil
         }
         // The arm hops: up, and down again with the sound of the needle
         if r.armUp && t.timeIntervalSince(r.began) >= hop { r.armUp = false }
@@ -56,12 +56,6 @@ struct WarmUpRecord: Equatable {
             s += min(1, on / Self.spinUp) * (off - off * off / (2 * Self.spinDown))
         }
         return s / 1.8
-    }
-
-    /// How much of Deck B's own record shows, once this one has stopped
-    func gone(at t: Date) -> Double {
-        guard let ended else { return 0 }
-        return min(1, max(0, (t.timeIntervalSince(ended) - Self.spinDown) / Self.fade))
     }
 }
 
