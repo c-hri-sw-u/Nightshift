@@ -62,8 +62,12 @@ final class AppSettings: ObservableObject {
 
 // MARK: - The window
 
-/// Esc, ? and ⌘W close it: the app has no main menu that would answer to them
-private final class SettingsPanel: NSWindow {
+/// Takes the keyboard without activating the app, like the deck: macOS may refuse to bring an app without a Dock icon
+/// forward, and this way the app in use stays the active one and has the keyboard again when the window closes.
+/// Esc, ? and ⌘W close it: the app has no main menu that would answer to them.
+private final class SettingsPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+
     override func keyDown(with event: NSEvent) {
         if event.keyCode == 53 || event.characters == "?" {
             if !event.isARepeat { performClose(nil) }   // The ? that opened it may still be held
@@ -103,18 +107,20 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         settings.refresh()
         fit(settings.page, animate: false)
         if !window.isVisible { place(window) }
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
+        window.makeKey()
     }
 
     private func make() -> NSWindow {
         let window = SettingsPanel(contentRect: NSRect(origin: .zero, size: settings.page.size),
-                                   styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
+                                   styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
         window.title = "Nightshift Settings"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.becomesKeyOnlyIfNeeded = false
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(Color(hex: 0x1a1b1d))
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -147,12 +153,6 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
     }
 
     func windowDidBecomeKey(_ notification: Notification) { settings.refresh() }   // System Settings may have changed something
-
-    func windowWillClose(_ notification: Notification) {
-        // Give the keyboard back to the app used before, unless another window of ours (the updater's) is up
-        let others = NSApp.windows.contains { $0 !== window && $0.isVisible && $0.styleMask.contains(.titled) }
-        if !others { NSApp.deactivate() }
-    }
 }
 
 // MARK: - What is in it
