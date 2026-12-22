@@ -133,10 +133,11 @@ struct PlatterView: View {
                     .opacity(warmUp == nil ? 1 : 0)
                     .animation(nil, value: warmUp == nil)
 
-                if waits { WaitingRecord(sand: sand, mosaic: mosaic.image(of: artwork), building: waiting, ended: ended).padding(inset + 0.4 * u) }
-                else if warmUp == nil && model.isRunning && (showsEffects || model.hasEffect(id)) {
+                // Under the light that ends the wait, which leaves it behind like the cover
+                if waiting == nil && warmUp == nil && model.isRunning && (showsEffects || model.hasEffect(id)) {
                     EffectsRecord(effects: effects, artwork: artwork, scene: { model.effectScene(id) }).padding(inset + 0.4 * u)
                 }
+                if waits { WaitingRecord(sand: sand, mosaic: mosaic.image(of: artwork), building: waiting, ended: ended).padding(inset + 0.4 * u) }
 
                 Tonearm(parked: waiting != nil || warmUp?.armUp == true, move: armMove).allowsHitTesting(false)
 
