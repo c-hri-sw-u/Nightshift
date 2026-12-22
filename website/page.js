@@ -955,7 +955,7 @@ $('wall').innerHTML = [
   ['Grab a sound', 'In Scratch mode, deck B takes the last few seconds you heard, to scratch over the song.', tile(425, peaks(42, '#f8fdff', 30) + '<rect x="214" y="2" width="120" height="80" rx="4" fill="#f8fdff" fill-opacity=".14" stroke="#f8fdff" stroke-width="2"/>')],
   ['Drum machine', 'Kick, snare, hat and clap on four pads. Play a bar, and it loops on the song’s beat.', tile(340, ['x...x...x...x...', '....x.......x..x', 'x.x.x.x.x.x.x.x.', '............x...'].map((row, r) => [...row].map((c, i) => `<rect x="${i * 21.4}" y="${r * 22}" width="17" height="17" fill="#f8fdff" opacity="${c === 'x' ? 1 : .08}"/>`).join('')).join(''))],
   ['The first minute', 'Nightshift listens for a minute before it plays. An hourglass on the record counts it down, and then the song drops.', tile(508, [.04, .27, .5, .73, .97].map((done, n) => { const sand = new Sand(10); sand.advance(done); return hourglass(sand, n * 106); }).join('')).replace('<svg', '<svg class="tall"'), 'two'],
-  ['Black or silver', 'Choose the metal: black, silver, or black with a silver mixer.', tile(394, sheet(1, '#202123', '#202123') + sheet(138, '#b4b8b9', '#b4b8b9') + sheet(275, '#202123', '#b4b8b9')), 'two'],
+  ['Multiple themes', 'Black, silver, or black with a silver mixer. Change the metal whenever you like.', tile(394, sheet(1, '#202123', '#202123') + sheet(138, '#b4b8b9', '#b4b8b9') + sheet(275, '#202123', '#b4b8b9')), 'two'],
   ['Light on the record', 'What you do shows on the cover, in its own colors: a scratch, a backspin, each repeat of the echo, the filter from either side.', '<span class="onrecord"></span>', 'two all'],
 ].map(([h, p, pic, cls = '']) => `<li class="${cls}"><div class="art">${pic}</div><h3>${h}</h3><p>${p}</p></li>`).join('');
 
