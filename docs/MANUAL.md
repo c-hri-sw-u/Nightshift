@@ -71,7 +71,7 @@ The disc icon in the menu bar has **Show Deck / Hide Deck**, **Pin Deck / Unpin 
 
 **Settings** (also in the mode menu) has three pages:
 
-- **General**: the theme; the **Island** (**Always**, or only **While capturing**: then it disappears while nothing is captured, and **Show Deck** opens the deck instead); scratch **Sensitivity** (how far the record moves per point of finger travel) and **Reverse direction**; **Auto hand-off** and **Warm-up beat**; **Launch at login** (off until you turn it on) and automatic update checks.
+- **General**: the theme; the **Island** (**Always**, or only **While capturing**: then it disappears while nothing is captured, and **Show Deck** opens the deck instead); scratch **Sensitivity** (how far the record moves per point of finger travel) and **Reverse direction**; **Auto hand-off** and **Warm-up beat**; **Launch at login** (off until you turn it on) and automatic update checks, with **Check Now** beside them.
 - **Shortcuts**: every key. **?** opens it too.
 - **About**: the version, **Check for Updates…** and links.
 

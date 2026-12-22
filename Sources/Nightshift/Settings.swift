@@ -246,7 +246,12 @@ private struct GeneralPage: View {
             section("App") {
                 Row("Launch at login") { Switch("Launch at login", $settings.launchAtLogin) }
                 if settings.canUpdate {
-                    Row("Check for updates automatically") { Switch("Check for updates automatically", $settings.automaticUpdates) }
+                    Row("Check for updates automatically") {
+                        Button { settings.checkForUpdates() } label: { Text("Check Now").modifier(Pill()) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Check for updates now")
+                        Switch("Check for updates automatically", $settings.automaticUpdates)
+                    }
                 }
             }
         }
