@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - The hourglass on Deck A's record has two halves now: the sand running from one to the other shows how far the wait is, and the readout under the record counts down, in orange.
 - Three dots beside the pin open the menu bar icon's menu, right on the deck.
