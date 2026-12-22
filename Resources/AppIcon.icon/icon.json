@@ -87,6 +87,12 @@
           "image-name": "2-label.svg",
           "name": "2-label-glow",
           "glass": false
+        },
+        {
+          "image-name": "4-ring-rest.svg",
+          "name": "4-ring-rest-glow",
+          "glass": false,
+          "opacity": 0.4
         }
       ],
       "shadow": {

@@ -2,9 +2,9 @@
 """Draws the vector layers of Nightshift's app icon, for Icon Composer.
 
 A record in square cells of light on black metal, as the level meter is in the console: a lit label with its hole, and
-the song's progress as a ring round the rim, the part still to play half lit. This only writes the shapes, into Resources/AppIcon.icon/Assets. The
-background, the glass and the glow are set in Icon Composer, which keeps them in icon.json: open
-Resources/AppIcon.icon there to change them. build.sh compiles the result with actool.
+the song's progress as a ring round the rim, the part still to play half lit. This only writes the shapes, into
+Resources/AppIcon.icon/Assets. The background, the glass and the glow are set in Icon Composer, which keeps them in
+icon.json: open Resources/AppIcon.icon there to change them. build.sh compiles the result with actool.
 
 The glow is Icon Composer's own: the lit cells are in the icon twice, and between the two lies 0-frost, a sheet of
 almost clear glass over the whole icon whose blur spreads the light of the lower ones. Its blur is how far the light
