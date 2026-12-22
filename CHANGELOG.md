@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Lit keys look right again: their light fills the key, with round corners, instead of sticking out at the bottom right.
+
 ## 0.3.0
 
 - A new look: one sheet of blasted metal instead of three cards. Keys light up from behind when they are on, the level meter and the song names shine through the metal, and the record stands out from the panel, with its progress as a ring of light in the rim.

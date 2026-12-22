@@ -179,7 +179,9 @@ struct KeyFace: View {
 
     var body: some View {
         let cap = RoundedRectangle(cornerRadius: corner)
-        let face = RoundedRectangle(cornerRadius: max(1, corner - 1.2)).inset(by: 1.5)
+        // Set in with padding, not inset(by:): on screen (though not in --snapshot), an inset shape with a gradient and
+        // a blur is drawn at its full size and with square corners, sticking out of the key
+        let face = RoundedRectangle(cornerRadius: max(1, corner - 1.2))
         ZStack {
             cap.fill(LinearGradient(stops: [.init(color: metal.key[0], location: 0.15), .init(color: metal.key[1], location: 0.9)],
                                     startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -187,12 +189,12 @@ struct KeyFace: View {
                 .shadow(color: metal.shadow, radius: 0.9, x: 0.7, y: 1.2)
             if lit > 0 {
                 ZStack {
-                    face.fill(metal.bloom[2]).blur(radius: 9).offset(y: 1)
-                    face.fill(metal.bloom[1]).blur(radius: 5)
-                    face.fill(metal.bloom[0]).blur(radius: 2.5)
+                    face.fill(metal.bloom[2]).padding(1.5).blur(radius: 9).offset(y: 1)
+                    face.fill(metal.bloom[1]).padding(1.5).blur(radius: 5)
+                    face.fill(metal.bloom[0]).padding(1.5).blur(radius: 2.5)
                     face.fill(LinearGradient(colors: [.white, Color(hex: 0xf8fcfd), Color(hex: 0xe3ebee)],
                                              startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .blur(radius: 0.45)
+                        .padding(1.5).blur(radius: 0.45)
                     // What keeps it a key: its lip catches light above and turns dark below
                     cap.strokeBorder(LinearGradient(colors: [metal.lip, Color(hex: 0x7f898e).opacity(0.45), Color(hex: 0x596368).opacity(0.5)],
                                                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.7)
